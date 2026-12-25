@@ -367,3 +367,10 @@ int pc_lz_autodetect(const void *data, int declared) {
     }
     return actual;
 }
+
+/* 64-bit multiplication, a routine of the DS compiler's library that some game
+ * code calls by name. */
+s64 _ll_mul(s64 a, s64 b);
+s64 _ll_mul(s64 a, s64 b) {
+    return (s64)((u64)a * (u64)b);
+}

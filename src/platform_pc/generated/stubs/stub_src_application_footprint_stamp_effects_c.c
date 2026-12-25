@@ -5,8 +5,4 @@
 
 void pc_stub_called(const char *name);
 
-/* s64 _ll_mul(s64 a, s64 b); */
-long long _ll_mul() {
-    pc_stub_called("_ll_mul");
-    return 0;
-}
+/* s64 _ll_mul(s64 a, s64 b): a compiler routine, in src/platform_pc/nitro/sdk_asm_pc.c. */

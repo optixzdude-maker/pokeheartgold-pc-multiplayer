@@ -817,10 +817,54 @@ typedef struct {
     float r, g, b, s, t;   /* divided by w */
 } SVtx;
 
+static int s_opaque_n;
+
 static BOOL poly_is_translucent(const Poly *p) {
     int alpha = (p->attr >> 16) & 31;
     int fmt = (p->tex >> 26) & 7;
     return (alpha > 0 && alpha < 31) || fmt == 1 || fmt == 6;
+}
+
+/* The order the DS draws polygons in: opaque ones first, by the line of their
+ * bottom, then of their top; translucent ones after them, sorted the same way
+ * unless SWAP_BUFFERS bit 0 asks for the order they were sent in (the game's
+ * GX_SORTMODE_MANUAL). Equal ones keep their order. */
+static u16 s_order[MAX_POLYS];
+static u32 s_sort_key[MAX_POLYS];
+
+static u32 sort_key(const Poly *p) {
+    int top = 255, bottom = 0;
+    float vh = (float)(p->vy2 - p->vy1 + 1);
+    for (int i = 0; i < p->n; i++) {
+        const Vtx *v = &p->v[i];
+        float y = 192.0f - ((v->y / (v->w != 0 ? v->w : 1e-6f) + 1.0f) * vh * 0.5f + (float)p->vy1);
+        int line = y <= 0 ? 0 : y >= 255 ? 255 : (int)y;
+        top = line < top ? line : top;
+        bottom = line > bottom ? line : bottom;
+    }
+    return (u32)bottom << 8 | (u32)top;
+}
+
+static void sort_polys(BOOL manual) {
+    static u16 from[MAX_POLYS];
+    int opaque = 0;
+    for (int i = 0; i < s_ready_n; i++) {
+        BOOL translucent = poly_is_translucent(&s_ready[i]);
+        opaque += !translucent;
+        s_order[i] = (u16)i;
+        s_sort_key[i] = translucent ? 1u << 16 | (manual ? 0 : sort_key(&s_ready[i])) : sort_key(&s_ready[i]);
+    }
+    for (int width = 1; width < s_ready_n; width *= 2) {   /* a stable merge sort */
+        memcpy(from, s_order, sizeof(u16) * (size_t)s_ready_n);
+        for (int lo = 0; lo < s_ready_n; lo += 2 * width) {
+            int mid = lo + width < s_ready_n ? lo + width : s_ready_n;
+            int hi = lo + 2 * width < s_ready_n ? lo + 2 * width : s_ready_n;
+            for (int a = lo, b = mid, k = lo; k < hi; k++) {
+                s_order[k] = a < mid && (b >= hi || s_sort_key[from[a]] <= s_sort_key[from[b]]) ? from[a++] : from[b++];
+            }
+        }
+    }
+    s_opaque_n = opaque;
 }
 
 static void raster_poly(const Poly *p, BOOL wbuffer, u32 disp3dcnt, BOOL translucent_pass) {
@@ -1133,15 +1177,9 @@ void pc_gpu3d_render(void) {
     }
     pc_vram_texture_image(s_tex_img);
     pc_vram_texture_palette(s_tex_pal);
+    sort_polys(s_ready_swap & 1);
     for (int i = 0; i < s_ready_n; i++) {
-        if (!poly_is_translucent(&s_ready[i])) {
-            raster_poly(&s_ready[i], wbuffer, disp3dcnt, FALSE);
-        }
-    }
-    for (int i = 0; i < s_ready_n; i++) {
-        if (poly_is_translucent(&s_ready[i])) {
-            raster_poly(&s_ready[i], wbuffer, disp3dcnt, TRUE);
-        }
+        raster_poly(&s_ready[s_order[i]], wbuffer, disp3dcnt, i >= s_opaque_n);
     }
     apply_edges(disp3dcnt, cid, cd);
     apply_fog(disp3dcnt, wbuffer);

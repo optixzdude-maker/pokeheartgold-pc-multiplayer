@@ -282,7 +282,7 @@ static void test_shadow_polygons(void) {
     }
     const u32 both_sides = 0xC0, opaque = 31u << 16;
     g3_quad(both_sides | opaque | (1u << 24), 0x001F, -0x1000, -0x1000, 0x1000, 0x1000, 0);   /* floor */
-    g3_quad(both_sides | (3u << 4) | opaque, 0, -0x800, -0x800, 0x800, 0x800, 0x800);         /* mask, behind */
+    g3_quad(both_sides | (3u << 4) | (16u << 16), 0, -0x800, -0x800, 0x800, 0x800, 0x800);         /* mask, behind */
     g3_quad(both_sides | (3u << 4) | (16u << 16) | (2u << 24), 0, -0x1000, -0x1000, 0x1000, 0x1000, -0x800);
     pc_g3_write(0x04000540, 0);         /* SWAP_BUFFERS */
     pc_g3_flush();
@@ -292,6 +292,84 @@ static void test_shadow_polygons(void) {
     CHECK((middle & 31) > 0 && (middle & 31) < 20 && (middle >> 5) == 0, "inside the mask: %04X, expected a darker red",
           middle);
     *(vu16 *)0x04000060 = 0;
+}
+
+/* Two overlapping translucent quads: the one whose bottom is lower on the
+ * screen is drawn last, whatever order they are sent in, except in manual mode. */
+static void test_polygon_order(void) {
+    printf("[3D polygon order]\n");
+    const u32 attr = 0xC0 | (16u << 16);
+    u16 middle[2][2];
+    *(vu16 *)0x04000060 = 0x0008;
+    *(vu32 *)0x04000350 = 0;
+    *(vu16 *)0x04000354 = 0x7FFF;
+    for (u32 manual = 0; manual < 2; manual++) {
+        for (int swapped = 0; swapped < 2; swapped++) {
+            for (int i = 0; i < 2; i++) {
+                if (i != swapped) {
+                    g3_quad(attr | (2u << 24), 0x7C00, -0x1000, -0x1000, 0x1000, 0x0800, 0);   /* blue, lower */
+                } else {
+                    g3_quad(attr | (1u << 24), 0x001F, -0x1000, -0x0800, 0x1000, 0x1000, 0);   /* red, higher */
+                }
+            }
+            pc_g3_write(0x04000540, manual);
+            pc_g3_flush();
+            pc_gpu3d_render();
+            middle[manual][swapped] = pc_gpu3d_line_color(96)[128];
+        }
+    }
+    CHECK(middle[0][0] == middle[0][1], "sorted: %04X / %04X, expected the same", middle[0][0], middle[0][1]);
+    CHECK((middle[0][0] >> 10) > (middle[0][0] & 31), "sorted: %04X, expected more blue", middle[0][0]);
+    CHECK((middle[1][0] >> 10) > (middle[1][0] & 31) && (middle[1][1] >> 10) < (middle[1][1] & 31),
+          "manual: %04X / %04X, expected the order sent", middle[1][0], middle[1][1]);
+    *(vu16 *)0x04000060 = 0;
+}
+
+/* A sprite whose pixels all differ, with 4 x 2 mosaic, seen through the capture. */
+static void test_obj_mosaic(void) {
+    printf("[sprite mosaic]\n");
+    *(vu8 *)0x04000240 = 0x82;   /* VRAMCNT_A: sprites of engine A */
+    *(vu8 *)0x04000242 = 0x80;   /* VRAMCNT_C: LCDC */
+    pc_vram_sync();
+    u16 *oam = (u16 *)0x07000000, *out = (u16 *)0x06840000;
+    vu16 *tile = (vu16 *)0x06400000;
+    for (int i = 0; i < 32; i++) {
+        tile[i] = (u16)((2 * i + 1) | (2 * i + 2) << 8);
+    }
+    for (int i = 1; i <= 64; i++) {
+        ((vu16 *)0x05000200)[i] = (u16)i;
+    }
+    for (int i = 0; i < 128; i++) {
+        oam[i * 4] = 0x200;
+    }
+    *(vu16 *)0x04000304 = 0x8003;
+    for (int mosaic = 0; mosaic < 2; mosaic++) {
+        oam[0] = (u16)(0x2000 | mosaic << 12 | 9);   /* 8 x 8, 256 colours, at (6, 9) */
+        oam[1] = 6;
+        oam[2] = 0;
+        *(vu16 *)0x0400004C = 0x1300;
+        reg_GX_DISPCNT = (1u << 16) | (1u << 12) | (1u << 4);
+        reg_GX_DISPCAPCNT = (1u << 31) | (3u << 20) | (2u << 16);
+        pc_ppu_render_frame();
+        BOOL ok = TRUE;
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                int sx = 6 + x, sy = 9 + y, fx = x, fy = y;
+                if (mosaic) {
+                    fx = sx / 4 * 4 < 6 ? 0 : sx / 4 * 4 - 6;
+                    fy = sy / 2 * 2 < 9 ? 0 : sy / 2 * 2 - 9;
+                }
+                ok &= (out[sy * 256 + sx] & 0x7FFF) == fy * 8 + fx + 1;
+            }
+        }
+        CHECK(ok, "wrong pixels %s mosaic", mosaic ? "with" : "without");
+    }
+    oam[0] = 0x200;
+    *(vu16 *)0x0400004C = 0;
+    reg_GX_DISPCNT = 0;
+    *(vu8 *)0x04000240 = 0;
+    *(vu8 *)0x04000242 = 0;
+    pc_vram_sync();
 }
 
 int main(int argc, char **argv) {
@@ -321,6 +399,8 @@ int main(int argc, char **argv) {
     test_touch();
     test_display_capture();
     test_shadow_polygons();
+    test_polygon_order();
+    test_obj_mosaic();
     pc_nitro_shutdown();
     pc_os_shutdown();
     printf("\n%d checks, %d failed\n", s_checks, s_failures);

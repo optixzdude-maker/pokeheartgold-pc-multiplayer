@@ -16,11 +16,11 @@
  *     direct-colour bitmaps), wrap-around, BG mosaic;
  *   - OBJ: 128 sprites, normal/affine/double size, 4/8 bpp, 1D/2D tile
  *     mapping and boundaries, bitmap sprites, extended palettes,
- *     semi-transparent and OBJ-window sprites, priorities;
+ *     semi-transparent and OBJ-window sprites, priorities, mosaic;
  *   - windows 0/1/OBJ, blending (alpha, brighten, darken), master brightness.
  *   - display capture (DISPCAPCNT) into VRAM banks A-D;
  *   - the 3D layer (BG0 of engine A in 3D mode, gpu3d_pc.c).
- * Not yet: large-bitmap mode 6, OBJ mosaic.
+ * Not yet: large-bitmap mode 6 (the game never uses it).
  */
 #include "nitro_pc.h"
 #include "ppu_pc.h"
@@ -214,6 +214,8 @@ static const u8 s_obj_size[3][4][2] = {
 };
 
 static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
+    u16 mosaic = r16(e->reg + 0x4C);
+    int mos_h = (mosaic >> 8 & 15) + 1, mos_v = (mosaic >> 12 & 15) + 1;
     for (int i = 0; i < 128; i++) {
         const u16 *o = e->oam + i * 4;
         u16 a0 = o[0], a1 = o[1], a2 = o[2];
@@ -240,6 +242,13 @@ static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
         if (x >= 256) {
             x -= 512;
         }
+        /* Mosaic (attribute 0 bit 12): blocks on a grid of the screen, not of
+         * the sprite; one cut by the sprite's edge shows its first pixel. */
+        BOOL mos = (a0 >> 12) & 1;
+        if (mos) {
+            dy -= line % mos_v;
+            dy = dy < 0 ? 0 : dy;
+        }
         s32 pa = 0, pb = 0, pc = 0, pd = 0;
         if (affine) {
             const u16 *g = e->oam + ((a1 >> 9) & 31) * 16;
@@ -252,10 +261,14 @@ static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
         u32 tile = a2 & 0x3FF;
         int prio = (a2 >> 10) & 3;
         int pal = a2 >> 12;
-        for (int bx = 0; bx < bw; bx++) {
-            int sx = x + bx;
+        for (int col = 0; col < bw; col++) {
+            int sx = x + col, bx = col;
             if (sx < 0 || sx >= W) {
                 continue;
+            }
+            if (mos) {
+                bx -= sx % mos_h;
+                bx = bx < 0 ? 0 : bx;
             }
             int tx, ty;
             if (affine) {
