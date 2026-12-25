@@ -329,6 +329,9 @@ void *FieldEffect_GetState(FieldEffect *effect) {
 }
 
 static void FieldEffect_ClearState(FieldEffect *effect, u32 size) {
+#ifdef PLATFORM_PC
+    size = sizeof(effect->state); // some templates give the smaller size of the DS
+#endif
     memset(FieldEffect_GetState(effect), 0, size);
 }
 

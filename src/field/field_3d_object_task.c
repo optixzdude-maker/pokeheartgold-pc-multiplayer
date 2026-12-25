@@ -69,7 +69,13 @@ Field3dObjectTask *Field3dObjectTaskManager_CreateTask(Field3dObjectTaskManager 
             GF_ASSERT(ret->mainTask != NULL);
             GF_ASSERT(ret->g3dRenderTask != NULL);
             if (template->dataSize != 0) {
+#ifdef PLATFORM_PC
+                // Sizes of the DS: with 8-byte pointers the data can take up to twice that.
+                // (Headbutt, Cut, Rock Smash wrote past the end and could crash.)
+                ret->data = Heap_Alloc(manager->heapID, template->dataSize * 2 + 16);
+#else
                 ret->data = Heap_Alloc(manager->heapID, template->dataSize);
+#endif
             }
             if (template->initFunc != NULL) {
                 template->initFunc(ret, manager->fieldSystem, ret->data);

@@ -294,6 +294,45 @@ static void AllocFail(void) {
     }
 }
 
+#ifdef PLATFORM_PC
+/* A heap is full: who holds the most of it. */
+static void LogHeapUsers(enum HeapID heapID) {
+    struct { void *who; u32 bytes, count; } users[256];
+    int n = 0;
+    ExpHeap *heap = (ExpHeap *)sHeapInfo.heapHandles[sHeapInfo.heapIdxs[heapID]];
+    for (ExpHeapBlock *block = heap->exp.usedBlocks.head; block != NULL; block = block->next) {
+        void *who;
+        int i;
+        memcpy(&who, (u8 *)(block + 1), sizeof who);
+        for (i = 0; i < n && users[i].who != who; i++) {
+        }
+        if (i == n) {
+            if (n == (int)NELEMS(users)) {
+                continue;
+            }
+            users[n].who = who;
+            users[n].bytes = users[n].count = 0;
+            n++;
+        }
+        users[i].bytes += block->blockSize;
+        users[i].count++;
+    }
+    for (int k = 0; k < 8; k++) {
+        int best = -1;
+        for (int i = 0; i < n; i++) {
+            if (users[i].bytes != 0 && (best < 0 || users[i].bytes > users[best].bytes)) {
+                best = i;
+            }
+        }
+        if (best < 0) {
+            break;
+        }
+        pc_log("  heap %d: %u bytes in %u blocks from %p", (int)heapID, (unsigned)users[best].bytes, (unsigned)users[best].count, users[best].who);
+        users[best].bytes = 0;
+    }
+}
+#endif
+
 void *Heap_Alloc(enum HeapID heapID, u32 size) {
     void *ptr = NULL;
 
@@ -314,6 +353,7 @@ void *Heap_Alloc(enum HeapID heapID, u32 size) {
 #ifdef PLATFORM_PC
         pc_warn("Heap_Alloc(heap %d, %u bytes) failed: %u bytes free", (int)heapID, (unsigned)size,
                 (unsigned)HeapExp_FndGetTotalFreeSize(heapID));
+        LogHeapUsers(heapID);
 #endif
         AllocFail();
     }
