@@ -48,6 +48,13 @@ in the original. Pokemon that evolve by trading do.
    battle still waits in their own game. Whitney and Clair hand over their badge
    later, as always: the friend goes on from there.
 
+8. The Elite Four and the Champion count for a friend who is in the Pokemon
+   League too, in its entrance hall or in any of the rooms. After each of the
+   four, the way on is open in both games. After the Champion, both players go to
+   the Hall of Fame, each with their own team, provided the friend has beaten all
+   four since entering, together or alone. Going back to the entrance hall
+   means starting again from the first, as always.
+
 Each player can use their own bag: choosing an item takes the turn, and both
 see it used. Poke Balls are blocked by the trainer.
 
@@ -58,7 +65,7 @@ Pokemon Center.
 
 Limits:
 
-- The Elite Four, the Champion and Red count only for the owner.
+- Red counts only for the owner.
 - One cannot run, as from any trainer.
 - Battles in which a character of the story fights at your side are not shared.
 - If the friend goes offline, the owner fights the trainer alone, from the start.

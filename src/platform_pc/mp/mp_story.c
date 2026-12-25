@@ -8,6 +8,7 @@
 #include "constants/badge.h"
 #include "constants/flags.h"
 #include "constants/flypoints.h"
+#include "constants/maps.h"
 #include "constants/std_script.h"
 #include "constants/trainers.h"
 #include "constants/vars.h"
@@ -337,21 +338,52 @@ static int CountBadges(FieldSystem *fieldSystem) {
     return n;
 }
 
-/* The Elite Four and the Champion must be beaten in one go, and Red ends the
- * game: these only count for the player who stands there. */
+/* Red ends the game: he only counts for the player who stands there. */
 static BOOL OnlyForOwner(u32 trainer) {
+    return trainer == TRAINER_PKMN_TRAINER_RED_RED;
+}
+
+/* The Elite Four and the Champion must be beaten in one go: the entrance of the
+ * Pokemon League forgets who was beaten. So they count for a friend who is in
+ * there too, however many badges each has. */
+static int LeagueMember(u32 trainer) {
     switch (trainer) {
     case TRAINER_ELITE_FOUR_WILL_WILL:
     case TRAINER_ELITE_FOUR_WILL_WILL_2:
+        return 1;
     case TRAINER_ELITE_FOUR_KOGA_KOGA:
     case TRAINER_ELITE_FOUR_KOGA_KOGA_2:
+        return 2;
     case TRAINER_ELITE_FOUR_BRUNO_BRUNO:
     case TRAINER_ELITE_FOUR_BRUNO_BRUNO_2:
+        return 3;
     case TRAINER_ELITE_FOUR_KAREN_KAREN:
     case TRAINER_ELITE_FOUR_KAREN_KAREN_2:
+        return 4;
     case TRAINER_CHAMPION_LANCE:
     case TRAINER_CHAMPION_LANCE_2:
-    case TRAINER_PKMN_TRAINER_RED_RED:
+        return LEAGUE_CHAMPION;
+    }
+    return 0;
+}
+
+static const struct {
+    u16 defeated, exit;            /* exit: the door behind them is gone */
+} sEliteFour[4] = {
+    { FLAG_DEFEATED_WILL, FLAG_HIDE_WILLS_ROOM_EXIT },
+    { FLAG_DEFEATED_KOGA, FLAG_HIDE_KOGAS_ROOM_EXIT },
+    { FLAG_DEFEATED_BRUNO, FLAG_HIDE_BRUNOS_ROOM_EXIT },
+    { FLAG_DEFEATED_KAREN, FLAG_HIDE_KARENS_ROOM_EXIT },
+};
+
+static BOOL IsAtLeague(FieldSystem *fieldSystem) {
+    switch (fieldSystem->location->mapId) {
+    case MAP_POKEMON_LEAGUE_ENTRANCE:
+    case MAP_POKEMON_LEAGUE_WILL_ROOM:
+    case MAP_POKEMON_LEAGUE_KOGA_ROOM:
+    case MAP_POKEMON_LEAGUE_BRUNO_ROOM:
+    case MAP_POKEMON_LEAGUE_KAREN_ROOM:
+    case MAP_POKEMON_LEAGUE_LANCE_ROOM:
         return TRUE;
     }
     return FALSE;
@@ -381,6 +413,7 @@ void mp_story_mark(TaskManager *taskManager, u32 trainer, StoryPoint *point) {
     }
     point->bank = bank;
     point->offset = (u16)offset;
+    point->league = LeagueMember(trainer);
     point->gym = r.badge < 0 ? 0xFF : r.badge;
     if (trainer == TRAINER_LEADER_WHITNEY) {
         point->gym = BADGE_PLAIN;  /* these two hand it over later */
@@ -483,6 +516,30 @@ static void Commit(FieldSystem *fieldSystem, const Reader *r, BOOL sameMap) {
     }
 }
 
+static StoryOutcome FollowLeague(FieldSystem *fieldSystem, const Reader *r, int league, BOOL sameMap) {
+    if (!IsAtLeague(fieldSystem)) {
+        return STORY_NOT_AT_LEAGUE;
+    }
+    if (league == LEAGUE_CHAMPION) {
+        for (int i = 0; i < NELEMS(sEliteFour); i++) {
+            if (!Saved(fieldSystem, sEliteFour[i].defeated)) {
+                return STORY_ELITE_FOUR_LEFT;
+            }
+        }
+        /* The Hall of Fame's own script does the rest, as for the owner. */
+        Commit(fieldSystem, r, FALSE);
+        return STORY_CHAMPION;
+    }
+    if (Saved(fieldSystem, sEliteFour[league - 1].defeated)) {
+        return STORY_DONE;
+    }
+    Commit(fieldSystem, r, sameMap);
+    /* In another room there is no door to remove yet: without this the friend
+     * would later be shut in with somebody who does not fight any more. */
+    FieldSystem_FlagSet(fieldSystem, sEliteFour[league - 1].exit);
+    return STORY_GOES_ON;
+}
+
 void mp_story_follow(FieldSystem *fieldSystem, const StoryPoint *point, BOOL sameMap, StoryResult *result) {
     static Reader r;
     memset(result, 0, sizeof *result);
@@ -492,7 +549,15 @@ void mp_story_follow(FieldSystem *fieldSystem, const StoryPoint *point, BOOL sam
     }
     Follow(&r);
     Free(&r);
-    if (r.failed || (r.changeCount == 0 && r.badge < 0 && r.trainerCount == 0)) {
+    if (r.failed) {
+        return;
+    }
+    if (point->league >= 1 && point->league <= LEAGUE_CHAMPION) {
+        result->outcome = FollowLeague(fieldSystem, &r, point->league, sameMap);
+        pc_log("mp: story: Pokemon League %d, outcome %d", point->league, result->outcome);
+        return;
+    }
+    if (r.changeCount == 0 && r.badge < 0 && r.trainerCount == 0) {
         return;
     }
     if (AlreadyDone(fieldSystem, &r)) {

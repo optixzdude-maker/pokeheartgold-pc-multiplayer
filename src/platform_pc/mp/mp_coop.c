@@ -18,6 +18,7 @@
 #include "global.h"
 
 #include "constants/battle.h"
+#include "constants/maps.h"
 #include "constants/sndseq.h"
 #include "constants/species.h"
 #include "constants/std_script.h"
@@ -34,6 +35,7 @@
 #include "field_overworld_restore.h"
 #include "field_overworld_transition.h"
 #include "field_system.h"
+#include "field_warp_tasks.h"
 #include "frontier_field_support.h"
 #include "game_stats.h"
 #include "item.h"
@@ -48,6 +50,7 @@
 #include "pokemon_summary.h"
 #include "pm_string.h"
 #include "save_arrays.h"
+#include "screen_fade.h"
 #include "script.h"
 #include "script_manager.h"
 #include "script_pokemon_util.h"
@@ -407,7 +410,8 @@ void mp_coop_prepare(TaskManager *taskManager) {
 enum {
     R_START, R_NEXT_MON, R_TOLD, R_LEVEL, R_LEARN, R_LEARNED, R_FULL, R_FULL_YESNO,
     R_FORGET, R_FORGET_APP, R_FORGET_FADE, R_FORGOTTEN,
-    R_EVOLVE, R_EVOLVING, R_EVOLVED_FADE, R_REVIVED, R_FRIEND, R_BADGE, R_ITEM, R_STORY, R_TOLD_STORY, R_END,
+    R_EVOLVE, R_EVOLVING, R_EVOLVED_FADE, R_REVIVED, R_FRIEND, R_BADGE, R_ITEM, R_STORY, R_TOLD_STORY,
+    R_HALL, R_HALL_FADED, R_HALL_ARRIVED, R_END,
 };
 
 typedef struct {
@@ -680,7 +684,30 @@ static BOOL Task_Reward(TaskManager *taskManager) {
             Tell(fieldSystem, r, R_END, "This battle now counts as won\nin your game too.");
         } else if (r->story.outcome == STORY_ELSEWHERE) {
             Tell(fieldSystem, r, R_END, "Your own story is at another point:\nthis battle does not change it.");
+        } else if (r->story.outcome == STORY_NOT_AT_LEAGUE) {
+            Tell(fieldSystem, r, R_END, "This only counts if you are at the\nPok" DIALOG_E_ACUTE "mon League too.");
+        } else if (r->story.outcome == STORY_ELITE_FOUR_LEFT) {
+            Tell(fieldSystem, r, R_END, "You must beat all of the Elite Four\nbefore this counts for you.");
+        } else if (r->story.outcome == STORY_CHAMPION) {
+            Tell(fieldSystem, r, R_HALL, "You beat the Champion too!\nOn to the Hall of Fame!");
         }
+        break;
+    /* As the end of the script in the Champion's room; the script of the Hall
+     * of Fame starts by itself: the team is recorded, the game saved. */
+    case R_HALL:
+        Dialog_Close(fieldSystem);
+        BeginNormalPaletteFade(FADE_BOTH_SCREENS, FADE_TYPE_BRIGHTNESS_OUT, FADE_TYPE_BRIGHTNESS_OUT, RGB_BLACK, 6, 1, HEAP_ID_FIELD1);
+        r->step = R_HALL_FADED;
+        break;
+    case R_HALL_FADED:
+        if (IsPaletteFadeFinished()) {
+            CallTask_ScriptWarp(taskManager, MAP_POKEMON_LEAGUE_HALL_OF_FAME, -1, 6, 22, DIR_NORTH);
+            r->step = R_HALL_ARRIVED;
+        }
+        break;
+    case R_HALL_ARRIVED:
+        CallTask_FadeFromBlack(taskManager);
+        r->step = R_END;
         break;
     case R_TOLD_STORY:
         if (Confirmed()) {
