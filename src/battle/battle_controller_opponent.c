@@ -15,6 +15,9 @@
 #include "constants/species.h"
 
 #include "battle/battle.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/mega.h"
+#endif
 #include "battle/battle_022378C0.h"
 #include "battle/battle_anim_ball.h"
 #include "battle/battle_pokepic_bob.h"
@@ -4568,10 +4571,16 @@ static void Task_PlayerSelectMove(SysTask *task, void *data) {
             BattleInput_ChangeMenu(narc0, narc1, battleInput, BATTLE_MENU_FIGHT, 0, (int *)&menu);
             NARC_Delete(narc0);
             NARC_Delete(narc1);
+#ifdef PLATFORM_PC
+            PcMegaMenu_Open(work->battleSystem, work->battlerId, work->selectedMonIndex);
+#endif
             work->state++;
             return;
         }
     case SELECT_MOVE_STATE_WAIT_INPUT:
+#ifdef PLATFORM_PC
+        PcMegaMenu_Update(work->battleSystem);
+#endif
         work->input = BattleInput_CheckTouch(battleInput);
         if (work->input == 0xFFFFFFFF) {
             break;
@@ -4589,6 +4598,9 @@ static void Task_PlayerSelectMove(SysTask *task, void *data) {
             }
             BattleInput_DisableBallGauge(battleInput);
         }
+#ifdef PLATFORM_PC
+        work->input = PcMegaMenu_Answer(work->battlerId, work->input);
+#endif
         BattleController_ReplyMoveSelection(work->battleSystem, work->battlerId, work->input);
         work->state++;
         return;

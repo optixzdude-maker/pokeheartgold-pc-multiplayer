@@ -16,6 +16,9 @@
 #include "heap.h"
 #include "msgdata.h"
 #include "pm_string.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 static const u16 sPocketCounts[POCKETS_COUNT] = {
     [POCKET_ITEMS] = NUM_BAG_ITEMS,
@@ -703,7 +706,28 @@ void MoveItemSlotInList(ItemSlot *slots, int from, int to, int pocket, enum Heap
     Heap_Free(buf);
 }
 
+#ifdef PLATFORM_PC
+// The Mega Stones of the expansion pack: all the same but for name and icon.
+static const ItemData sMegaStone = { .price = 10000, .naturalGiftType = 31, .fieldPocket = POCKET_ITEMS };
+#endif
+
 int GetItemIndexMapping(u16 itemId, int attrNo) {
+#ifdef PLATFORM_PC
+    if (itemId > ITEM_MAX && itemId != 0xFFFF) {
+        if (pc_expansion_is_stone(itemId)) {
+            switch (attrNo) {
+            case ITEMNARC_PARAM:
+                return sItemNarcIds[ITEM_MAX][ITEMNARC_PARAM] + 1; // after the last one read by LoadAllItemData
+            case ITEMNARC_NCGR:
+                return EXPANSION_OFFSET + 2 * itemId;
+            case ITEMNARC_NCLR:
+                return EXPANSION_OFFSET + 2 * itemId + 1;
+            }
+            return 0;
+        }
+        itemId = ITEM_NONE;
+    }
+#endif
     switch (attrNo) {
     case ITEMNARC_PARAM:
         if (itemId != ITEM_NONE && itemId != 0xFFFF) {
@@ -757,6 +781,16 @@ int GetItemIconAnim(void) {
 }
 
 void *LoadItemDataOrGfx(u16 itemId, int attrno, enum HeapID heapID) {
+#ifdef PLATFORM_PC
+    if (pc_expansion_is_stone(itemId)) {
+        if (attrno == ITEMNARC_PARAM) {
+            ItemData *data = Heap_Alloc(heapID, sizeof(ItemData));
+            *data = sMegaStone;
+            return data;
+        }
+        return AllocAndReadWholeNarcMemberByIdPair(NARC_itemtool_itemdata_item_icon, GetItemIndexMapping(itemId, attrno), heapID);
+    }
+#endif
     if (itemId > ITEM_MAX) {
         itemId = ITEM_NONE;
     }
@@ -1034,7 +1068,16 @@ String *GetNutName(u16 berryId, enum HeapID heapID) {
 }
 
 ItemData *LoadAllItemData(enum HeapID heapID) {
+#ifdef PLATFORM_PC
+    // The game leaves the last item out; it is read here too, then the stones'.
+    int n = GetItemIndexMapping(ITEM_MAX, ITEMNARC_PARAM) + 1;
+    ItemData *all = Heap_Alloc(heapID, (n + 1) * sizeof(ItemData));
+    ReadFromNarcMemberByIdPair(all, NARC_itemtool_itemdata_item_data, 0, 0, n * sizeof(ItemData));
+    all[n] = sMegaStone;
+    return all;
+#else
     return AllocAndReadFromNarcMemberByIdPair(NARC_itemtool_itemdata_item_data, 0, heapID, 0, GetItemIndexMapping(ITEM_MAX, ITEMNARC_PARAM) * sizeof(ItemData));
+#endif
 }
 
 ItemData *GetItemDataPtrFromArray(ItemData *itemData, u32 itemDataIdx) {

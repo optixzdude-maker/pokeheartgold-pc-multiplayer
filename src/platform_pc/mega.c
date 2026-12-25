@@ -1,0 +1,213 @@
+/*
+ * mega.c - see mega.h.
+ *
+ * A Mega Evolution is a form of the species (expansion.c) held for the rest of
+ * the battle. The form of the party's Pokemon changes on every machine, so
+ * "this trainer already did it" is read from the party.
+ */
+#include "mega.h"
+
+#include "battle/battle_controller.h"
+#include "battle/battle_system.h"
+#include "battle/battle_util.h"
+#include "constants/battle_subscript.h"
+#include "constants/sndseq.h"
+
+#include "expansion.h"
+#include "party.h"
+#include "pokemon.h"
+#include "sound_playback.h"
+#include "system.h"
+
+#define MESSAGE_FORM_CHANGE 721 /* "... transformed!", of a wild one, of the foe's */
+#define MESSAGE_MEGA        1300 /* the same three, in the pack */
+
+void BattleSystem_PrintPlainMessageNow(BattleSystem *battleSystem, const char *text);
+
+static struct {
+    BOOL offered;
+    BOOL chosen;
+    int battlerId;
+    Party *party; /* who already chose it this turn, for the other Pokemon of a double battle */
+} s_menu;
+
+static BOOL PartyHasMega(Party *party) {
+    int i;
+    for (i = 0; i < Party_GetCount(party); i++) {
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        if (pc_expansion_is_mega(GetMonData(mon, MON_DATA_SPECIES, NULL), GetMonData(mon, MON_DATA_FORM, NULL))) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static int MegaFormOf(Pokemon *mon) {
+    return pc_expansion_mega_form(GetMonData(mon, MON_DATA_SPECIES, NULL), GetMonData(mon, MON_DATA_HELD_ITEM, NULL), GetMonData(mon, MON_DATA_FORM, NULL));
+}
+
+static void PrintMenu(BattleSystem *battleSystem) {
+    BattleSystem_PrintPlainMessageNow(battleSystem, s_menu.chosen ? "Mega Evolution is ready!\nSTART: not this turn" : "Choose a move.\nSTART: Mega Evolve");
+}
+
+void PcMegaMenu_Open(BattleSystem *battleSystem, int battlerId, int monIndex) {
+    Party *party = BattleSystem_GetParty(battleSystem, battlerId);
+    BOOL other = s_menu.chosen && s_menu.battlerId != battlerId && s_menu.battlerId < battlerId && s_menu.party == party;
+
+    s_menu.offered = !other && !PartyHasMega(party) && MegaFormOf(BattleSystem_GetPartyMon(battleSystem, battlerId, monIndex)) != 0;
+    if (!other) {
+        s_menu.chosen = FALSE;
+        s_menu.battlerId = battlerId;
+        s_menu.party = party;
+    }
+    if (s_menu.offered) {
+        PrintMenu(battleSystem);
+    }
+}
+
+void PcMegaMenu_Update(BattleSystem *battleSystem) {
+    if (s_menu.offered && (gSystem.newKeys & PAD_BUTTON_START)) {
+        s_menu.chosen ^= TRUE;
+        PlaySE(SEQ_SE_DP_SELECT);
+        PrintMenu(battleSystem);
+    }
+}
+
+u32 PcMegaMenu_Answer(int battlerId, u32 input) {
+    if (s_menu.battlerId != battlerId || !s_menu.offered) {
+        return input;
+    }
+    if (input < 1 || input > MAX_MON_MOVES) {
+        s_menu.chosen = FALSE;
+        return input;
+    }
+    return s_menu.chosen ? input | MEGA_CHOICE : input;
+}
+
+u8 PcMega_TakeChoice(BattleContext *ctx, int battlerId, u8 input) {
+    ctx->megaChosen &= ~(1 << battlerId);
+    if (input >= MEGA_CHOICE + 1 && input <= MEGA_CHOICE + MAX_MON_MOVES) {
+        ctx->megaChosen |= 1 << battlerId;
+        return input - MEGA_CHOICE;
+    }
+    return input;
+}
+
+static BOOL Evolve(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+    BattleMon *battleMon = &ctx->battleMons[battlerId];
+    Party *party = BattleSystem_GetParty(battleSystem, battlerId);
+    Pokemon *mon;
+    int form, i;
+    u8 value;
+
+    if (battleMon->hp == 0 || (battleMon->status2 & STATUS2_TRANSFORM) || PartyHasMega(party)) {
+        return FALSE;
+    }
+    for (i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+        if ((ctx->megaDone & (1 << i)) && BattleSystem_GetParty(battleSystem, i) == party) {
+            return FALSE;
+        }
+    }
+    form = pc_expansion_mega_form(battleMon->species, battleMon->item, battleMon->form);
+    if (form == 0) {
+        return FALSE;
+    }
+    ctx->megaDone |= 1 << battlerId;
+
+    mon = AllocMonZeroed(HEAP_ID_BATTLE);
+    CopyPokemonToPokemon(BattleSystem_GetPartyMon(battleSystem, battlerId, ctx->selectedMonIndex[battlerId]), mon);
+    value = form;
+    SetMonData(mon, MON_DATA_FORM, &value);
+    UpdateMonAbility(mon);
+    CalcMonLevelAndStats(mon);
+    battleMon->form = form;
+    battleMon->atk = GetMonData(mon, MON_DATA_ATK, NULL);
+    battleMon->def = GetMonData(mon, MON_DATA_DEF, NULL);
+    battleMon->speed = GetMonData(mon, MON_DATA_SPEED, NULL);
+    battleMon->spAtk = GetMonData(mon, MON_DATA_SP_ATK, NULL);
+    battleMon->spDef = GetMonData(mon, MON_DATA_SP_DEF, NULL);
+    battleMon->ability = GetMonData(mon, MON_DATA_ABILITY, NULL);
+    battleMon->type1 = GetMonData(mon, MON_DATA_TYPE_1, NULL);
+    battleMon->type2 = GetMonData(mon, MON_DATA_TYPE_2, NULL);
+    Heap_Free(mon);
+
+    /* its new ability acts as if it had just come in */
+    battleMon->sendOutFlag = FALSE;
+    battleMon->intimidateFlag = FALSE;
+    battleMon->traceFlag = FALSE;
+    battleMon->downloadFlag = FALSE;
+    battleMon->anticipationFlag = FALSE;
+    battleMon->forewarnFlag = FALSE;
+    battleMon->friskFlag = FALSE;
+    battleMon->moldBreakerFlag = FALSE;
+    battleMon->pressureFlag = FALSE;
+
+    ctx->battleStatus2 |= BATTLE_STATUS2_RECALC_MON_STATS;
+    BattleController_EmitBattleMonToPartyMonCopy(battleSystem, ctx, battlerId);
+    ctx->battlerIdTemp = battlerId;
+    return TRUE;
+}
+
+static void RunScript(BattleContext *ctx, int script) {
+    ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, script);
+    ctx->commandNext = ctx->command;
+    ctx->command = CONTROLLER_COMMAND_RUN_SCRIPT;
+}
+
+BOOL PcMega_BeforeAction(BattleSystem *battleSystem, BattleContext *ctx) {
+    int maxBattlers = BattleSystem_GetMaxBattlers(battleSystem);
+    int i, script;
+
+    if (ctx->megaEntry) {
+        script = TryAbilityOnEntry(battleSystem, ctx);
+        if (script) {
+            RunScript(ctx, script);
+            return TRUE;
+        }
+        ctx->megaEntry = FALSE;
+    }
+    if (ctx->megaChosen == 0 || ctx->executionIndex >= maxBattlers) {
+        return FALSE;
+    }
+    /* after the switches and items, before the first move */
+    if (ctx->playerActions[ctx->executionOrder[ctx->executionIndex]].command != CONTROLLER_COMMAND_FIGHT_INPUT) {
+        return FALSE;
+    }
+    for (i = ctx->executionIndex; i < maxBattlers; i++) {
+        int battlerId = ctx->executionOrder[i];
+        BOOL chosen = (ctx->megaChosen >> battlerId) & 1;
+        ctx->megaChosen &= ~(1 << battlerId);
+        if (chosen && ctx->playerActions[battlerId].command == CONTROLLER_COMMAND_FIGHT_INPUT && Evolve(battleSystem, ctx, battlerId)) {
+            RunScript(ctx, BATTLE_SUBSCRIPT_FORM_CHANGE);
+            for (i = 0; i < (int)NELEMS(ctx->battleScriptBuffer); i++) {
+                if (ctx->battleScriptBuffer[i] == MESSAGE_FORM_CHANGE) {
+                    ctx->battleScriptBuffer[i] = MESSAGE_MEGA;
+                    break;
+                }
+            }
+            ctx->megaEntry = TRUE;
+            return TRUE;
+        }
+    }
+    ctx->megaChosen = 0;
+    return FALSE;
+}
+
+void PcMega_RevertAll(BattleSystem *battleSystem) {
+    int battlerId, i;
+    for (battlerId = 0; battlerId < BATTLER_MAX; battlerId++) {
+        Party *party = battleSystem->trainerParty[battlerId];
+        for (i = 0; i < Party_GetCount(party); i++) {
+            Pokemon *mon = Party_GetMonByIndex(party, i);
+            int form = GetMonData(mon, MON_DATA_FORM, NULL);
+            u8 before = pc_expansion_unmega_form(GetMonData(mon, MON_DATA_SPECIES, NULL), form);
+            if (before != form) {
+                SetMonData(mon, MON_DATA_FORM, &before);
+                UpdateMonAbility(mon);
+                CalcMonLevelAndStats(mon);
+            }
+        }
+    }
+    s_menu.chosen = FALSE;
+    s_menu.offered = FALSE;
+}

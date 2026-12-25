@@ -102,6 +102,12 @@ void pc_test_set_party_level(int level, BOOL almostNext) {
             species = (u32)atoi(forced);
             SetMonData(mon, MON_DATA_SPECIES, &species);
         }
+        // PHG_TEST_HELD_ITEM=N: held by all of them
+        const char *held = getenv("PHG_TEST_HELD_ITEM");
+        if (held != NULL && atoi(held) > 0) {
+            u16 item = atoi(held);
+            SetMonData(mon, MON_DATA_HELD_ITEM, &item);
+        }
         u32 exp = almostNext && level < 100 ? GetMonExpBySpeciesAndLevel(species, level + 1) - 1
                                             : GetMonExpBySpeciesAndLevel(species, level);
         SetMonData(mon, MON_DATA_EXPERIENCE, &exp);

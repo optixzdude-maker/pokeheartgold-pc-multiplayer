@@ -12,6 +12,9 @@
 #include "constants/trainer_class.h"
 
 #include "battle/battle.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/mega.h"
+#endif
 #include "battle/battle_022378C0.h"
 #include "battle/battle_controller_opponent.h"
 #include "battle/battle_controller_packets.h"
@@ -426,6 +429,7 @@ void Battle_BattleExit(OverlayManager *man) {
     int i;
 
 #ifdef PLATFORM_PC
+    PcMega_RevertAll(battleSystem);
     if (pc_mp_coop_battle()) {
         pc_mp_coop_battle_over(battleSystem);
     }

@@ -434,6 +434,11 @@ typedef struct BattleContext {
     int battlersOnField;
     u32 battleContinueFlag : 1;
     u32 unused : 31;
+#ifdef PLATFORM_PC
+    u8 megaChosen; // battlers whose trainer chose to Mega Evolve this turn (platform_pc/mega.c)
+    u8 megaDone;
+    u8 megaEntry;
+#endif
 } BattleContext;
 
 typedef struct BattleSystem BattleSystem;

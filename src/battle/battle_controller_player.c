@@ -1,6 +1,9 @@
 #include "battle/battle_controller_player.h"
 
 #include "global.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/mega.h"
+#endif
 
 #include "constants/abilities.h"
 #include "constants/battle_menu.h"
@@ -455,6 +458,9 @@ static void BattleControllerPlayer_SelectionScreenInput(BattleSystem *battleSyst
             if (BattleBuffer_GetNext(ctx, battlerId) == 0xff) {
                 ctx->selectionState[battlerId] = SSI_STATE_SELECT_COMMAND_INIT;
             } else if (BattleBuffer_GetNext(ctx, battlerId)) {
+#ifdef PLATFORM_PC
+                ctx->battleBuffer[battlerId][0] = PcMega_TakeChoice(ctx, battlerId, ctx->battleBuffer[battlerId][0]);
+#endif
                 if ((ctx->battleBuffer[battlerId][0] - 1) == BATTLE_INPUT_RUN) {
                     ctx->playerActions[battlerId].command = CONTROLLER_COMMAND_RUN_INPUT;
                     ctx->selectionState[battlerId] = SSI_STATE_11;
@@ -811,6 +817,11 @@ static void BattleControllerPlayer_ExecuteNextAction(BattleSystem *battleSystem,
 
     SortMonsBySpeed(battleSystem, ctx);
 
+#ifdef PLATFORM_PC
+    if (PcMega_BeforeAction(battleSystem, ctx)) {
+        return;
+    }
+#endif
     if (ctx->executionIndex == maxBattlers) {
         ctx->executionIndex = 0;
         ctx->command = CONTROLLER_COMMAND_UPDATE_FIELD_CONDITION;

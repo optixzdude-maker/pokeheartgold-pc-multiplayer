@@ -13,6 +13,8 @@
 #define X_ICON_PALETTE 0xF003
 #define X_BABY         0xF006
 #define X_WEIGHT       0xF007
+#define X_MEGA         0xF008
+#define X_TEXT_ITEM(i) (222u << 16 | (u32)(i))
 
 #define NARC_PERSONAL 2
 
@@ -137,4 +139,51 @@ u32 pc_expansion_weight(int species) {
 int pc_expansion_baby(int species) {
     const u16 *p = s_count == 0 ? NULL : Find(X_BABY, (u32)species, NULL);
     return p != NULL ? *p : 0;
+}
+
+/* {species, stone, form before, form after}, sorted */
+static const u16 *Megas(u32 *count) {
+    u32 size = 0;
+    const u16 *m = s_count == 0 ? NULL : Find(X_MEGA, 0, &size);
+    *count = size / 8;
+    return m;
+}
+
+int pc_expansion_mega_form(int species, int item, int form) {
+    u32 n;
+    const u16 *m = Megas(&n);
+    for (u32 i = 0; i < n; i++, m += 4) {
+        if (m[0] == species && m[1] == item && m[2] == form) {
+            return m[3];
+        }
+    }
+    return 0;
+}
+
+int pc_expansion_unmega_form(int species, int form) {
+    u32 n;
+    const u16 *m = Megas(&n);
+    for (u32 i = 0; i < n; i++, m += 4) {
+        if (m[0] == species && m[3] == form) {
+            return m[2];
+        }
+    }
+    return form;
+}
+
+BOOL pc_expansion_is_mega(int species, int form) {
+    return pc_expansion_unmega_form(species, form) != form;
+}
+
+BOOL pc_expansion_is_stone(int item) {
+    return item > 536 && s_count != 0 && Find(X_TEXT, X_TEXT_ITEM(item), NULL) != NULL;
+}
+
+int pc_expansion_stone(int index) {
+    for (int item = 537; item < 1024; item++) {
+        if (pc_expansion_is_stone(item) && index-- == 0) {
+            return item;
+        }
+    }
+    return 0;
 }

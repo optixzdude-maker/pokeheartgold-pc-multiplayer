@@ -44,4 +44,14 @@ u32 pc_expansion_weight(int species);
 /* What hatches from its egg, 0: not ours. */
 int pc_expansion_baby(int species);
 
+/* The form a stone gives a species of that form in battle, 0: none. */
+int pc_expansion_mega_form(int species, int item, int form);
+BOOL pc_expansion_is_mega(int species, int form);
+/* The form it had before; its own if it is no Mega Evolution. */
+int pc_expansion_unmega_form(int species, int form);
+/* A Mega Stone, all others ordinary items. */
+BOOL pc_expansion_is_stone(int item);
+/* The stones by number; 0 after the last. */
+int pc_expansion_stone(int index);
+
 #endif /* PHG_EXPANSION_H */

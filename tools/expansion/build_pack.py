@@ -28,14 +28,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # archives: the game's own numbers (include/filesystem_files_def.h), then ours
 PERSONAL, POKEGRA, HEIGHT, ICON, LEARNSET, EVO, MODEL, FOLLOWER, ANIM = 2, 4, 5, 20, 33, 34, 81, 141, 180
-TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007
+ITEM_ICON = 18
+TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT, MEGA = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007, 0xF008
 OFFSET, ANIM_BASE = 2000, 0x10000   # as EXPANSION_OFFSET in expansion.h
 FIRST_MODEL = 297                    # Bulbasaur's in the archive of models
 BANK_SPECIES, BANK_ABILITY, BANK_ABILITY_TEXT = 237, 720, 722
+BANK_BATTLE, BANK_ITEM_TEXT, BANK_ITEM, BANK_ITEMS = 197, 221, 222, 223
+MESSAGE_MEGA = 1300                # as in mega.c: ours, a wild one, the foe's
 
 FIRST, LAST = 544, 771            # Victini to Volcanion
 MEGA_FIRST, MEGA_LAST = 1076, 1125  # with the Primal Reversions
 LAST_ITEM, LAST_MOVE = 536, 467    # what the game knows so far
+LAST_STONE = 770                   # Beedrillite, the last of generation 6
 LATER = re.compile("ALOLAN|GALARIAN|HISUI|PALDEA|GIGANTAMAX|_LARGE|MEGA_|TOTEM|ETERNAMAX")
 
 
@@ -165,6 +169,19 @@ def icon(path):
                 for x in range(0, 8, 2):
                     out.append((px[tx * 8 + x, ty * 8 + y] & 15) | (px[tx * 8 + x + 1, ty * 8 + y] & 15) << 4)
     return ncgr(bytes(out), 0x0101, 0xFFFF, 0xFFFF, 0x10, 0)
+
+
+def item_icon(path):
+    im = Image.open(path)
+    if im.mode != "P" or im.size != (32, 32):
+        sys.exit(f"{path}: {im.mode} {im.size}")
+    px, out = im.load(), bytearray()
+    for t in range(16):
+        for y in range(8):
+            for x in range(0, 8, 2):
+                a, b = (px[t % 4 * 8 + x + i, t // 4 * 8 + y] & 15 for i in (0, 1))
+                out.append(a | b << 4)
+    return ncgr(bytes(out), 0x0101, 4, 4, 0x10, 0)
 
 
 def model_builder(hge):
@@ -343,6 +360,31 @@ def main():
     texts = (hge / f"data/text/{BANK_ABILITY_TEXT}.txt").read_text(encoding="utf-8").splitlines()
     for i in range(124, 192):
         pack.add(TEXT, BANK_ABILITY_TEXT << 16 | i, text.encode(texts[i].replace("\\n", "\n")))
+    # the Mega Stones: who, stone, form before, form after
+    items = c_values(hge, cc, "item.h", constants(hge, "item.h", "ITEM"))
+    icons_mk = (hge / "data/graphics/itemgra.mk").read_text()
+    pairs, stones = [], set()
+    source = (hge / "src/battle/mega.c").read_text().split("sMegaTable[]")[1].split("};")[0]
+    for who, stone, after, before in re.findall(r"monindex = (\w+),\s*\.itemindex = (\w+),\s*\.targetForm = (\d+),\s*\.baseForm = (\d+)", source):
+        mega = struct.unpack_from("<32H", table, species[who] * 64)[int(after) - 1] & 0x7FFF
+        if items[stone] <= LAST_STONE and MEGA_FIRST <= mega <= MEGA_LAST and (species[who], items[stone]) not in [p[:2] for p in pairs]:
+            pairs.append((species[who], items[stone], int(before), int(after)))
+            stones.add(stone)
+    pack.add(MEGA, 0, b"".join(struct.pack("<4H", *p) for p in sorted(pairs)))
+    names_of_items = (hge / "data/text/222.txt").read_text(encoding="utf-8").splitlines()
+    for stone in sorted(stones, key=items.get):
+        i = items[stone]
+        who = next(rows[p[0]][29] for p in pairs if p[1] == i)
+        pack.add(TEXT, BANK_ITEM_TEXT << 16 | i, text.encode(f"A Mega Stone. Have {who}\nhold it, and it will be able to\nMega Evolve in battle."))
+        pack.add(TEXT, BANK_ITEM << 16 | i, text.encode(names_of_items[i]))
+        pack.add(TEXT, BANK_ITEMS << 16 | i, text.encode(names_of_items[i] + "s"))
+        png = hge / "data/graphics/item" / re.search(r"/(\w+)\.png", icons_mk[icons_mk.index("/" + stone[5:].lower() + ".png"):])[0][1:]
+        pack.add(ITEM_ICON, OFFSET + 2 * i, item_icon(png))
+        pack.add(ITEM_ICON, OFFSET + 2 * i + 1, palette(png))
+    nickname = struct.pack("<5H", 0xFFFE, 0x0101, 2, 0, 0)
+    for i, who in enumerate(("", "The wild ", "The foe\u2019s ")):
+        pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_MEGA + i, text.encode(who)[:-2] + nickname + text.encode("\nMega Evolved!"))
+    print(len(stones), "Mega Stones,", len(pairs), "pairs")
     if no_picture:
         print("no picture:", " ".join(no_picture))
     print("simplified evolutions:", " ".join(sorted(simplified)))

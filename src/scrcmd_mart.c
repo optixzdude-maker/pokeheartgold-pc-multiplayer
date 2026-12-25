@@ -16,6 +16,7 @@ struct BadgeMartItems {
 };
 
 #ifdef PLATFORM_PC
+#include "expansion.h"
 #include "pokemod_patch.h"
 // Level-2 mods may rewrite this list (pokemod_patch.c): not const on PC, so
 // the compiler cannot fold its values into the code.
@@ -184,6 +185,22 @@ BOOL ScrCmd_SpecialMartBuy(ScriptContext *ctx) {
     u16 which;
 
     which = ScriptGetVar(ctx);
+#ifdef PLATFORM_PC
+    if (_0210FA3C[which] == _020FBBB4 || _0210FA3C[which] == _020FBBC6) {
+        // The battle counters of the two department stores also sell the Mega Stones.
+        static u16 items[96];
+        int n = 0, stone;
+        for (; _0210FA3C[which][n] != 0xFFFF; n++) {
+            items[n] = _0210FA3C[which][n];
+        }
+        for (int i = 0; n < (int)NELEMS(items) - 1 && (stone = pc_expansion_stone(i)) != 0; i++) {
+            items[n++] = stone;
+        }
+        items[n] = 0xFFFF;
+        Mart_Init(ctx->taskman, ctx->fieldSystem, items, 0, 0, 0, NULL);
+        return TRUE;
+    }
+#endif
     Mart_Init(ctx->taskman, ctx->fieldSystem, _0210FA3C[which], 0, 0, 0, NULL);
     return TRUE;
 }
