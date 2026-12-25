@@ -37,6 +37,7 @@
 #include "field_system.h"
 #include "field_warp_tasks.h"
 #include "frontier_field_support.h"
+#include "game_clear.h"
 #include "game_stats.h"
 #include "item.h"
 #include "launch_application.h"
@@ -411,7 +412,7 @@ enum {
     R_START, R_NEXT_MON, R_TOLD, R_LEVEL, R_LEARN, R_LEARNED, R_FULL, R_FULL_YESNO,
     R_FORGET, R_FORGET_APP, R_FORGET_FADE, R_FORGOTTEN,
     R_EVOLVE, R_EVOLVING, R_EVOLVED_FADE, R_REVIVED, R_FRIEND, R_BADGE, R_ITEM, R_STORY, R_TOLD_STORY,
-    R_HALL, R_HALL_FADED, R_HALL_ARRIVED, R_END,
+    R_HALL, R_HALL_FADED, R_HALL_ARRIVED, R_CREDITS, R_CREDITS_FADED, R_END,
 };
 
 typedef struct {
@@ -690,6 +691,12 @@ static BOOL Task_Reward(TaskManager *taskManager) {
             Tell(fieldSystem, r, R_END, "You must beat all of the Elite Four\nbefore this counts for you.");
         } else if (r->story.outcome == STORY_CHAMPION) {
             Tell(fieldSystem, r, R_HALL, "You beat the Champion too!\nOn to the Hall of Fame!");
+        } else if (r->story.outcome == STORY_NOT_READY_FOR_RED) {
+            Tell(fieldSystem, r, R_END, "RED only counts for a Champion\nwith all 16 BADGES.");
+        } else if (r->story.outcome == STORY_RED_AWAY) {
+            Tell(fieldSystem, r, R_END, "You have beaten RED before. Win at\nthe League again to face him anew.");
+        } else if (r->story.outcome == STORY_RED) {
+            Tell(fieldSystem, r, R_CREDITS, "You beat RED too!");
         }
         break;
     /* As the end of the script in the Champion's room; the script of the Hall
@@ -708,6 +715,18 @@ static BOOL Task_Reward(TaskManager *taskManager) {
     case R_HALL_ARRIVED:
         CallTask_FadeFromBlack(taskManager);
         r->step = R_END;
+        break;
+    /* As the end of Red's script: saved, then the credits and the title screen. */
+    case R_CREDITS:
+        Dialog_Close(fieldSystem);
+        BeginNormalPaletteFade(FADE_BOTH_SCREENS, FADE_TYPE_BRIGHTNESS_OUT, FADE_TYPE_BRIGHTNESS_OUT, RGB_BLACK, 6, 1, HEAP_ID_FIELD1);
+        r->step = R_CREDITS_FADED;
+        break;
+    case R_CREDITS_FADED:
+        if (IsPaletteFadeFinished()) {
+            CallTask_GameClear(taskManager, TRUE);   /* does not come back */
+            r->step = R_END;
+        }
         break;
     case R_TOLD_STORY:
         if (Confirmed()) {

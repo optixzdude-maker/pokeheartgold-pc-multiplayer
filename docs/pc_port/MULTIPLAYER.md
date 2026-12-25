@@ -54,6 +54,9 @@ in the original. Pokemon that evolve by trading do.
    the Hall of Fame, each with their own team, provided the friend has beaten all
    four since entering, together or alone. Going back to the entrance hall
    means starting again from the first, as always.
+9. Red counts for a friend who is Champion with all 16 badges, wherever they
+   are, unless they have beaten him since their last victory at the League. Both
+   players then see the credits, and both games are saved.
 
 Each player can use their own bag: choosing an item takes the turn, and both
 see it used. Poke Balls are blocked by the trainer.
@@ -65,7 +68,6 @@ Pokemon Center.
 
 Limits:
 
-- Red counts only for the owner.
 - One cannot run, as from any trainer.
 - Battles in which a character of the story fights at your side are not shared.
 - If the friend goes offline, the owner fights the trainer alone, from the start.

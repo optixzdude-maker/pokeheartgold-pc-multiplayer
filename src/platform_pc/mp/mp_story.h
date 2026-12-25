@@ -19,6 +19,7 @@
 #define STORY_MAX_POINTS 12
 #define STORY_MAX_ITEMS  4
 #define LEAGUE_CHAMPION  5
+#define LEAGUE_RED       6
 
 /* Where in the scripts the battle is, and how far its owner's story is. */
 typedef struct {
@@ -26,7 +27,7 @@ typedef struct {
     u8  count;
     u8  gym;                      /* its badge, 0xFF: not a gym leader */
     u8  badges;                   /* how many the owner has */
-    u8  league;                   /* 1 to 4: Will, Koga, Bruno, Karen; LEAGUE_CHAMPION; 0: nobody of these */
+    u8  league;                   /* 1 to 4: Will, Koga, Bruno, Karen; LEAGUE_CHAMPION; LEAGUE_RED; 0: nobody of these */
     struct { u16 id, value; } point[STORY_MAX_POINTS];   /* flags and variables the script will change */
 } StoryPoint;
 
@@ -38,6 +39,9 @@ typedef enum {
     STORY_NOT_AT_LEAGUE,          /* the Elite Four and the Champion count only for friends who are there */
     STORY_ELITE_FOUR_LEFT,        /* the Champion: the friend has not beaten all four */
     STORY_CHAMPION,               /* changed; the friend now goes to the Hall of Fame */
+    STORY_NOT_READY_FOR_RED,      /* no Champion yet, or not all badges */
+    STORY_RED_AWAY,               /* beaten before; he comes back after the next victory at the League */
+    STORY_RED,                    /* changed; the credits follow */
 } StoryOutcome;
 
 typedef struct {

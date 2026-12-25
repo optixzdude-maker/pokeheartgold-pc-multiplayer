@@ -9,6 +9,7 @@
 #include "constants/flags.h"
 #include "constants/flypoints.h"
 #include "constants/maps.h"
+#include "constants/ribbon.h"
 #include "constants/std_script.h"
 #include "constants/trainers.h"
 #include "constants/vars.h"
@@ -19,8 +20,11 @@
 #include "filesystem.h"
 #include "field_system.h"
 #include "map_object.h"
+#include "party.h"
 #include "player_avatar.h"
 #include "player_data.h"
+#include "pokemon.h"
+#include "ribbon.h"
 #include "save_arrays.h"
 #include "save_vars_flags.h"
 #include "script.h"
@@ -338,11 +342,6 @@ static int CountBadges(FieldSystem *fieldSystem) {
     return n;
 }
 
-/* Red ends the game: he only counts for the player who stands there. */
-static BOOL OnlyForOwner(u32 trainer) {
-    return trainer == TRAINER_PKMN_TRAINER_RED_RED;
-}
-
 /* The Elite Four and the Champion must be beaten in one go: the entrance of the
  * Pokemon League forgets who was beaten. So they count for a friend who is in
  * there too, however many badges each has. */
@@ -363,6 +362,8 @@ static int LeagueMember(u32 trainer) {
     case TRAINER_CHAMPION_LANCE:
     case TRAINER_CHAMPION_LANCE_2:
         return LEAGUE_CHAMPION;
+    case TRAINER_PKMN_TRAINER_RED_RED:
+        return LEAGUE_RED;
     }
     return 0;
 }
@@ -397,7 +398,7 @@ void mp_story_mark(TaskManager *taskManager, u32 trainer, StoryPoint *point) {
     memset(point, 0, sizeof *point);
     point->bank = 0xFFFF;
     point->gym = 0xFF;
-    if (OnlyForOwner(trainer) || env == NULL || env->check != Unk80_10_C_MAGIC || env->scriptContexts[0] == NULL) {
+    if (env == NULL || env->check != Unk80_10_C_MAGIC || env->scriptContexts[0] == NULL) {
         return;                    /* not from a script */
     }
     ScriptContext *ctx = env->scriptContexts[0];
@@ -516,7 +517,28 @@ static void Commit(FieldSystem *fieldSystem, const Reader *r, BOOL sameMap) {
     }
 }
 
+/* Red counts for whoever could be standing before him: Mt. Silver opens with 16
+ * badges, and FLAG_UNK_25F hides him until the next victory at the League. */
+static StoryOutcome FollowRed(FieldSystem *fieldSystem, const Reader *r, BOOL sameMap) {
+    Party *party = SaveArray_Party_Get(fieldSystem->saveData);
+    u8 hasRibbon = TRUE;
+    if (!CheckGameClearFlag(Save_VarsFlags_Get(fieldSystem->saveData)) || CountBadges(fieldSystem) < 16) {
+        return STORY_NOT_READY_FOR_RED;
+    }
+    if (Saved(fieldSystem, FLAG_UNK_25F)) {
+        return STORY_RED_AWAY;
+    }
+    Commit(fieldSystem, r, sameMap);
+    for (int i = 0; i < Party_GetCount(party); i++) {
+        SetMonData(Party_GetMonByIndex(party, i), GetRibbonAttr(RIBBON_LEGEND, RIBBONDAT_MONDATNO), &hasRibbon);
+    }
+    return STORY_RED;
+}
+
 static StoryOutcome FollowLeague(FieldSystem *fieldSystem, const Reader *r, int league, BOOL sameMap) {
+    if (league == LEAGUE_RED) {
+        return FollowRed(fieldSystem, r, sameMap);
+    }
     if (!IsAtLeague(fieldSystem)) {
         return STORY_NOT_AT_LEAGUE;
     }
@@ -552,7 +574,7 @@ void mp_story_follow(FieldSystem *fieldSystem, const StoryPoint *point, BOOL sam
     if (r.failed) {
         return;
     }
-    if (point->league >= 1 && point->league <= LEAGUE_CHAMPION) {
+    if (point->league >= 1 && point->league <= LEAGUE_RED) {
         result->outcome = FollowLeague(fieldSystem, &r, point->league, sameMap);
         pc_log("mp: story: Pokemon League %d, outcome %d", point->league, result->outcome);
         return;
