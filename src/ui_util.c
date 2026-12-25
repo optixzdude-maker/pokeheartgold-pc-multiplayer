@@ -28,7 +28,12 @@ u16 GetOamCharSize(int a0) {
 }
 
 u8 CalculateHpBarPixelsLength(u32 hp, u32 maxHp, u8 pixelsWide) {
+#ifdef PLATFORM_PC
+    // The experience bar of a level 100 Pokemon asks for 0 / 0: the DS division returns the dividend, a PC stops.
+    u8 ret = maxHp != 0 ? hp * pixelsWide / maxHp : hp * pixelsWide;
+#else
     u8 ret = hp * pixelsWide / maxHp;
+#endif
     if (ret == 0 && hp != 0) {
         ret = 1;
     }
