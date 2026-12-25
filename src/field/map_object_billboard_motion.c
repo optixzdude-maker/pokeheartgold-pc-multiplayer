@@ -22,6 +22,9 @@
 #include "party.h"
 #include "pokemon.h"
 #include "script_pokemon_util.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 // PlayerBillboardMotion_FishingBite: the rod bobs while a Pokemon bites
 enum FishingBiteBillboardPhase {
@@ -293,6 +296,11 @@ BillboardObject *MapObject_GetBillboard(LocalMapObject *object) {
         return ((PlayerDrawWork *)MapObject_GetDrawData(object))->billboard;
     }
 
+#ifdef PLATFORM_PC
+    if (spriteId >= SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET) {
+        return ((FollowMonBillboardWork *)MapObject_GetDrawData(object))->billboard;
+    }
+#endif
     if (spriteId >= SPRITE_FOLLOWER_MON_BULBASAUR && spriteId <= SPRITE_FOLLOWER_MON_ARCEUS_DARK) {
         return ((FollowMonBillboardWork *)MapObject_GetDrawData(object))->billboard;
     }

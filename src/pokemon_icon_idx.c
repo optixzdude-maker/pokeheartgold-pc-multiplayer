@@ -5,6 +5,9 @@
 #include "constants/species.h"
 
 #include "pokemon.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 static u16 BoxMonGetForm(BoxPokemon *boxMon);
 
@@ -38,6 +41,14 @@ u32 GetMonIconNaixEx(u32 species, BOOL isEgg, u32 form) {
     }
 
     form = SanitizeMonForm(species, form);
+#ifdef PLATFORM_PC
+    {
+        int own = pc_expansion_form(species, form);
+        if (pc_expansion_icon_palette(own) >= 0) {
+            return EXPANSION_OFFSET + own;
+        }
+    }
+#endif
     if (form != 0) {
         if (species == SPECIES_DEOXYS) {
             return form + 503 - 1;
@@ -648,6 +659,14 @@ static const u8 sPokemonPalNoBySpeciesAndForm[] = {
 };
 
 const u8 GetMonIconPaletteEx(u32 species, u32 form, u32 isEgg) {
+#ifdef PLATFORM_PC
+    if (isEgg != TRUE) {
+        int palette = pc_expansion_icon_palette(pc_expansion_form(species, form));
+        if (palette >= 0) {
+            return palette;
+        }
+    }
+#endif
     if (isEgg == TRUE) {
         if (species == SPECIES_MANAPHY) {
             species = 495;

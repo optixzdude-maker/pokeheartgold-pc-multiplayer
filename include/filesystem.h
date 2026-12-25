@@ -14,6 +14,9 @@ typedef struct NARC {
     u32 btaf_start; // Byte offset to the FATB chunk
     u32 gmif_start; // Byte offset to the FIMG chunk
     u16 num_files;  // Number of members in the archive
+#ifdef PLATFORM_PC
+    u16 narcId; // for members of the expansion pack (src/platform_pc/expansion.h)
+#endif
 } NARC;
 
 // Defines enum NarcId used in all public methods.

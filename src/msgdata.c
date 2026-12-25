@@ -6,6 +6,9 @@
 
 #include "heap.h"
 #include "message_format.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 static void CopyEncryptedMessage16(u16 *dest, const u16 *src, MAT_ENTRY *alloc);
 static void ReadMsgData_ExistingNarc_ExistingString(NARC *narc, u32 group, u32 num, enum HeapID heapID, String *dest);
@@ -51,6 +54,14 @@ static void ReadMsgData_ExistingTable_ExistingArray(MAT *table, u32 num, u16 *de
 }
 
 static void ReadMsgData_NewNarc_ExistingArray(NarcId narc_id, u32 group, u32 num, enum HeapID heapID, u16 *dest) {
+#ifdef PLATFORM_PC
+    u32 length;
+    const u16 *text = narc_id == NARC_msgdata_msg ? pc_expansion_text(group, num, &length) : NULL;
+    if (text != NULL) {
+        MI_CpuCopy16(text, dest, length * 2);
+        return;
+    }
+#endif
     NARC *narc = NARC_New(narc_id, heapID);
     u16 header[2];
     MAT_ENTRY alloc;
@@ -127,6 +138,13 @@ static void ReadMsgData_ExistingNarc_ExistingString(NARC *narc, u32 group, u32 n
     u16 header[2];
     MAT_ENTRY alloc;
 
+#ifdef PLATFORM_PC
+    const u16 *text = narc->narcId == NARC_msgdata_msg ? pc_expansion_text(group, num, &size) : NULL;
+    if (text != NULL) {
+        CopyU16ArrayToStringN(dest, text, size);
+        return;
+    }
+#endif
     NARC_ReadFromMember(narc, group, 0, 4, header);
     if (num < header[0]) {
         NARC_ReadFromMember(narc, group, 8 * num + 4, 8, &alloc);
@@ -165,6 +183,14 @@ static String *ReadMsgData_ExistingNarc_NewString(NARC *narc, u32 group, u32 num
     u16 header[2];
     MAT_ENTRY alloc;
 
+#ifdef PLATFORM_PC
+    const u16 *text = narc->narcId == NARC_msgdata_msg ? pc_expansion_text(group, num, &size) : NULL;
+    if (text != NULL) {
+        dest = String_New(size, heapID);
+        CopyU16ArrayToStringN(dest, text, size);
+        return dest;
+    }
+#endif
     NARC_ReadFromMember(narc, group, 0, 4, header);
     if (num < header[0]) {
         NARC_ReadFromMember(narc, group, 8 * num + 4, 8, &alloc);
@@ -232,6 +258,14 @@ void DestroyMsgData(MsgData *msgData) {
 }
 
 void ReadMsgDataIntoString(MsgData *msgData, s32 msg_no, String *dest) {
+#ifdef PLATFORM_PC
+    u32 length;
+    const u16 *text = msgData->type == MSGDATA_LOAD_DIRECT && msgData->narc_id == NARC_msgdata_msg ? pc_expansion_text(msgData->file_id, msg_no, &length) : NULL;
+    if (text != NULL) {
+        CopyU16ArrayToStringN(dest, text, length);
+        return;
+    }
+#endif
     switch (msgData->type) {
     case MSGDATA_LOAD_DIRECT:
         ReadMsgData_ExistingTable_ExistingString(msgData->direct, msg_no, dest);
@@ -243,6 +277,15 @@ void ReadMsgDataIntoString(MsgData *msgData, s32 msg_no, String *dest) {
 }
 
 String *NewString_ReadMsgData(MsgData *msgData, s32 msg_no) {
+#ifdef PLATFORM_PC
+    u32 length;
+    const u16 *text = msgData->type == MSGDATA_LOAD_DIRECT && msgData->narc_id == NARC_msgdata_msg ? pc_expansion_text(msgData->file_id, msg_no, &length) : NULL;
+    if (text != NULL) {
+        String *string = String_New(length, (enum HeapID)msgData->heapID);
+        CopyU16ArrayToStringN(string, text, length);
+        return string;
+    }
+#endif
     switch (msgData->type) {
     case MSGDATA_LOAD_DIRECT:
         return ReadMsgData_ExistingTable_NewString(msgData->direct, msg_no, (enum HeapID)msgData->heapID);
@@ -267,6 +310,16 @@ u32 MsgDataGetCount(MsgData *msgData) {
 void ReadMsgDataIntoU16Array(MsgData *msgData, u32 msg_no, u16 *dest) {
     switch (msgData->type) {
     case MSGDATA_LOAD_DIRECT:
+#ifdef PLATFORM_PC
+        {
+            u32 length;
+            const u16 *text = msgData->narc_id == NARC_msgdata_msg ? pc_expansion_text(msgData->file_id, msg_no, &length) : NULL;
+            if (text != NULL) {
+                MI_CpuCopy16(text, dest, length * 2);
+                break;
+            }
+        }
+#endif
         ReadMsgData_ExistingTable_ExistingArray(msgData->direct, msg_no, dest);
         break;
     case MSGDATA_LOAD_LAZY:

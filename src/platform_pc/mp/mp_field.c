@@ -42,6 +42,7 @@
 #include "player_avatar.h"
 
 #include "mp_client.h"
+#include "expansion.h"
 #include "mp_field.h"
 #include "mp_link.h"
 #include "platform_pc.h"
@@ -171,7 +172,7 @@ static u32 PlayerSprite(const MpPosition *p) {
 }
 
 static BOOL HasMon(const MpPosition *p) {
-    return p->monSpecies > SPECIES_NONE && p->monSpecies <= NATIONAL_DEX_COUNT;
+    return pc_species_exists(p->monSpecies);
 }
 
 static int MonForm(const MpPosition *p) {   /* a form that exists: it is an index in the game's tables */

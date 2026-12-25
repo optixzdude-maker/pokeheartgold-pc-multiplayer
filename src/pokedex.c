@@ -7,6 +7,9 @@
 
 #include "pokemon.h"
 #include "pokedex_language.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 #define POKEDEX_MAGIC (0xBEEFCAFE)
 #define ASSERT_POKEDEX(pokedex)                       \
@@ -33,6 +36,11 @@ void Pokedex_Copy(const Pokedex *src, Pokedex *dest) {
 }
 
 BOOL DexSpeciesIsInvalid(u16 species) {
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS && pc_species_exists(species)) { // no page for these yet
+        return TRUE;
+    }
+#endif
     if (species == SPECIES_NONE || species > SPECIES_ARCEUS) {
         GF_ASSERT(FALSE);
         return TRUE;

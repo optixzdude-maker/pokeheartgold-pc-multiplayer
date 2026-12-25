@@ -11,6 +11,10 @@
 #include "filesystem.h"
 #include "filesystem_files_def.h"
 #include "heap.h"
+#ifdef PLATFORM_PC
+#include "constants/sprites.h"
+#include "platform_pc/expansion.h"
+#endif
 
 // The work of the Ho-Oh / Lugia objects (SPRITE_HOU_OBJ01, SPRITE_LUG_OBJ01): two looping sequences picked by the
 // object's animation number.
@@ -348,6 +352,21 @@ void MapObject_TryUpdateDraw(LocalMapObject *object) {
 ObjectEventGraphicsInfo *ObjectEvent_GetGraphicsInfo(u32 spriteId) {
     ObjectEventGraphicsInfo *info = gObjectEventGraphicsInfos;
 
+#ifdef PLATFORM_PC
+    // The new species walk like Bulbasaur or, if large, Arceus, each with its own model.
+    if (spriteId >= SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET + EXPANSION_FIRST && spriteId <= SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET + EXPANSION_LAST) {
+        static ObjectEventGraphicsInfo sInfos[EXPANSION_LAST - EXPANSION_FIRST + 1];
+        ObjectEventGraphicsInfo *own = &sInfos[spriteId - (SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET + EXPANSION_FIRST)];
+        if (own->spriteId != spriteId) {
+            u16 model = ObjectEvent_GetGraphicsInfo(SPRITE_FOLLOWER_MON_BULBASAUR)->mapModelId + spriteId - SPRITE_FOLLOWER_MON_BULBASAUR;
+            BOOL large = GetNarcMemberSizeByIdPair(NARC_data_mmodel_mmodel, model) > 10000; // 64 x 64 instead of 32 x 32
+            *own = *ObjectEvent_GetGraphicsInfo(large ? SPRITE_FOLLOWER_MON_ARCEUS_DARK : SPRITE_FOLLOWER_MON_BULBASAUR);
+            own->mapModelId = model;
+            own->spriteId = spriteId;
+        }
+        return own;
+    }
+#endif
     do {
         if (info->spriteId == spriteId) {
             return info;

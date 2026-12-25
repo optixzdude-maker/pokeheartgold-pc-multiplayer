@@ -1,0 +1,47 @@
+/*
+ * expansion.h - Pokemon beyond the 493 of the game: generations 5 and 6 and
+ * the Mega Evolutions (PC only).
+ *
+ * Their data is in expansion.pak next to the executable, built by
+ * tools/expansion/build_pack.py: extra members for the archives of the ROM,
+ * found before those of the ROM. Without the file the game is the original.
+ * Species numbers: 1-493 and 494-507 as in the game, 544-771 generations 5 and
+ * 6, 1076-1125 Mega Evolutions and Primal Reversions, other forms above.
+ */
+#ifndef PHG_EXPANSION_H
+#define PHG_EXPANSION_H
+
+#include "global.h"
+
+#define EXPANSION_FIRST 544
+#define EXPANSION_LAST  771
+#define EXPANSION_MEGA_FIRST 1076
+#define EXPANSION_MEGA_LAST  1125
+#define EXPANSION_OFFSET     2000   /* icons and models: 2000 + species */
+
+/* Reads the pack; called once before the game starts. */
+void pc_expansion_load(void);
+/* Identifies the pack, 0: none. Players must have the same. */
+u32 pc_expansion_id(void);
+
+/* A member of an archive (NarcId), or NULL if it is the ROM's. */
+const void *pc_expansion_member(int narcId, s32 member, u32 *size);
+/* A message of a bank, ended by 0xFFFF; `length` counts the end. */
+const u16 *pc_expansion_text(int bank, u32 num, u32 *length);
+
+/* One of ours, a form included. */
+BOOL pc_expansion_has(int species);
+/* A species that exists: the game's own or, with the pack, one of the new. */
+BOOL pc_species_exists(int species);
+/* The number of a form's own data; `species` itself for form 0 or an unknown one. */
+int pc_expansion_form(int species, int form);
+/* How many forms ours adds to a species, 0: none. */
+int pc_expansion_form_count(int species);
+/* The icon's palette, -1: not ours. */
+int pc_expansion_icon_palette(int species);
+/* In hectograms, 0: not ours. */
+u32 pc_expansion_weight(int species);
+/* What hatches from its egg, 0: not ours. */
+int pc_expansion_baby(int species);
+
+#endif /* PHG_EXPANSION_H */

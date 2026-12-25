@@ -39,6 +39,8 @@ void NitroMain(void);
 void Mart_PcRegisterModTables(void);   /* scrcmd_mart.c */
 
 /* Level-2 mods: a missing patch file is the normal case (no mod). */
+void pc_expansion_load(void);   /* expansion.c */
+
 static void load_mod_patch(const char *path, const char *lang) {
     static char def[1200];
     if (path == NULL) {
@@ -146,6 +148,7 @@ int main(int argc, char **argv) {
     if (!pc_nitro_init(data, lang, save_path)) {
         pc_fatal("Nitro layer init failed (see log above)");
     }
+    pc_expansion_load();
     load_mod_patch(mod_patch, lang);
     pc_mp_start(mp_address, mp_password, mp_name);
     pc_log("starting NitroMain (lang=%s)", lang);

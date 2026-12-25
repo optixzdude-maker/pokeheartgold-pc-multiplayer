@@ -60,6 +60,7 @@ static int BattleSystem_GetBattlerIDBySide(BattleSystem *battleSystem, BattleCon
 static void BattlerSetAbility(BattleContext *ctx, u8 battlerID, u8 ability);
 static void BattlerSetItem(BattleContext *ctx, u8 battlerId, u16 item);
 #ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
 #include "platform_pc/mp/mp_coop.h"
 void BattleScript_CalcEffortValues(Party *party, int slot, u32 species, u32 form); // also for mp_coop.c
 #else
@@ -7465,6 +7466,11 @@ static u32 BattleSystem_CalculateBallShakes(BattleSystem *bsys, BattleContext *c
 }
 
 static s32 GetMonWeight(u16 species) {
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS) {
+        return pc_expansion_weight(species);
+    }
+#endif
     s32 *weightList = GfGfxLoader_LoadFromNarc(NARC_application_zukanlist_zkn_data_zukan_data, 1, FALSE, HEAP_ID_3, TRUE);
     s32 weight = weightList[species];
     Heap_Free(weightList);

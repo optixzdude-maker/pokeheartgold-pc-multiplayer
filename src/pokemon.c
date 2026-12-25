@@ -1,4 +1,7 @@
 #include "pokemon.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 #include "global.h"
 
@@ -68,6 +71,12 @@ void BoxMonSetCatchDataNoHealBall(BoxPokemon *boxMon, PlayerProfile *playerProfi
 #define SHINY_CHECK(otid, pid) ((                                                                                                              \
                                     (((otid) & 0xFFFF0000u) >> 16u) ^ ((otid) & 0xFFFFu) ^ (((pid) & 0xFFFF0000u) >> 16u) ^ ((pid) & 0xFFFFu)) \
     < 8u)
+#ifdef PLATFORM_PC
+// Archive member and position of a species' picture animation: each new species has its own member.
+#define ANIM_OF(species) pc_expansion_has(species) ? 0x10000 + (species) : 0, pc_expansion_has(species) ? 0 : (species) * sizeof(struct PokepicSpeciesAnimData)
+#else
+#define ANIM_OF(species) 0, (species) * sizeof(struct PokepicSpeciesAnimData)
+#endif
 #define CALC_UNOWN_LETTER(pid) ((u32)((((pid) & 0x3000000) >> 18) | (((pid) & 0x30000) >> 12) | (((pid) & 0x300) >> 6) | (((pid) & 0x3) >> 0)) % 28u)
 
 static const s8 sFlavorPreferencesByNature[NATURE_NUM][FLAVOR_MAX] = {
@@ -2265,6 +2274,9 @@ void GetMonSpriteCharAndPlttNarcIdsEx(PokepicTemplate *pokepicTemplate, u16 spec
         pokepicTemplate->palDataID = (u16)(shiny + 0xFC + form * 2);
         break;
     default:
+#ifdef PLATFORM_PC
+        species = pc_expansion_form(species, form);
+#endif
         pokepicTemplate->narcID = NARC_poketool_pokegra_pokegra;
         pokepicTemplate->charDataID = (u16)(species * 6 + whichFacing + (gender == MON_FEMALE ? 0 : 1));
         pokepicTemplate->palDataID = (u16)(shiny + (species * 6 + 4));
@@ -2565,6 +2577,9 @@ u8 GetMonPicHeightBySpeciesGenderForm(u16 species, u8 gender, u8 whichFacing, u8
         fileId = 0x9C + whichFacing / 2 + form * 2;
         break;
     default:
+#ifdef PLATFORM_PC
+        species = pc_expansion_form(species, form);
+#endif
         narcId = NARC_poketool_pokegra_height;
         fileId = species * 4 + whichFacing + (gender != MON_FEMALE ? 1 : 0);
         break;
@@ -3006,6 +3021,11 @@ u16 GetMonEvolution(Party *party, Pokemon *mon, u8 context, u16 usedItem, int *m
 u16 ReadFromPersonalPmsNarc(u16 species) {
     u16 ret = 0;
     FSFile file;
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS && pc_expansion_baby(species) != 0) {
+        return pc_expansion_baby(species);
+    }
+#endif
     GF_ASSERT(species < SPECIES_EGG);
     FS_InitFile(&file);
     FS_OpenFile(&file, "poketool/personal/pms.narc");
@@ -4017,6 +4037,9 @@ int ResolveMonForm(int species, int form) {
         }
         break;
     }
+#ifdef PLATFORM_PC
+    return pc_expansion_form(species, form);
+#endif
     return species;
 }
 
@@ -4188,7 +4211,7 @@ void RestoreBoxMonPP(BoxPokemon *boxMon) {
 void NARC_ReadPokepicAnimScript(NARC *narc, PokepicAnimScript *dest, u16 species, u16 isFrontpic) {
     struct PokepicSpeciesAnimData animData;
     int facing = (isFrontpic & 1 ? 0 : 1);
-    NARC_ReadFromMember(narc, 0, species * sizeof(struct PokepicSpeciesAnimData), sizeof(struct PokepicSpeciesAnimData), &animData);
+    NARC_ReadFromMember(narc, ANIM_OF(species), sizeof(struct PokepicSpeciesAnimData), &animData);
     MI_CpuCopy8(&animData.facings[facing].animScripts[0], dest, sizeof(PokepicAnimScript) * 10);
 }
 
@@ -4196,7 +4219,7 @@ void NARC_StartPokepicAnim(NARC *narc, struct PokepicAnimManager *manager, Pokep
     struct PokepicSpeciesAnimData animData;
     struct PokepicAnimParams animParams;
     int facing = (whichFacing == 2 ? 0 : 1);
-    NARC_ReadFromMember(narc, 0, species * sizeof(struct PokepicSpeciesAnimData), sizeof(struct PokepicSpeciesAnimData), &animData);
+    NARC_ReadFromMember(narc, ANIM_OF(species), sizeof(struct PokepicSpeciesAnimData), &animData);
     animParams.scriptId = animData.facings[facing].animScriptId;
     animParams.delay = animData.facings[facing].animDelay;
     animParams.reverseX = reverseX;
@@ -4206,25 +4229,25 @@ void NARC_StartPokepicAnim(NARC *narc, struct PokepicAnimManager *manager, Pokep
 void NARC_ReadPokepicCryDelay(NARC *narc, u8 *ret, u16 species, u16 isFrontpic) {
     struct PokepicSpeciesAnimData animData;
     int facing = (isFrontpic & 1 ? 0 : 1);
-    NARC_ReadFromMember(narc, 0, species * sizeof(struct PokepicSpeciesAnimData), sizeof(struct PokepicSpeciesAnimData), &animData);
+    NARC_ReadFromMember(narc, ANIM_OF(species), sizeof(struct PokepicSpeciesAnimData), &animData);
     *ret = animData.facings[facing].cryDelay;
 }
 
 void NARC_ReadPokepicShadowHeight(NARC *narc, s8 *ret, u16 species, u16 isFrontpic) {
     struct PokepicSpeciesAnimData animData;
-    NARC_ReadFromMember(narc, 0, species * sizeof(struct PokepicSpeciesAnimData), sizeof(struct PokepicSpeciesAnimData), &animData);
+    NARC_ReadFromMember(narc, ANIM_OF(species), sizeof(struct PokepicSpeciesAnimData), &animData);
     *ret = animData.shadowHeight;
 }
 
 void NARC_ReadPokepicShadowXOffset(NARC *narc, s8 *ret, u16 species, u16 isFrontpic) {
     struct PokepicSpeciesAnimData animData;
-    NARC_ReadFromMember(narc, 0, species * sizeof(struct PokepicSpeciesAnimData), sizeof(struct PokepicSpeciesAnimData), &animData);
+    NARC_ReadFromMember(narc, ANIM_OF(species), sizeof(struct PokepicSpeciesAnimData), &animData);
     *ret = animData.shadowXOffset;
 }
 
 void NARC_ReadPokepicShadowSize(NARC *narc, u8 *ret, u16 species, u16 isFrontpic) {
     struct PokepicSpeciesAnimData animData;
-    NARC_ReadFromMember(narc, 0, species * sizeof(struct PokepicSpeciesAnimData), sizeof(struct PokepicSpeciesAnimData), &animData);
+    NARC_ReadFromMember(narc, ANIM_OF(species), sizeof(struct PokepicSpeciesAnimData), &animData);
     *ret = animData.shadowSize;
 }
 
@@ -4989,6 +5012,12 @@ void CalcBoxMonPokeathlonPerformance(BoxPokemon *boxMon, struct PokeathlonTodayP
 
     species = GetBoxMonData(boxMon, MON_DATA_SPECIES, NULL);
     form = GetBoxMonData(boxMon, MON_DATA_FORM, NULL);
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS || pc_expansion_form(species, form) != species) { // not measured: an all-rounder
+        species = SPECIES_MEW;
+        form = 0;
+    }
+#endif
     ReadWholeNarcMemberByIdPair(&data, NARC_poketool_personal_performance, sPokeathlonPerformanceArcIdxs[species] + form);
     dest->stats[PERFORMANCE_POWER].base = data.base[ARCPERF_POWER];
     dest->stats[PERFORMANCE_POWER].lo = data.minmax[ARCPERF_POWER][0];

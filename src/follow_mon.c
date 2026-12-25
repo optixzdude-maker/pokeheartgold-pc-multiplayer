@@ -16,6 +16,10 @@ static BOOL FollowMon_DiglettPermissionCheck(int mapno);
 static void FollowMon_SetObjectForm(LocalMapObject *mapObject, int species, u8 form);
 static LocalMapObject *FollowMon_CreateMapObject(MapObjectManager *mapObjectManager, int species, u16 form, int gender, int direction, int x, int y, int shiny);
 
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
+
 static const u16 sModelIndexLUT[] = {
     FOLLOWER_MON_NONE,
     FOLLOWER_MON_BULBASAUR,
@@ -1642,6 +1646,11 @@ LocalMapObject *FollowMon_GetMapObject(FieldSystem *fieldSystem) {
 u32 FollowMon_GetSpriteID(int species, u16 form, u32 gender) {
     int ret;
 
+#ifdef PLATFORM_PC
+    if (species > NATIONAL_DEX_COUNT && pc_species_exists(species)) {
+        return SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET + species;
+    }
+#endif
     if (species <= 0 || species > NATIONAL_DEX_COUNT) {
         ret = SPRITE_FOLLOWER_MON_BULBASAUR;
     } else {
@@ -1995,10 +2004,20 @@ void FollowMonMood_MoveTowardsNeutral(FollowMonMood *followMonMood) {
 // following three might be better off in another file? they're not explicitly related to following mons
 
 int SpeciesToOverworldModelIndexOffset(int species) {
+#ifdef PLATFORM_PC
+    if (species > NATIONAL_DEX_COUNT) {
+        return pc_species_exists(species) ? EXPANSION_OFFSET + species : 0;
+    }
+#endif
     return sModelIndexLUT[species];
 }
 
 int OverworldModelLookupFormCount(int species) {
+#ifdef PLATFORM_PC
+    if (species > NATIONAL_DEX_COUNT && pc_species_exists(species)) {
+        return 0;
+    }
+#endif
     if (!(species > 0 && species <= NATIONAL_DEX_COUNT)) {
         GF_ASSERT(FALSE);
         species = 0;
@@ -2009,6 +2028,11 @@ int OverworldModelLookupFormCount(int species) {
 }
 
 BOOL OverworldModelLookupHasFemaleForm(int species) {
+#ifdef PLATFORM_PC
+    if (species > NATIONAL_DEX_COUNT && pc_species_exists(species)) {
+        return FALSE;
+    }
+#endif
     if (!(species > 0 && species <= NATIONAL_DEX_COUNT)) {
         GF_ASSERT(FALSE);
         species = 0;

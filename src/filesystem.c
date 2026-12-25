@@ -4,6 +4,54 @@
 
 #include "global.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
+
+#ifdef PLATFORM_PC
+// A member of the expansion pack, read in place of the ROM's.
+static BOOL PackRead(void *dest, int narcId, s32 fileId, u32 offset, u32 size) {
+    u32 memberSize;
+    const u8 *data = pc_expansion_member(narcId, fileId, &memberSize);
+    if (data == NULL) {
+        return FALSE;
+    }
+    if (size == 0) {
+        size = memberSize - offset;
+    }
+    memset(dest, 0, size);
+    if (offset < memberSize) {
+        memcpy(dest, data + offset, size < memberSize - offset ? size : memberSize - offset);
+    }
+    return TRUE;
+}
+
+static void *PackAlloc(int narcId, s32 fileId, enum HeapID heapID, u32 offset, u32 size, BOOL allocMode) {
+    u32 memberSize;
+    if (pc_expansion_member(narcId, fileId, &memberSize) == NULL) {
+        return NULL;
+    }
+    void *dest = allocMode ? Heap_AllocAtEnd(heapID, size ? size : memberSize - offset) : Heap_Alloc(heapID, size ? size : memberSize - offset);
+    PackRead(dest, narcId, fileId, offset, size);
+    return dest;
+}
+
+#define PACK_READ(dest, id, file, offset, size)        \
+    if (PackRead(dest, id, file, offset, size)) {      \
+        return;                                        \
+    }
+#define PACK_ALLOC(id, file, heap, offset, size, mode)                       \
+    {                                                                       \
+        void *packed = PackAlloc(id, file, heap, offset, size, mode);       \
+        if (packed != NULL) {                                               \
+            return packed;                                                  \
+        }                                                                   \
+    }
+#else
+#define PACK_READ(dest, id, file, offset, size)
+#define PACK_ALLOC(id, file, heap, offset, size, mode)
+#endif
+
 static void ReadFromNarcMemberByPathAndId(void *dest, const char *path, s32 file_idx, u32 offset, u32 size) {
     FSFile file;
     u32 btaf_start = 0;
@@ -91,26 +139,32 @@ static void *AllocAndReadFromNarcMemberByPathAndId(const char *path, s32 file_id
 }
 
 void ReadWholeNarcMemberByIdPair(void *dest, NarcId narc_id, s32 file_id) {
+    PACK_READ(dest, narc_id, file_id, 0, 0)
     ReadFromNarcMemberByPathAndId(dest, sNarcFileList[narc_id], file_id, 0, 0);
 }
 
 void *AllocAndReadWholeNarcMemberByIdPair(NarcId narc_id, s32 file_id, enum HeapID heapID) {
+    PACK_ALLOC(narc_id, file_id, heapID, 0, 0, FALSE)
     return AllocAndReadFromNarcMemberByPathAndId(sNarcFileList[narc_id], file_id, heapID, 0, 0, FALSE);
 }
 
 void *AllocAtEndAndReadWholeNarcMemberByIdPair(NarcId narc_id, s32 file_id, enum HeapID heapID) {
+    PACK_ALLOC(narc_id, file_id, heapID, 0, 0, TRUE)
     return AllocAndReadFromNarcMemberByPathAndId(sNarcFileList[narc_id], file_id, heapID, 0, 0, TRUE);
 }
 
 void ReadFromNarcMemberByIdPair(void *dest, NarcId narc_id, s32 file_id, u32 offset, u32 size) {
+    PACK_READ(dest, narc_id, file_id, offset, size)
     ReadFromNarcMemberByPathAndId(dest, sNarcFileList[narc_id], file_id, offset, size);
 }
 
 void *AllocAndReadFromNarcMemberByIdPair(NarcId narc_id, s32 file_id, enum HeapID heapID, u32 offset, u32 size) {
+    PACK_ALLOC(narc_id, file_id, heapID, offset, size, FALSE)
     return AllocAndReadFromNarcMemberByPathAndId(sNarcFileList[narc_id], file_id, heapID, offset, size, FALSE);
 }
 
 void *AllocAtEndAndReadFromNarcMemberByIdPair(NarcId narc_id, s32 file_id, enum HeapID heapID, u32 offset, u32 size) {
+    PACK_ALLOC(narc_id, file_id, heapID, offset, size, TRUE)
     return AllocAndReadFromNarcMemberByPathAndId(sNarcFileList[narc_id], file_id, heapID, offset, size, TRUE);
 }
 
@@ -124,6 +178,11 @@ u32 GetNarcMemberSizeByIdPair(NarcId narc_id, s32 file_idx) {
     u32 file_end = 0;
     u16 num_files = 0;
 
+#ifdef PLATFORM_PC
+    if (pc_expansion_member(narc_id, file_idx, &chunk_size) != NULL) {
+        return chunk_size;
+    }
+#endif
     FS_InitFile(&file);
     FS_OpenFile(&file, sNarcFileList[narc_id]);
 
@@ -154,6 +213,9 @@ NARC *NARC_New(NarcId narc_id, enum HeapID heapID) {
     u32 chunk_size;
     if (narc != NULL) {
         narc->btaf_start = 0;
+#ifdef PLATFORM_PC
+        narc->narcId = narc_id;
+#endif
         FS_InitFile(&narc->file);
         FS_OpenFile(&narc->file, sNarcFileList[narc_id]);
         FS_SeekFile(&narc->file, 12, FS_SEEK_SET);
@@ -178,6 +240,7 @@ void *NARC_AllocAndReadWholeMember(NARC *narc, u32 file_id, enum HeapID heapID) 
     u32 file_start;
     u32 file_end;
     void *dest;
+    PACK_ALLOC(narc->narcId, file_id, heapID, 0, 0, FALSE)
     GF_ASSERT(narc->num_files > file_id);
     FS_SeekFile(&narc->file, (s32)(narc->btaf_start + 12 + 8 * file_id), FS_SEEK_SET);
     FS_ReadFile(&narc->file, &file_start, 4);
@@ -193,6 +256,7 @@ void *NARC_AllocAndReadWholeMember(NARC *narc, u32 file_id, enum HeapID heapID) 
 void NARC_ReadWholeMember(NARC *narc, u32 file_id, void *dest) {
     u32 file_start;
     u32 file_end;
+    PACK_READ(dest, narc->narcId, file_id, 0, 0)
     GF_ASSERT(narc->num_files > file_id);
     FS_SeekFile(&narc->file, (s32)(narc->btaf_start + 12 + 8 * file_id), FS_SEEK_SET);
     FS_ReadFile(&narc->file, &file_start, 4);
@@ -204,6 +268,11 @@ void NARC_ReadWholeMember(NARC *narc, u32 file_id, void *dest) {
 u32 NARC_GetMemberSize(NARC *narc, u32 file_id) {
     u32 file_start;
     u32 file_end;
+#ifdef PLATFORM_PC
+    if (pc_expansion_member(narc->narcId, file_id, &file_end) != NULL) {
+        return file_end;
+    }
+#endif
     GF_ASSERT(narc->num_files > file_id);
     FS_SeekFile(&narc->file, (s32)(narc->btaf_start + 12 + 8 * file_id), FS_SEEK_SET);
     FS_ReadFile(&narc->file, &file_start, 4);
@@ -213,6 +282,7 @@ u32 NARC_GetMemberSize(NARC *narc, u32 file_id) {
 
 void NARC_ReadFromMember(NARC *narc, u32 file_id, u32 pos, u32 size, void *dest) {
     u32 file_start;
+    PACK_READ(dest, narc->narcId, file_id, pos, size)
     GF_ASSERT(narc->num_files > file_id);
     FS_SeekFile(&narc->file, (s32)(narc->btaf_start + 12 + 8 * file_id), FS_SEEK_SET);
     FS_ReadFile(&narc->file, &file_start, 4);

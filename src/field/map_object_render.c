@@ -1049,6 +1049,11 @@ static void *FldObjSys_ReadMModelFromNarc(MapObjectRender *render, u32 memberIdx
 // gObjectEventGraphicsInfos is MAP_OBJECT_GFX_ID_INVALID-terminated.
 static const SpriteBillboardInfo *SpriteId_GetBillboardInfo(u32 spriteId) {
     const ObjectEventGraphicsInfo *entry = gObjectEventGraphicsInfos;
+#ifdef PLATFORM_PC
+    if (spriteId != MAP_OBJECT_GFX_ID_INVALID) {
+        entry = ObjectEvent_GetGraphicsInfo(spriteId); // which also knows the new species
+    }
+#endif
     do {
         if (entry->spriteId == spriteId) {
             u32 index = entry->billboardInfoIdx;
