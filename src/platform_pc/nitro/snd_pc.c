@@ -201,6 +201,7 @@ typedef struct Player {
     int  fader;         /* SND_SetPlayerVolume, 1/10 dB */
     int  priority;
     s16  vars[16];
+    const u8 *cry;      /* pc_snd_next_cry: its notes play this wave */
 } Player;
 
 static HwChannel s_hw[CHANNELS];
@@ -436,7 +437,12 @@ static Channel *alloc_channel(u32 mask, int prio, BOOL useWeaklyLocked, Track *t
     return best;
 }
 
-static BOOL note_on(Channel *c, int key, int vel, s32 length, const u8 *bank, const Inst *in) {
+/* The next sequence to start plays its notes with this wave (header first, as in a
+ * wave archive) in place of its instrument's: cries that are not in the ROM. */
+static const u8 *s_nextCry;
+void pc_snd_next_cry(const void *wave) { s_nextCry = wave; }
+
+static BOOL note_on(Channel *c, int key, int vel, s32 length, const u8 *bank, const Inst *in, const u8 *cry) {
     int release = in->release;
     if (release == 255) {
         length = -1;
@@ -446,6 +452,7 @@ static BOOL note_on(Channel *c, int key, int vel, s32 length, const u8 *bank, co
     if (c->type == 1) {
         if (in->type == 4) c->wave = (const u8 *)(uintptr_t)((u32)in->wave | (u32)in->waveArc << 16);
         else if (in->waveArc < 4) c->wave = wave_address((const u8 *)(uintptr_t)rd32(bank + 0x18 + (u32)in->waveArc * 8), in->wave);
+        if (cry != NULL) c->wave = cry;
         if (c->wave == NULL) return FALSE;
         c->waveTimer = rd16(c->wave + 4);
     } else if (c->type == 2) {
@@ -609,7 +616,7 @@ static void play_note(Track *t, Player *pl, int key, int vel, s32 length) {
         if (!find_inst(pl->bank, t->prg, key, &in) || in.type < 1 || in.type > 4) return;
         c = alloc_channel(masks[in.type] & t->chMask, pl->priority + t->priority, t->ownChannels, t);
         if (c == NULL) return;
-        if (!note_on(c, key, vel, t->tie ? -1 : length > 0 ? length : -1, pl->bank, &in)) {
+        if (!note_on(c, key, vel, t->tie ? -1 : length > 0 ? length : -1, pl->bank, &in, pl->cry)) {
             c->track = NULL;
             c->priority = 0;
             return;
@@ -1235,6 +1242,8 @@ void SND_PrepareSeq(s32 playerNo, const void *seqBase, u32 seqOffset, void *bank
     pl->volume = 127;
     pl->priority = 64;
     pl->bank = bank;
+    pl->cry = s_nextCry;
+    s_nextCry = NULL;
     for (int i = 0; i < 16; i++) {
         pl->tracks[i] = -1;
         pl->vars[i] = -1;

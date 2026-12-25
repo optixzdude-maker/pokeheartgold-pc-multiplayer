@@ -1,4 +1,8 @@
 #include "overlay_06.h"
+#ifdef PLATFORM_PC
+#include "constants/pokemon.h"
+#include "platform_pc/expansion.h"
+#endif
 
 #include "global.h"
 
@@ -13,6 +17,11 @@ const u16 *GetMoveTypePalette(int param_1) {
 }
 
 void LoadMoveTypePalette(PaletteData *palData, int param_2, int unused, PaletteBufferId bufferId, u32 paletteSlot) {
+#ifdef PLATFORM_PC
+    if (param_2 == TYPE_MYSTERY && pc_expansion_id() != 0) {
+        param_2 = TYPE_PSYCHIC; // Fairy buttons are pink too
+    }
+#endif
     const u16 *srcData = GetMoveTypePalette(param_2);
 
     PaletteData_LoadPalette(palData, srcData, bufferId, paletteSlot * 16, 32);

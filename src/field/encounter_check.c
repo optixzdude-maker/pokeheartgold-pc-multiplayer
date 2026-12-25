@@ -1,4 +1,8 @@
 #include "field/encounter_check.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+struct FieldSystem *pc_test_field_system(void); // field_system.c: the running one
+#endif
 
 #include "global.h"
 
@@ -939,6 +943,14 @@ static BOOL FieldSystem_GenerateRegularEncounter(Pokemon *leadMon, int rodType, 
     if (EncounterGen_DoesRepelSuppressEncounter(level, encounterGen) == TRUE) {
         return FALSE;
     }
+#ifdef PLATFORM_PC
+    if (encType != ENCOUNTER_TYPE_ROCK_SMASH && pc_expansion_id() != 0) {
+        int newSpecies = pc_expansion_wild(pc_test_field_system()->location->mapId, level, encType == ENCOUNTER_TYPE_SURFING || encType == ENCOUNTER_TYPE_FISHING, LCRandom());
+        if (newSpecies != 0) {
+            encSlots[slot].species = newSpecies;
+        }
+    }
+#endif
     generateWildNonShinyAndAddToParty(encSlots[slot].species, level, battler, FALSE, encounterGen, leadMon, battleSetup);
     return TRUE;
 }

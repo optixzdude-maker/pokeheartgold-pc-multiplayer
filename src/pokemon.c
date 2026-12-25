@@ -3940,6 +3940,9 @@ u32 ChangePersonalityToNatureGenderAndAbility(u32 pid, u16 species, u8 nature, u
 
 void LoadMonPersonal(int species, BASE_STATS *personal) {
     ReadWholeNarcMemberByIdPair(personal, NARC_poketool_personal_personal, species);
+#ifdef PLATFORM_PC
+    pc_expansion_types(species, &personal->types[0], &personal->types[1]);
+#endif
 }
 
 void LoadMonBaseStats_HandleAlternateForm(int species, int form, BASE_STATS *personal) {

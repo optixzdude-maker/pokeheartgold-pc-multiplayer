@@ -6892,7 +6892,12 @@ static void Task_GetPokemon(SysTask *task, void *inData) {
                 data->tempData[DATA_GET_POKEMON_NEEDS_EXTRA_DISPOSAL_CHECK] = TRUE;
                 break;
             }
+#ifdef PLATFORM_PC
+            // the expansion pack's have no Pokedex page to show
+            if (GetMonData(mon, MON_DATA_SPECIES, 0) > SPECIES_ARCEUS || BattleSystem_CheckMonCaught(data->battleSystem, GetMonData(mon, MON_DATA_SPECIES, 0))) {
+#else
             if (BattleSystem_CheckMonCaught(data->battleSystem, GetMonData(mon, MON_DATA_SPECIES, 0))) { // If this was already caught...
+#endif
                 if (BattleSystem_GetBattleType(data->battleSystem) & BATTLE_TYPE_BUG_CONTEST) {          // If this was the Bug Catching Contest...
                     PaletteBlink_SetState(BattleSystem_GetMessageIcon(data->battleSystem), 1);
                     PaletteData_BeginPaletteFade(paletteData, 0xF, 0xFFFF, 1, 0, 0x10, RGB_BLACK);

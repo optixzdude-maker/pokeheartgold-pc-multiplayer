@@ -74,6 +74,18 @@ static int Comm_GetChildFrameSize(u16 linkMode);
 #define COMM_FRAMES_IN_FLIGHT 3
 #endif
 
+// All of those may arrive at once after a hitch of the network, so a receive
+// buffer has to hold them all: too small, and the link ends with an error.
+#ifdef PLATFORM_PC
+#define COMM_RING_SIZE (256 * (COMM_FRAMES_IN_FLIGHT + 5))
+static u8 sRecvData[8][COMM_RING_SIZE];
+static u8 sChildFrameData[8][COMM_RING_SIZE];
+static u8 sParentRecvData[COMM_RING_SIZE];
+#define PARENT_RING_SIZE ((int)sizeof(sParentRecvData))
+#else
+#define PARENT_RING_SIZE (sCommCore.work->frameDataSize * 2)
+#endif
+
 static CommCore sCommCore;
 static CommSendStages sCommSendStages = {
     { 4, 4 }
@@ -105,10 +117,18 @@ static int Comm_InitWork(int create, int packetSize) {
         sCommCore.work->transferMode = 0;
         packetSize = 42;
         sCommCore.work->packetSize = packetSize;
-        sCommCore.work->parentRecvData = Heap_Alloc(HEAP_ID_15, sCommCore.work->frameDataSize * 2);
         sCommCore.work->commandBuffer = Heap_Alloc(HEAP_ID_15, sCommCore.work->frameDataSize);
+#ifdef PLATFORM_PC
+        GF_ASSERT(count <= 8);
+        sCommCore.work->recvDataSize = COMM_RING_SIZE * count;
+        sCommCore.work->parentRecvData = sParentRecvData;
+        sCommCore.work->recvData = sRecvData[0];
+        sCommCore.work->childFrameData = sChildFrameData[0];
+#else
+        sCommCore.work->parentRecvData = Heap_Alloc(HEAP_ID_15, sCommCore.work->frameDataSize * 2);
         sCommCore.work->recvData = Heap_Alloc(HEAP_ID_15, sCommCore.work->recvDataSize);
         sCommCore.work->childFrameData = Heap_Alloc(HEAP_ID_15, sCommCore.work->recvDataSize);
+#endif
 
         if (CommState_GetLinkMode() == COMM_TYPE_10) {
             PacketPool_Init(&sCommCore.work->childQueue, 100, &sCommCore.work->childSendRing);
@@ -165,8 +185,8 @@ static void Comm_ResetBuffers(void) {
     MI_CpuFill8(sCommCore.work->childFrames[1], 0xEE, 38);
     sCommCore.work->childFrames[0][0] = 0xFF;
     sCommCore.work->childFrames[1][0] = 0xFF;
-    MI_CpuFill8(sCommCore.work->parentRecvData, 0, sCommCore.work->frameDataSize * 2);
-    ByteRing_Init(&sCommCore.work->parentRecvRing, sCommCore.work->parentRecvData, sCommCore.work->frameDataSize * 2);
+    MI_CpuFill8(sCommCore.work->parentRecvData, 0, PARENT_RING_SIZE);
+    ByteRing_Init(&sCommCore.work->parentRecvRing, sCommCore.work->parentRecvData, PARENT_RING_SIZE);
     sCommCore.work->childQueuePending = 0;
     sCommCore.work->parentQueuePending = 0;
     for (i = 0; i < 8; i++) {
@@ -335,10 +355,14 @@ void Comm_Shutdown(void) {
         sCommCore.updateLock = 0;
         SysTask_Destroy(sCommCore.work->sendTask);
         sCommCore.work->sendTask = NULL;
+#ifndef PLATFORM_PC
         Heap_Free(sCommCore.work->parentRecvData);
+#endif
         Heap_Free(sCommCore.work->commandBuffer);
+#ifndef PLATFORM_PC
         Heap_Free(sCommCore.work->recvData);
         Heap_Free(sCommCore.work->childFrameData);
+#endif
         PacketPool_Free(&sCommCore.work->parentQueue);
         PacketPool_Free(&sCommCore.work->childQueue);
         Heap_Free(sCommCore.allocation);

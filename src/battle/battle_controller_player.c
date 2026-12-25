@@ -3,6 +3,7 @@
 #include "global.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/mega.h"
+#include "platform_pc/new_abilities.h"
 #endif
 
 #include "constants/abilities.h"
@@ -2638,6 +2639,13 @@ static BOOL BattleControllerPlayer_CheckMagicCoat(BattleSystem *battleSystem, Ba
         return FALSE;
     }
 
+#ifdef PLATFORM_PC
+    // Magic Bounce is a Magic Coat that never runs out
+    if (ctx->battlerIdTarget != ctx->battlerIdAttacker && (ctx->trainerAIData.moveData[ctx->moveNoCur].flags & 4)
+        && CheckBattlerAbilityIfNotIgnored(ctx, ctx->battlerIdAttacker, ctx->battlerIdTarget, ABILITY_MAGIC_BOUNCE) == TRUE) {
+        ctx->turnData[ctx->battlerIdTarget].magicCoatFlag = 1;
+    }
+#endif
     if (!(ctx->moveStatusFlag & MOVE_STATUS_FAIL) && ctx->turnData[ctx->battlerIdTarget].magicCoatFlag && (ctx->trainerAIData.moveData[ctx->moveNoCur].flags & 4)) {
         ctx->turnData[ctx->battlerIdTarget].magicCoatFlag = 0;
         ctx->moveNoProtect[ctx->battlerIdAttacker] = 0;
@@ -2683,6 +2691,11 @@ static void BattleControllerPlayer_RunScript(BattleSystem *battleSystem, BattleC
 static void BattleControllerPlayer_TryMove(BattleSystem *battleSystem, BattleContext *ctx) {
     switch (ctx->tryMoveState) {
     case 0:
+#ifdef PLATFORM_PC
+        if (PcAbility_MoveType(ctx, ctx->battlerIdAttacker, ctx->moveNoCur) != 0) {
+            ctx->moveType = PcAbility_MoveType(ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
+        }
+#endif
         BattleControllerPlayer_CheckQuickClaw(battleSystem, ctx);
         ctx->tryMoveState++;
         return;

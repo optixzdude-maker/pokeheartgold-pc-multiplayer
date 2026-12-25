@@ -2,7 +2,13 @@
  * expansion.c - see expansion.h.
  */
 #include "expansion.h"
+#include "constants/moves.h"
 #include "platform_pc.h"
+#include "party.h"
+#include "pokemon.h"
+#include "pokemon_storage_system.h"
+#include "save.h"
+#include "save_arrays.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,9 +17,13 @@
 #define X_TEXT         0xF001
 #define X_FORMS        0xF002
 #define X_ICON_PALETTE 0xF003
+#define X_CRY          0xF005
 #define X_BABY         0xF006
 #define X_WEIGHT       0xF007
 #define X_MEGA         0xF008
+#define X_RETYPED      0xF009
+#define X_WILD         0xF00A
+#define WILD_PER_MAP   4
 #define X_TEXT_ITEM(i) (222u << 16 | (u32)(i))
 
 #define NARC_PERSONAL 2
@@ -136,6 +146,10 @@ u32 pc_expansion_weight(int species) {
     return p != NULL ? *p : 0;
 }
 
+const void *pc_expansion_cry(int species) {
+    return s_count == 0 ? NULL : Find(X_CRY, (u32)species, NULL);
+}
+
 int pc_expansion_baby(int species) {
     const u16 *p = s_count == 0 ? NULL : Find(X_BABY, (u32)species, NULL);
     return p != NULL ? *p : 0;
@@ -186,4 +200,77 @@ int pc_expansion_stone(int index) {
         }
     }
     return 0;
+}
+
+BOOL pc_expansion_types(int species, u8 *type1, u8 *type2) {
+    u32 size = 0;
+    const u16 *p = s_count == 0 ? NULL : Find(X_RETYPED, 0, &size);
+    for (u32 i = 0; i < size / 6; i++, p += 3) {
+        if (p[0] == species) {
+            *type1 = p[1];
+            *type2 = p[2];
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+BOOL pc_expansion_fairy_move(int move) {
+    return s_count != 0 && (move == MOVE_CHARM || move == MOVE_SWEET_KISS || move == MOVE_MOONLIGHT);
+}
+
+int pc_new_pokemon(void); /* config_pc.c */
+
+int pc_expansion_wild(int map, int level, BOOL water, u32 random) {
+    struct { u16 species; u8 level, water; } const *w;
+    u32 size = 0, best[WILD_PER_MAP];
+    int species[WILD_PER_MAP], n = 0;
+    w = s_count == 0 ? NULL : Find(X_WILD, 0, &size);
+    if (w == NULL || (int)(random % 100) >= pc_new_pokemon()) {
+        return 0;
+    }
+    /* the few whose number, mixed with the map's, comes first */
+    for (u32 i = 0; i < size / 4; i++) {
+        u32 h = (w[i].species * 2654435761u) ^ ((u32)map * 2246822519u);
+        int k;
+        if (w[i].level > level || w[i].water != (water != 0)) {
+            continue;
+        }
+        h ^= h >> 15;
+        h *= 3266489917u;
+        h ^= h >> 13;
+        for (k = 0; k < n && best[k] < h; k++) {
+        }
+        if (k == WILD_PER_MAP) {
+            continue;
+        }
+        n = n < WILD_PER_MAP ? n + 1 : n;
+        for (int m = n - 1; m > k; m--) {
+            best[m] = best[m - 1];
+            species[m] = species[m - 1];
+        }
+        best[k] = h;
+        species[k] = w[i].species;
+    }
+    return n == 0 ? 0 : species[random / 100 % n];
+}
+
+static BOOL Unknown(BoxPokemon *mon) {
+    return GetBoxMonData(mon, MON_DATA_SPECIES_EXISTS, NULL) && GetBoxMonData(mon, MON_DATA_SPECIES, NULL) > SPECIES_ARCEUS
+        && GetBoxMonData(mon, MON_DATA_SPECIES, NULL) < 2000 && !pc_species_exists(GetBoxMonData(mon, MON_DATA_SPECIES, NULL));
+}
+
+void pc_expansion_check_save(struct SaveData *save) {
+    Party *party = SaveArray_Party_Get(save);
+    PCStorage *storage = SaveArray_PCStorage_Get(save);
+    int found = 0;
+    for (int i = 0; i < Party_GetCount(party); i++) {
+        found += Unknown(Mon_GetBoxMon(Party_GetMonByIndex(party, i)));
+    }
+    for (int i = 0; i < NUM_BOXES * MONS_PER_BOX; i++) {
+        found += Unknown(PCStorage_GetMonByIndexPair(storage, i / MONS_PER_BOX, i % MONS_PER_BOX));
+    }
+    if (found != 0) {
+        pc_fatal("This save has %d Pokemon that need the file expansion.pak. Put it in the game's folder and start again. Your save was not changed.", found);
+    }
 }

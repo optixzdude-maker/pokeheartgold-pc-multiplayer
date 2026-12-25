@@ -28,16 +28,18 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # archives: the game's own numbers (include/filesystem_files_def.h), then ours
 PERSONAL, POKEGRA, HEIGHT, ICON, LEARNSET, EVO, MODEL, FOLLOWER, ANIM = 2, 4, 5, 20, 33, 34, 81, 141, 180
-ITEM_ICON = 18
-TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT, MEGA = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007, 0xF008
+ITEM_ICON, BATTLE_GRAPHICS = 18, 8
+TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT, MEGA, RETYPED, WILD = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007, 0xF008, 0xF009, 0xF00A
 OFFSET, ANIM_BASE = 2000, 0x10000   # as EXPANSION_OFFSET in expansion.h
 FIRST_MODEL = 297                    # Bulbasaur's in the archive of models
+WATER, FAIRY, FAIRY_ICON = 11, 9, 236           # the unused "???" type and its icon
 BANK_SPECIES, BANK_ABILITY, BANK_ABILITY_TEXT = 237, 720, 722
 BANK_BATTLE, BANK_ITEM_TEXT, BANK_ITEM, BANK_ITEMS = 197, 221, 222, 223
 MESSAGE_MEGA = 1300                # as in mega.c: ours, a wild one, the foe's
 
 FIRST, LAST = 544, 771            # Victini to Volcanion
 MEGA_FIRST, MEGA_LAST = 1076, 1125  # with the Primal Reversions
+MEGA_CRY = 1076                   # hg-engine: CRY_SPECIES_BASE_VENUSAUR
 LAST_ITEM, LAST_MOVE = 536, 467    # what the game knows so far
 LAST_STONE = 770                   # Beedrillite, the last of generation 6
 LATER = re.compile("ALOLAN|GALARIAN|HISUI|PALDEA|GIGANTAMAX|_LARGE|MEGA_|TOTEM|ETERNAMAX")
@@ -169,6 +171,40 @@ def icon(path):
                 for x in range(0, 8, 2):
                     out.append((px[tx * 8 + x, ty * 8 + y] & 15) | (px[tx * 8 + x + 1, ty * 8 + y] & 15) << 4)
     return ncgr(bytes(out), 0x0101, 0xFFFF, 0xFFFF, 0x10, 0)
+
+
+# in the colours of the Psychic type's palette: 9 light, C pink, B dark, F white, E shadow
+FAIRY_PICTURE = """
+................................
+.999999999999999999999999999999.
+9CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC9
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+CCCFFFFECCFFECCFFFECFFFECCFECFEC
+CCCFEEEECFEEFECEFEECFEEFECFECFEC
+CCCFECCCCFECFECCFECCFECFECFECFEC
+CCCFFFECCFFFFECCFECCFFFEECEFFEEC
+CCCFEEECCFEEFECCFECCFEFECCCFEECC
+CCCFECCCCFECFECCFECCFEEFECCFECCC
+CCCFECCCCFECFECFFFECFECFECCFECCC
+CCCEECCCCEECEECEEEECEECEECCEECCC
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+BCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCB
+.BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.
+................................
+""".split()
+
+
+def fairy_icon():
+    rows = [[int(c, 16) if c != "." else 0 for c in r] for r in FAIRY_PICTURE]
+    out = bytearray()
+    for t in range(8):
+        for y in range(8):
+            for x in range(0, 8, 2):
+                a, b = (rows[t // 4 * 8 + y][t % 4 * 8 + x + i] for i in (0, 1))
+                out.append(a | b << 4)
+    raw = ncgr(bytes(out), 0x0101, 2, 4, 0x10, 0)
+    # the game expects it compressed; literals only
+    return struct.pack("<I", len(raw) << 8 | 0x10) + b"".join(b"\0" + raw[i:i + 8] for i in range(0, len(raw), 8))
 
 
 def item_icon(path):
@@ -319,12 +355,17 @@ def main():
             pack.add(WEIGHT, s, struct.pack("<I", r[28]))
             if s < len(babies) and babies[s]:
                 pack.add(BABY, s, struct.pack("<H", babies[s]))
-        cry = hge / f"sound/cries/{s:03}.wav"
+        # the Megas' cries have numbers of their own
+        number = s - MEGA_FIRST + MEGA_CRY if MEGA_FIRST <= s <= MEGA_LAST else s if s <= LAST else 0
+        cry = hge / f"sound/cries/{number:03}.wav"
         if cry.exists():
             with wave.open(str(cry)) as w:
                 if w.getnchannels() != 1 or w.getsampwidth() != 2:
                     sys.exit(f"{cry}: not 16-bit mono")
-                pack.add(CRY, s, struct.pack("<II", w.getframerate(), w.getnframes()) + w.readframes(w.getnframes()))
+                data = w.readframes(w.getnframes())
+                data += bytes(-len(data) % 4)
+                # as in a wave archive: 16-bit, no loop, rate, timer, loop start, length in words
+                pack.add(CRY, s, struct.pack("<BBHHHI", 1, 0, w.getframerate(), 16756991 // w.getframerate(), 0, len(data) // 4) + data)
         # pictures: female back, male back, female front, male front, two palettes
         d = folder.get(s)
         files = {}
@@ -360,6 +401,25 @@ def main():
     texts = (hge / f"data/text/{BANK_ABILITY_TEXT}.txt").read_text(encoding="utf-8").splitlines()
     for i in range(124, 192):
         pack.add(TEXT, BANK_ABILITY_TEXT << 16 | i, text.encode(texts[i].replace("\\n", "\n")))
+    # who can be met in the wild, and from which level: no legendary ones (they have no eggs)
+    lowest, before = {}, {}
+    for s in range(FIRST, LAST + 1):
+        for i in range(7):
+            method, param, target = struct.unpack_from("<3H", pack.entries[EVO, s], i * 6)
+            if method and target:
+                before[target] = s, param if method in (4, 8, 9, 10, 11, 12, 13, 14, 23, 24) else 0
+    wild = []
+    for s in range(FIRST, LAST + 1):
+        r = rows[s]
+        if r[21] == 15 or sum(r[:6]) >= 570:
+            continue
+        level = 0 if sum(r[:6]) < 380 else 20 if sum(r[:6]) < 460 else 30
+        if s in before:
+            p, at = before[s]
+            level = max(level, at or (36 if p in before else 28))
+        wild.append((s, level, WATER in r[6:8]))
+    pack.add(WILD, 0, b"".join(struct.pack("<HBB", *w) for w in wild))
+    print(len(wild), "species in the wild")
     # the Mega Stones: who, stone, form before, form after
     items = c_values(hge, cc, "item.h", constants(hge, "item.h", "ITEM"))
     icons_mk = (hge / "data/graphics/itemgra.mk").read_text()
@@ -381,6 +441,9 @@ def main():
         png = hge / "data/graphics/item" / re.search(r"/(\w+)\.png", icons_mk[icons_mk.index("/" + stone[5:].lower() + ".png"):])[0][1:]
         pack.add(ITEM_ICON, OFFSET + 2 * i, item_icon(png))
         pack.add(ITEM_ICON, OFFSET + 2 * i + 1, palette(png))
+    # the older Pokemon that became Fairies, and the type's icon
+    pack.add(RETYPED, 0, b"".join(struct.pack("<3H", s, *rows[s][6:8]) for s in range(1, 494) if FAIRY in rows[s][6:8]))
+    pack.add(BATTLE_GRAPHICS, FAIRY_ICON, fairy_icon())
     nickname = struct.pack("<5H", 0xFFFE, 0x0101, 2, 0, 0)
     for i, who in enumerate(("", "The wild ", "The foe\u2019s ")):
         pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_MEGA + i, text.encode(who)[:-2] + nickname + text.encode("\nMega Evolved!"))

@@ -814,6 +814,11 @@ BOOL Sound_PlayReversedWaveArc(int waveArcNo, int volume, int pan, int channel, 
     BOOL success;
     u8 *reversedCryStarted;
     GF_ASSERT(channel == 14 || channel == 15);
+#ifdef PLATFORM_PC
+    if (waveArcNo > 493 && waveArcNo < 1200) {
+        waveArcNo = 1; // the backward cry is made from the ROM's own only
+    }
+#endif
     info = NNS_SndArcGetWaveArcInfo(waveArcNo);
     if (info == NULL) {
         GF_ASSERT(FALSE);

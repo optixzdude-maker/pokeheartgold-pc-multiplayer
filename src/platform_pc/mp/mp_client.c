@@ -33,12 +33,21 @@ static int        s_my_id;
 static MpEvent    s_events[MAX_EVENTS];
 static int        s_event_count;
 
+static unsigned s_pack;
+void mp_client_set_pack(unsigned id) { s_pack = id; }
+
 const char *mp_client_version(void) {
 #ifdef SOULSILVER
-    static const char k_version[] = "SoulSilver-" PHG_BUILD_ID;
+#define GAME_NAME "SoulSilver-"
 #else
-    static const char k_version[] = "HeartGold-" PHG_BUILD_ID;
+#define GAME_NAME "HeartGold-"
 #endif
+    static char k_version[64];
+    if (s_pack != 0) {   /* the new Pokemon: all players or none, and the same pack */
+        snprintf(k_version, sizeof k_version, GAME_NAME PHG_BUILD_ID "+%08X", s_pack);
+    } else {
+        snprintf(k_version, sizeof k_version, GAME_NAME PHG_BUILD_ID);
+    }
     const char *test = getenv("PHG_TEST_MP_VERSION");   /* test hook: pretend to be another version */
     return test != NULL && test[0] != '\0' ? test : k_version;
 }

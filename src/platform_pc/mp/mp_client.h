@@ -68,5 +68,7 @@ int         mp_client_next_link(int *from, uint8_t out[MP_CLIENT_LINK_MAX]);
 
 /* The version the players must share, e.g. "HeartGold-1a2b3c4d5e6f". */
 const char *mp_client_version(void);
+/* The expansion pack in use, 0: none; part of the version. Before connecting. */
+void mp_client_set_pack(unsigned id);
 
 #endif /* PHG_MP_CLIENT_H */

@@ -1,4 +1,8 @@
 #include "sound_playback.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+void pc_snd_next_cry(const void *wave); // platform_pc/nitro/snd_pc.c
+#endif
 
 #include <nnsys/snd_internal.h>
 
@@ -308,12 +312,23 @@ BOOL PlayCry(u16 species, u8 form) {
     SOUND_CHATOT **chatot = GF_SdatGetAttrPtr(SOUND_ATTR_MY_CHATOT);
     u8 *keepPlaying = GF_SdatGetAttrPtr(SOUND_ATTR_KEEP_PLAYING_CRIES);
     BOOL success;
+#ifdef PLATFORM_PC
+    const void *cry = pc_expansion_cry(pc_expansion_form(species, form));
+    if (cry == NULL) {
+        cry = pc_expansion_cry(species);
+    }
+#endif
     if (IsShayminSkyCry(species, form) == 1) {
         species = CRY_BANK_SHAYMIN_SKY;
     }
     if (species != CRY_BANK_SHAYMIN_SKY && (species > CRY_BANK_MAX || species == 0)) {
         species = SPECIES_BULBASAUR;
     }
+#ifdef PLATFORM_PC
+    if (cry != NULL) {
+        species = SPECIES_BULBASAUR; // its sequence and volume, with the other wave
+    }
+#endif
     if (species == SPECIES_CHATOT && Chatot_PlayCry(*chatot, 0, 127, 0) == 1) {
         Chatot_SetForceDefaultCry(0);
         return TRUE;
@@ -322,12 +337,21 @@ BOOL PlayCry(u16 species, u8 form) {
         if (*keepPlaying == 0) {
             StopCry(0);
         }
+#ifdef PLATFORM_PC
+        pc_snd_next_cry(cry);
+#endif
         success = Sound_StartSeq(SND_HANDLE_PV, -1, species, -1, 2, 0);
         Sound_ApplyVoiceChatVolume(species, SND_HANDLE_PV);
     } else {
+#ifdef PLATFORM_PC
+        pc_snd_next_cry(cry);
+#endif
         success = Sound_StartSeq(SND_HANDLE_CHORUS, -1, species, -1, 2, 0);
         Sound_ApplyVoiceChatVolume(species, SND_HANDLE_CHORUS);
     }
+#ifdef PLATFORM_PC
+    pc_snd_next_cry(NULL); // if it could not start
+#endif
     Chatot_SetForceDefaultCry(0);
     return success;
 }
@@ -380,6 +404,9 @@ BOOL PlayCryEx(u32 pattern, u16 species, int pan, int volume, int heapId, u8 for
     if (IsShayminSkyCry(species, form) == 1) {
         species = CRY_BANK_SHAYMIN_SKY;
     }
+#ifdef PLATFORM_PC
+    if (pc_expansion_cry(species) == NULL)
+#endif
     if (species != CRY_BANK_SHAYMIN_SKY && (species > CRY_BANK_MAX || species == 0)) {
         species = SPECIES_BULBASAUR;
     }

@@ -3,11 +3,22 @@
 #include "global.h"
 
 #include "constants/moves.h"
+#include "constants/pokemon.h"
 
 #include "filesystem.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 void LoadMoveTbl(MoveTbl *dest) {
     ReadFromNarcMemberByIdPair(dest, NARC_poketool_waza_waza_tbl, 0, 0, (NUM_MOVES + 1) * sizeof(MoveTbl));
+#ifdef PLATFORM_PC
+    for (int i = 0; i <= NUM_MOVES; i++) {
+        if (pc_expansion_fairy_move(i)) {
+            dest[i].type = TYPE_MYSTERY;
+        }
+    }
+#endif
 }
 
 u32 GetMoveAttr(u16 moveId, MoveAttr attrno) {
@@ -58,4 +69,9 @@ u32 GetMoveTblAttr(MoveTbl *moveTbl, MoveAttr attr) {
 
 void LoadMoveEntry(u16 moveId, MoveTbl *moveTbl) {
     ReadWholeNarcMemberByIdPair(moveTbl, NARC_poketool_waza_waza_tbl, moveId);
+#ifdef PLATFORM_PC
+    if (pc_expansion_fairy_move(moveId)) {
+        moveTbl->type = TYPE_MYSTERY;
+    }
+#endif
 }

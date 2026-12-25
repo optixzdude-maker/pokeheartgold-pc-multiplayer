@@ -208,6 +208,7 @@ add_executable(pokeheartgold
     mp/mp_story.c
     expansion.c
     mega.c
+    new_abilities.c
     ${PHG_GAME_SOURCES}
     ${PHG_ASM_DATA_SOURCES}
     ${PHG_STUB_SOURCES}

@@ -1,4 +1,7 @@
 #include "save.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
+#endif
 
 #include "global.h"
 
@@ -108,6 +111,9 @@ SaveData *SaveData_New(void) {
         } else if (err2 == 2) {
             ret->statusFlags |= 0x10;
         }
+#ifdef PLATFORM_PC
+        pc_expansion_check_save(ret);
+#endif
         break;
     case LOAD_STATUS_TOTAL_FAIL:
         ret->statusFlags |= 2;

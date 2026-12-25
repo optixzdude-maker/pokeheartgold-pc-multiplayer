@@ -41,8 +41,21 @@ int pc_expansion_form_count(int species);
 int pc_expansion_icon_palette(int species);
 /* In hectograms, 0: not ours. */
 u32 pc_expansion_weight(int species);
+/* Its cry, as in a wave archive, NULL: not ours. */
+const void *pc_expansion_cry(int species);
+/* A new species for a wild encounter on a map, 0: leave the game's own. Every
+ * map has a few of them, always the same ones. */
+int pc_expansion_wild(int map, int level, BOOL water, u32 random);
+/* Stops with a message if the save holds Pokemon of a pack that is not there. */
+struct SaveData;
+void pc_expansion_check_save(struct SaveData *save);
 /* What hatches from its egg, 0: not ours. */
 int pc_expansion_baby(int species);
+
+/* An older species that became a Fairy: its types, FALSE: none. */
+BOOL pc_expansion_types(int species, u8 *type1, u8 *type2);
+/* Charm, Sweet Kiss and Moonlight are Fairy moves with the pack. */
+BOOL pc_expansion_fairy_move(int move);
 
 /* The form a stone gives a species of that form in battle, 0: none. */
 int pc_expansion_mega_form(int species, int item, int form);

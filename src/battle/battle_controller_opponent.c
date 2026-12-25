@@ -16,6 +16,7 @@
 
 #include "battle/battle.h"
 #ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
 #include "platform_pc/mega.h"
 #endif
 #include "battle/battle_022378C0.h"
@@ -1694,6 +1695,11 @@ static void BattleControllerOpponent_PlayMosaicAnimation(BattleSystem *battleSys
 static void BattleControllerOpponent_ChangeForm(BattleSystem *battleSystem, OpponentData *opponentData) {
     PokepicTemplate template;
     BattleControllerPacketChangeForm *packet = OPPONENT_COMMAND(opponentData);
+#ifdef PLATFORM_PC
+    if (pc_expansion_is_mega(packet->species, packet->form)) {
+        PlayCry(packet->species, packet->form);
+    }
+#endif
     int facing;
     PokepicTemplate *pokepicTemplate;
     u8 *buffer;

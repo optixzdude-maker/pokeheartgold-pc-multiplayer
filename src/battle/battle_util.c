@@ -1,4 +1,7 @@
 #include "battle/battle_util.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_abilities.h"
+#endif
 
 #include "global.h"
 
@@ -1036,6 +1039,14 @@ u8 CheckSortSpeed(BattleSystem *battleSystem, BattleContext *ctx, int battlerId1
         if ((ability2 == ABILITY_SWIFT_SWIM && ctx->fieldCondition & FIELD_CONDITION_RAIN_ALL) || (ability2 == ABILITY_CHLOROPHYLL && ctx->fieldCondition & FIELD_CONDITION_SUN_ALL)) {
             speed2 *= 2;
         }
+#ifdef PLATFORM_PC
+        if (PcAbility_DoublesSpeed(ability1, ctx->fieldCondition)) {
+            speed1 *= 2;
+        }
+        if (PcAbility_DoublesSpeed(ability2, ctx->fieldCondition)) {
+            speed2 *= 2;
+        }
+#endif
     }
 
     for (i = 0; i < NELEMS(sSpeedHalvingItemEffects); i++) {
@@ -1180,6 +1191,10 @@ u8 CheckSortSpeed(BattleSystem *battleSystem, BattleContext *ctx, int battlerId1
         }
         movePriority1 = ctx->trainerAIData.moveData[moveNo1].priority;
         movePriority2 = ctx->trainerAIData.moveData[moveNo2].priority;
+#ifdef PLATFORM_PC
+        movePriority1 += PcAbility_Priority(ctx, battlerId1, moveNo1);
+        movePriority2 += PcAbility_Priority(ctx, battlerId2, moveNo2);
+#endif
     }
 
     if (movePriority1 == movePriority2) {
@@ -1312,6 +1327,11 @@ BOOL BattleSystem_TryIndirectSideEffect(BattleSystem *battleSystem, BattleContex
         }
 
         GF_ASSERT(effectChance);
+#ifdef PLATFORM_PC
+        if (GetBattlerAbility(ctx, ctx->battlerIdAttacker) == ABILITY_SHEER_FORCE) {
+            effectChance = 0;
+        }
+#endif
 
         if ((BattleSystem_Random(battleSystem) % 100) < effectChance) {
             ctx->battleStatus |= BATTLE_STATUS_SECONDARY_EFFECT;
@@ -1333,6 +1353,11 @@ BOOL BattleSystem_TryIndirectSideEffect(BattleSystem *battleSystem, BattleContex
         }
 
         GF_ASSERT(effectChance);
+#ifdef PLATFORM_PC
+        if (GetBattlerAbility(ctx, ctx->battlerIdAttacker) == ABILITY_SHEER_FORCE) {
+            effectChance = 0;
+        }
+#endif
 
         if ((BattleSystem_Random(battleSystem) % 100) < effectChance) {
             *out = GetMoveStatusChangeScript(ctx, 2, ctx->sideEffectFlagsIndirect);
@@ -2189,6 +2214,21 @@ static const u8 sTypeEffectiveness[][3] = {
     { TYPE_STEEL,     TYPE_ICE,       TYPE_MUL_SUPER_EFFECTIVE },
     { TYPE_STEEL,     TYPE_ROCK,      TYPE_MUL_SUPER_EFFECTIVE },
     { TYPE_STEEL,     TYPE_STEEL,     TYPE_MUL_NOT_EFFECTIVE   },
+#ifdef PLATFORM_PC
+    // Fairy, of the expansion pack; nobody has the type without it
+    { TYPE_MYSTERY,  TYPE_FIGHTING, TYPE_MUL_SUPER_EFFECTIVE },
+    { TYPE_MYSTERY,  TYPE_DRAGON,   TYPE_MUL_SUPER_EFFECTIVE },
+    { TYPE_MYSTERY,  TYPE_DARK,     TYPE_MUL_SUPER_EFFECTIVE },
+    { TYPE_MYSTERY,  TYPE_FIRE,     TYPE_MUL_NOT_EFFECTIVE   },
+    { TYPE_MYSTERY,  TYPE_POISON,   TYPE_MUL_NOT_EFFECTIVE   },
+    { TYPE_MYSTERY,  TYPE_STEEL,    TYPE_MUL_NOT_EFFECTIVE   },
+    { TYPE_FIGHTING, TYPE_MYSTERY,  TYPE_MUL_NOT_EFFECTIVE   },
+    { TYPE_BUG,      TYPE_MYSTERY,  TYPE_MUL_NOT_EFFECTIVE   },
+    { TYPE_DARK,     TYPE_MYSTERY,  TYPE_MUL_NOT_EFFECTIVE   },
+    { TYPE_POISON,   TYPE_MYSTERY,  TYPE_MUL_SUPER_EFFECTIVE },
+    { TYPE_STEEL,    TYPE_MYSTERY,  TYPE_MUL_SUPER_EFFECTIVE },
+    { TYPE_DRAGON,   TYPE_MYSTERY,  TYPE_MUL_NO_EFFECT       },
+#endif
     { TYPE_FORESIGHT, TYPE_FORESIGHT, TYPE_MUL_NO_EFFECT       },
     { TYPE_NORMAL,    TYPE_GHOST,     TYPE_MUL_NO_EFFECT       },
     { TYPE_FIGHTING,  TYPE_GHOST,     TYPE_MUL_NO_EFFECT       },
@@ -2641,6 +2681,10 @@ u8 GetBattlerAbility(BattleContext *ctx, int battlerId) {
         return ABILITY_NONE;
     } else if ((ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_INGRAIN) && ctx->battleMons[battlerId].ability == ABILITY_LEVITATE) {
         return ABILITY_NONE;
+#ifdef PLATFORM_PC
+    } else if (ctx->battleMons[battlerId].ability == ABILITY_TURBOBLAZE || ctx->battleMons[battlerId].ability == ABILITY_TERAVOLT) {
+        return ABILITY_MOLD_BREAKER; // the same under other names
+#endif
     } else {
         return ctx->battleMons[battlerId].ability;
     }
@@ -5804,6 +5848,10 @@ int CalcMoveDamage(BattleSystem *battleSystem, BattleContext *ctx, u32 moveNo, u
     if (calcAttacker.ability == ABILITY_RIVALRY && calcAttacker.gender != calcTarget.gender && calcAttacker.gender != MON_GENDERLESS && calcTarget.gender != MON_GENDERLESS) {
         movePower = movePower * 75 / 100;
     }
+
+#ifdef PLATFORM_PC
+    PcAbility_Damage(battleSystem, ctx, battlerIdAttacker, battlerIdTarget, moveNo, moveType, fieldCondition, &movePower, &monAtk, &monDef, &monSpAtk);
+#endif
 
     for (i = 0; i < NELEMS(sPunchingMoves); i++) {
         if (sPunchingMoves[i] == moveNo && calcAttacker.ability == ABILITY_IRON_FIST) {

@@ -196,6 +196,7 @@ typedef struct PcConfig {
     int     volume;                                    /* [options] 0..100 */
     int     textSpeed;                                 /* 0 original, 1 fast, 2 instant */
     bool    expAll;
+    int     newPokemon;                                /* % of the wild ones, with expansion.pak */
 } PcConfig;
 void            pc_config_load(void);
 const PcConfig *pc_config(void);
