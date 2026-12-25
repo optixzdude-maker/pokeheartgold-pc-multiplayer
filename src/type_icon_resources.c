@@ -1,4 +1,8 @@
 #include "type_icon_resources.h"
+#ifdef PLATFORM_PC
+#include "constants/pokemon.h"
+#include "platform_pc/expansion.h"
+#endif
 
 #include "global.h"
 
@@ -34,6 +38,11 @@ static int TypeIcon_GetAnimFile(void) {
 
 u32 TypeIcon_GetPalette(u32 type) {
     GF_ASSERT(type < NELEMS(sTypeIconPalettes));
+#ifdef PLATFORM_PC
+    if (type == TYPE_MYSTERY && pc_expansion_id() != 0) {
+        return 1; // Fairy is pink
+    }
+#endif
     return sTypeIconPalettes[type];
 }
 

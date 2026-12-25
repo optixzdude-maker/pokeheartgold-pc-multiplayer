@@ -708,7 +708,7 @@ void MoveItemSlotInList(ItemSlot *slots, int from, int to, int pocket, enum Heap
 
 #ifdef PLATFORM_PC
 // The Mega Stones of the expansion pack: all the same but for name and icon.
-static const ItemData sMegaStone = { .price = 10000, .naturalGiftType = 31, .fieldPocket = POCKET_ITEMS };
+static const ItemData sMegaStone = { .price = 9800, .naturalGiftType = 31, .fieldPocket = POCKET_ITEMS };
 #endif
 
 int GetItemIndexMapping(u16 itemId, int attrNo) {

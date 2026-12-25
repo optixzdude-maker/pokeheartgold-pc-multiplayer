@@ -21,6 +21,10 @@
 #include "filesystem.h"
 #include "heap.h"
 
+/* expansion.c is part of the game only; here every archive member is the ROM's. */
+const void *pc_expansion_member(int narcId, s32 member, u32 *size);
+const void *pc_expansion_member(int narcId, s32 member, u32 *size) { (void)narcId; (void)member; (void)size; return NULL; }
+
 /* No SDL include in this file: with the game's include paths the SDK's own
  * math.h etc. shadow the host headers SDL relies on. Game-side code reaches
  * the HAL only through platform_pc.h. */
