@@ -207,6 +207,7 @@ add_executable(pokeheartgold
     mp/mp_coop.c
     mp/mp_coop_bag.c
     mp/mp_story.c
+    characters.c
     expansion.c
     new_dex.c
     new_evolutions.c

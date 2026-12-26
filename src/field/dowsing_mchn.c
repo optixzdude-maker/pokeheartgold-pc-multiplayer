@@ -36,6 +36,9 @@
 #include "task.h"
 #include "text.h"
 #include "touchscreen.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#endif
 
 // The Dowsing Machine: while the stylus is held in the search circle, four indicators turn toward the nearest hidden
 // item, a signal meter rises and a tile grid lights up around the touch point.
@@ -836,6 +839,9 @@ static void DowsingMchn_UpdateActionLabel(DowsingMchn *dowsing) {
     } else if (!FieldSystem_IsPlayerMovementAllowed(dowsing->fieldSystem)) {
         LocalMapObject *playerObj = PlayerAvatar_GetMapObject(FieldSystem_GetPlayerAvatar(dowsing->fieldSystem));
         u32 spriteId = MapObject_GetSpriteID(playerObj);
+#ifdef PLATFORM_PC
+        spriteId = pc_character_base_sprite(spriteId);
+#endif
         if ((u32)(spriteId - SPRITE_FISHINGHERO) <= SPRITE_FISH_HEROINE - SPRITE_FISHINGHERO) {
             actionType = MapObject_GetAnimation(playerObj) == 1 ? TOUCHSCREEN_MENU_ACTION_FISHING : TOUCHSCREEN_MENU_ACTION_NEXT;
         } else {

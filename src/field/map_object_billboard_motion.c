@@ -23,6 +23,7 @@
 #include "pokemon.h"
 #include "script_pokemon_util.h"
 #ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
 #include "platform_pc/expansion.h"
 #endif
 
@@ -268,6 +269,9 @@ static inline void BillboardMotion_Walk(LocalMapObject *object, BillboardObject 
 BillboardObject *MapObject_GetBillboard(LocalMapObject *object) {
     int spriteId = MapObject_GetSpriteID(object);
 
+#ifdef PLATFORM_PC
+    spriteId = (int)pc_character_base_sprite((u32)spriteId);
+#endif
     switch (spriteId) {
     case SPRITE_HERO:
     case SPRITE_CYCLEHERO:

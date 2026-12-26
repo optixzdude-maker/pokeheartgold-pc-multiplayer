@@ -17,6 +17,7 @@
  *   [display]    fullscreen, layout (stacked / side_by_side), window_scale
  *   [multiplayer] name, address, password   (what the F6 panel shows at start)
  */
+#include "characters.h"
 #include "platform_pc.h"
 #include "render3d.h"
 
@@ -28,6 +29,12 @@
 #include <SDL.h>
 
 static PcConfig s_cfg;
+
+const char *pc_character_name(int character) {
+    static const char *const names[PC_CHARACTERS] = { "original", "red", "lucas", "dawn" };
+    return names[character];
+}
+
 static char     s_path[1024];
 
 static const char *const s_button_names[PC_BUTTON_COUNT] = {
@@ -121,6 +128,9 @@ static const char *const s_default_ini =
     "; wild Pokemon walk about on the map, touch one to fight it (1 = yes);\n"
     "; 0: they appear out of nowhere, as in the original game\n"
     "visible_encounters = 1\n"
+    "; who you look like: original (Ethan or Lyra), red, lucas, dawn. The last\n"
+    "; three need their pictures: run get-characters\n"
+    "character = original\n"
     "\n"
     "[display]\n"
     "; start in fullscreen (1 = yes); F11 switches at any time\n"
@@ -267,6 +277,11 @@ static void parse(const char *text) {
                 s_cfg.expAll = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "visible_encounters") == 0) {
                 s_cfg.visibleEncounters = atoi(value) != 0;
+            } else if (SDL_strcasecmp(key, "character") == 0) {
+                s_cfg.character = PC_CHARACTER_ORIGINAL;
+                for (int c = 0; c < PC_CHARACTERS; c++) {
+                    if (SDL_strcasecmp(value, pc_character_name(c)) == 0) s_cfg.character = c;
+                }
             } else if (SDL_strcasecmp(key, "new_pokemon") == 0) {
                 s_cfg.newPokemon = atoi(value);
             } else {

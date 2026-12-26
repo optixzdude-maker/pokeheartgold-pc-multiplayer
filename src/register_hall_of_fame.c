@@ -34,6 +34,9 @@
 #include "char_tiles.h"
 #include "palette_vram_addr.h"
 #include "field_misc_events.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#endif
 
 typedef enum RegisterHallOfFameScene {
     REGHOF_SCENE_WAIT_FADE,
@@ -2399,6 +2402,11 @@ static void RegisterHallOfFame_WholePartyScene_CreateSprites(RegisterHallOfFameD
     } else {
         GetTrainerPicFileIdsNoLink(TRAINERCLASS_PKMN_TRAINER_ETHAN, 2, &trainerPicFileIds);
     }
+#ifdef PLATFORM_PC
+    if (pc_character() != PC_CHARACTER_ORIGINAL) {
+        GetTrainerPicFileIdsNoLink(pc_character_class(pc_character(), TRAINERCLASS_PKMN_TRAINER_ETHAN), 2, &trainerPicFileIds);
+    }
+#endif
     charData = Heap_Alloc(HEAP_ID_REGISTER_HALL_OF_FAME, 0x1900);
     CharTiles_LoadRectAsObjFromNarc(trainerPicFileIds.narcId, trainerPicFileIds.ncbr_id, HEAP_ID_REGISTER_HALL_OF_FAME, &tileRect, charData);
     RegisterHallOfFame_ReplaceSpriteChar(charData, NNS_G2dGetImageLocation(Sprite_GetImageProxy(data->monPics[REGHOF_PIC_WHOLE_PLAYER]->sprite), NNS_G2D_VRAM_TYPE_2DMAIN), 3200);

@@ -10,6 +10,9 @@
 #include "map_object_movement_utilities_internal.h"
 #include "metatile_behavior.h"
 #include "overlay_01.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#endif
 
 BOOL MapObject_IsTileOccupiedInLink(LocalMapObject *self, int x, int y, int z) {
     MapObjectManager *manager = MapObject_GetManager(self);
@@ -152,7 +155,11 @@ BOOL MapObject_CheckWaterBehavior(LocalMapObject *object, int behavior) {
     } else if (MetatileBehavior_IsSurfableWater(behavior)) {
         return TRUE;
     } else if (MetatileBehavior_Is34(behavior)) {
+#ifdef PLATFORM_PC
+        u32 sprite = pc_character_base_sprite(MapObject_GetSpriteID(object)) - 0xB2;
+#else
         u32 sprite = MapObject_GetSpriteID(object) - 0xB2;
+#endif
         if (sprite <= 1) {
             return TRUE;
         }

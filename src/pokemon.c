@@ -30,6 +30,9 @@
 #include "trainer_memo.h"
 #include "pokepic_anim.h"
 #include "wifi_club.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#endif
 
 void MonEncryptSegment(void *data, u32 size, u32 key);
 void MonDecryptSegment(void *data, u32 size, u32 key);
@@ -4206,6 +4209,11 @@ BOOL BoxmonBelongsToPlayer(BoxPokemon *boxMon, PlayerProfile *profile, enum Heap
 }
 
 int TrainerClassToBackpicID(int trainerClass, BOOL isLink) {
+#ifdef PLATFORM_PC
+    if (pc_character_backpic(trainerClass) >= 0) {
+        return pc_character_backpic(trainerClass);
+    }
+#endif
     switch (trainerClass) {
     case TRAINERCLASS_PKMN_TRAINER_ETHAN:
     case TRAINERCLASS_PKMN_TRAINER_LYRA:

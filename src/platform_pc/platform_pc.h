@@ -198,6 +198,7 @@ typedef struct PcConfig {
     int     textSpeed;                                 /* 0 original, 1 fast, 2 instant */
     bool    visibleEncounters;   /* wild Pokemon on the map (overworld_wild.c) */
     bool    expAll;
+    int     character;                                 /* characters.h */
     int     newPokemon;                                /* % of the wild ones, with expansion.pak */
 } PcConfig;
 void            pc_config_load(void);
@@ -248,6 +249,9 @@ void     pc_gfx_shutdown(void);
 uint32_t *pc_gfx_framebuffer(PcScreen screen);
 /* Saves an RGBA8 image (pixels as R | G<<8 | B<<16 | A<<24) as PNG. */
 bool     pc_write_png(const char *path, const uint32_t *rgba, int width, int height);
+/* A picture with a palette: the colour number of each pixel (free it) and the
+ * colours, or NULL. */
+uint8_t *pc_read_png(const char *path, int *width, int *height, uint32_t colours[256]);
 void     pc_gfx_present(void);
 void     pc_gfx_set_layout(PcLayout layout);
 PcLayout pc_gfx_layout(void);

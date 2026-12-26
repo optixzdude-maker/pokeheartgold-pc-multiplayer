@@ -1,5 +1,6 @@
 /* ui_pc.c - see ui_pc.h. The Online tab is in mp/mp_ui.c. */
 #include "ui_pc.h"
+#include "characters.h"
 #include "mp/mp_font.h"
 #include "mp/mp_ui.h"
 #include "platform_pc.h"
@@ -9,8 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { TAB_SETTINGS, TAB_CONTROLS, TAB_ONLINE, TAB_COUNT };
-static const char *const k_tabs[TAB_COUNT] = { "SETTINGS", "CONTROLS", "ONLINE" };
+enum { TAB_SETTINGS, TAB_CONTROLS, TAB_ONLINE, TAB_PLAYER, TAB_COUNT };
+static const char *const k_tabs[TAB_COUNT] = { "SETTINGS", "CONTROLS", "ONLINE", "PLAYER" };
 #define TAB_H 21
 
 static int  s_tab;
@@ -418,6 +419,74 @@ static void draw_controls(uint32_t *fb) {
     ui_button(fb, &k_reset, "RESET", UI_BUTTON_BLUE);
 }
 
+/* --------------------------------------------------------------- player */
+
+#define CARD(n) { 5 + (n) * 62, UI_TOP + 26, 60, 92 }
+static const UiRect k_cards[PC_CHARACTERS] = { CARD(0), CARD(1), CARD(2), CARD(3) };
+static const char *const k_card_names[PC_CHARACTERS] = { "ORIGINAL", "RED", "LUCAS", "DAWN" };
+
+static bool (*s_character_exists)(int);
+static bool (*s_portrait)(int, bool, int, uint32_t *);
+
+void ui_set_characters(bool (*exists)(int), bool (*portrait)(int, bool, int, uint32_t *)) {
+    s_character_exists = exists;
+    s_portrait = portrait;
+}
+
+static bool can_choose(int character) {
+    return character == PC_CHARACTER_ORIGINAL || (s_character_exists != NULL && s_character_exists(character));
+}
+
+static void click_player(int x, int y) {
+    for (int i = 0; i < PC_CHARACTERS; i++) {
+        if (ui_inside(&k_cards[i], x, y) && can_choose(i)) {
+            pc_config_set("options", "character", pc_character_name(i));
+        }
+    }
+}
+
+static void draw_portrait(uint32_t *fb, int x0, int y0, int scale, int character, bool girl, int step) {
+    uint32_t picture[32 * 32];
+    if (s_portrait == NULL || !s_portrait(character, girl, step, picture)) {
+        return;
+    }
+    for (int y = 0; y < 32 * scale; y++) {
+        for (int x = 0; x < 32 * scale; x++) {
+            uint32_t c = picture[y / scale * 32 + x / scale];
+            if (c != 0) {
+                ui_fill(fb, x0 + x, y0 + y, 1, 1, c);
+            }
+        }
+    }
+}
+
+static void draw_player(uint32_t *fb) {
+    bool all = true;
+    int current = can_choose(pc_config()->character) ? pc_config()->character : PC_CHARACTER_ORIGINAL;
+    ui_row(fb, 3, UI_TOP, 250, UI_ROW, 0, false);
+    ui_print(fb, 12, UI_TOP + 5, "Who do you want to be?", 99, UI_WHITE);
+    for (int i = 0; i < PC_CHARACTERS; i++) {
+        const UiRect *r = &k_cards[i];
+        bool chosen = current == i, over = can_choose(i) && ui_hover(r->x, r->y, r->w, r->h);
+        int step = chosen || over ? (int)(pc_os_ms() / 200 & 3) : 0;   /* walks */
+        const UiRect name = { r->x, r->y + r->h - 20, r->w, 20 };
+        ui_fill(fb, r->x, r->y, r->w, r->h, UI_LINE);
+        ui_fill(fb, r->x + 2, r->y + 2, r->w - 4, r->h - 4, can_choose(i) ? UI_RGB(198, 222, 198) : UI_STRIP);
+        if (i == PC_CHARACTER_ORIGINAL) {
+            draw_portrait(fb, r->x - 1, r->y + 20, 1, i, false, step);
+            draw_portrait(fb, r->x + 28, r->y + 20, 1, i, true, step);
+        } else {
+            draw_portrait(fb, r->x - 2, r->y + 3, 2, i, false, step);
+        }
+        ui_button(fb, &name, k_card_names[i], chosen ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
+        if (over) {
+            ui_red_frame(fb, r->x - 2, r->y - 2, r->w + 4, r->h + 4);
+        }
+        all = all && can_choose(i);
+    }
+    ui_print(fb, 8, 173, all ? "Friends online see it too." : "Red, Lucas, Dawn: run get-characters", 99, UI_WHITE);
+}
+
 /* ----------------------------------------------------------------- area */
 
 static bool shown(void) {
@@ -448,6 +517,7 @@ static void press(int x, int y) {
     case TAB_SETTINGS: click_settings(x, y); break;
     case TAB_CONTROLS: click_controls(x, y); break;
     case TAB_ONLINE:   mp_ui_click(x, y); break;
+    case TAB_PLAYER:   click_player(x, y); break;
     default:           break;
     }
 }
@@ -565,6 +635,7 @@ void ui_draw(uint32_t *fb) {
     switch (s_tab) {
     case TAB_SETTINGS: draw_settings(fb); break;
     case TAB_CONTROLS: draw_controls(fb); break;
+    case TAB_PLAYER:   draw_player(fb); break;
     default:           mp_ui_draw_tab(fb); break;
     }
     dump_area(fb);

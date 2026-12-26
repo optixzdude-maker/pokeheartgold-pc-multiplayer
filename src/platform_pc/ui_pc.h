@@ -50,5 +50,7 @@ bool ui_over_top(void);
 void ui_draw(uint32_t *fb);
 /* Whether expansion.pak was found, for the Settings tab. */
 void ui_set_pack(bool installed);
+/* The functions of characters.h, for the Player tab (the tools have none). */
+void ui_set_characters(bool (*exists)(int character), bool (*portrait)(int character, bool girl, int step, uint32_t out[32 * 32]));
 
 #endif /* PHG_UI_PC_H */

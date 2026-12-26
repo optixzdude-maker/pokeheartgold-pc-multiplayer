@@ -13,6 +13,7 @@
 #include "heap.h"
 #ifdef PLATFORM_PC
 #include "constants/sprites.h"
+#include "platform_pc/characters.h"
 #include "platform_pc/expansion.h"
 #endif
 
@@ -353,6 +354,15 @@ ObjectEventGraphicsInfo *ObjectEvent_GetGraphicsInfo(u32 spriteId) {
     ObjectEventGraphicsInfo *info = gObjectEventGraphicsInfos;
 
 #ifdef PLATFORM_PC
+    // The player as another character: the same with other pictures.
+    if (pc_character_of_sprite(spriteId) != PC_CHARACTER_ORIGINAL) {
+        static ObjectEventGraphicsInfo sPlayers[PC_CHARACTERS * 16];
+        ObjectEventGraphicsInfo *own = &sPlayers[spriteId % (PC_CHARACTERS * 16)];
+        *own = *ObjectEvent_GetGraphicsInfo(pc_character_base_sprite(spriteId));
+        own->mapModelId = pc_character_model(spriteId);
+        own->spriteId = spriteId;
+        return own;
+    }
     // The new species walk like Bulbasaur or, if large, Arceus, each with its own model.
     if (spriteId >= SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET + EXPANSION_FIRST && spriteId <= SPRITE_FOLLOWER_MON_BULBASAUR + EXPANSION_OFFSET + EXPANSION_LAST) {
         static ObjectEventGraphicsInfo sInfos[EXPANSION_LAST - EXPANSION_FIRST + 1];

@@ -137,6 +137,7 @@ At the bottom right, with the mouse:
 
 - **Settings**: volume, sound, dialogue speed (**Fast** by default; **Normal** follows
   TEXT SPEED in the game's options), Exp. All, visible wild Pokemon, graphics, full screen.
+- **Player**: who you look like (see Red, Lucas and Dawn below).
 - **Controls**: two pages, **Keyboard** and **Controller**. Click a line, then press
   the new key, or the new button on the gamepad (Esc cancels). One already in use
   changes places with the old one. **Reset** brings the defaults back.
@@ -174,6 +175,13 @@ Python 3.11 or later) and wait: it downloads the pictures, sounds and data from
 the project hg-engine, makes the file (54 MB) and deletes the rest. Everybody gets
 the same file, as playing together needs. Then start the game again; the Settings
 tab says whether the pack is installed. Free to use with credit, never for money.
+
+### Red, Lucas and Dawn
+
+Double-click **`get-characters.bat`** (Linux: `./get-characters.sh`): it downloads
+their pictures (less than 100 KB). Start the game and choose who you want to be in
+the **Player** tab, at any time. Friends online see it if they have the pictures
+too. Red's running, cycling and fishing pictures are by tebited15.
 
 ### Limitations
 

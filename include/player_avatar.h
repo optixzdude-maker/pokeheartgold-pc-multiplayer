@@ -104,6 +104,9 @@ void PlayerAvatar_SetMapObjectYPosition(PlayerAvatar *avatar, fx32 yVal);
 void PlayerAvatar_ToggleAutomaticHeightUpdating(PlayerAvatar *avatar, u8 flag);
 void PlayerAvatar_ToggleAutomaticHeightUpdatingImmediate(PlayerAvatar *avatar, BOOL flag);
 u32 PlayerAvatar_GetSpriteByStateAndGender(s32 state, u32 gender);
+#ifdef PLATFORM_PC
+u32 PlayerAvatar_GetBaseSprite(s32 state, u32 gender);
+#endif
 u32 PlayerAvatar_GetTransitionBits(s32 state);
 PlayerAvatar *FieldSystem_GetPlayerAvatar(FieldSystem *fieldSystem);
 void PlayerAvatar_SetForcedMovement(PlayerAvatar *avatar, BOOL set);

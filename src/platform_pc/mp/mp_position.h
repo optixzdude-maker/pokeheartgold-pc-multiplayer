@@ -14,6 +14,7 @@ typedef struct {
     uint8_t  dir;        /* DIR_NORTH.. */
     uint8_t  move;       /* movement command that led to this tile: speed, jump... */
     uint8_t  gender;     /* 0 boy, 1 girl */
+    uint8_t  character;  /* PC_CHARACTER_* (characters.h), 0-3 */
     uint8_t  state;      /* PLAYER_STATE_* (walking, cycling, surfing...) */
     uint16_t monSpecies; /* the following Pokemon, 0 = none to be seen */
     uint8_t  monForm;

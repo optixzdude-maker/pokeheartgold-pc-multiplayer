@@ -53,7 +53,7 @@ same ones; who touches one fights alone and it is gone for the others. This work
 without `expansion.pak` too. `config.ini`, `[options]`, `visible_encounters = 0`
 or **Visible wilds** in the Settings area brings the original way back. Safari
 Zone, Bug-Catching Contest, fishing, Headbutt and Rock Smash are as they were.
-On the bicycle they are hidden and the random encounters are back until you get off.
+On the bicycle it is the same: they are there, and random encounters stay off.
 
 ## Simplified
 

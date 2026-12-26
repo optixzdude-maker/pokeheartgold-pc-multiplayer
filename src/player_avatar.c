@@ -18,6 +18,9 @@
 #include "communication_core.h"
 #include "map_object_movement_utilities.h"
 #include "wifi_connection.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#endif
 
 static PlayerAvatar *PlayerAvatar_Create(void);
 static void PlayerAvatar_Setup(PlayerAvatar *avatar, s32 state, u32 gender, PlayerSaveData *playerSaveData);
@@ -516,7 +519,16 @@ void PlayerAvatar_ToggleAutomaticHeightUpdatingImmediate(PlayerAvatar *avatar, B
     }
 }
 
+#ifdef PLATFORM_PC
+// As the character chosen in the Player tab.
 u32 PlayerAvatar_GetSpriteByStateAndGender(s32 state, u32 gender) {
+    return pc_character_sprite(pc_character(), PlayerAvatar_GetBaseSprite(state, gender));
+}
+
+u32 PlayerAvatar_GetBaseSprite(s32 state, u32 gender) {
+#else
+u32 PlayerAvatar_GetSpriteByStateAndGender(s32 state, u32 gender) {
+#endif
     if (gender == PLAYER_GENDER_MALE) {
         switch (state) {
         case PLAYER_STATE_WALKING:

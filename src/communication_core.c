@@ -82,6 +82,8 @@ static u8 sRecvData[8][COMM_RING_SIZE];
 static u8 sChildFrameData[8][COMM_RING_SIZE];
 static u8 sParentRecvData[COMM_RING_SIZE];
 #define PARENT_RING_SIZE ((int)sizeof(sParentRecvData))
+// Holds what is taken from a ring at once: all of it when this game was late.
+static u8 sCommandBuffer[COMM_RING_SIZE];
 #else
 #define PARENT_RING_SIZE (sCommCore.work->frameDataSize * 2)
 #endif
@@ -117,7 +119,11 @@ static int Comm_InitWork(int create, int packetSize) {
         sCommCore.work->transferMode = 0;
         packetSize = 42;
         sCommCore.work->packetSize = packetSize;
+#ifdef PLATFORM_PC
+        sCommCore.work->commandBuffer = sCommandBuffer;
+#else
         sCommCore.work->commandBuffer = Heap_Alloc(HEAP_ID_15, sCommCore.work->frameDataSize);
+#endif
 #ifdef PLATFORM_PC
         GF_ASSERT(count <= 8);
         sCommCore.work->recvDataSize = COMM_RING_SIZE * count;
@@ -357,9 +363,7 @@ void Comm_Shutdown(void) {
         sCommCore.work->sendTask = NULL;
 #ifndef PLATFORM_PC
         Heap_Free(sCommCore.work->parentRecvData);
-#endif
         Heap_Free(sCommCore.work->commandBuffer);
-#ifndef PLATFORM_PC
         Heap_Free(sCommCore.work->recvData);
         Heap_Free(sCommCore.work->childFrameData);
 #endif

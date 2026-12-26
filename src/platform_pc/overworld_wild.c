@@ -109,7 +109,7 @@ static BOOL Logging(void) {
     return on;
 }
 
-static BOOL IsOn(FieldSystem *fieldSystem) {
+BOOL PcWild_IsActive(FieldSystem *fieldSystem) {
     SaveVarsFlags *flags;
     if (!pc_visible_encounters()) {
         return FALSE;
@@ -117,16 +117,6 @@ static BOOL IsOn(FieldSystem *fieldSystem) {
     flags = Save_VarsFlags_Get(fieldSystem->saveData);
     return !Save_VarsFlags_CheckHaveFollower(flags) && !Save_VarsFlags_CheckSafariSysFlag(flags) && !Save_VarsFlags_CheckBugContestFlag(flags)
         && !Save_VarsFlags_CheckPalParkSysFlag(flags);
-}
-
-/* On a bicycle nobody sees them: too fast to go around them. The game's own
- * encounters are back for that time. */
-static BOOL AreHidden(FieldSystem *fieldSystem) {
-    return fieldSystem->playerAvatar != NULL && PlayerAvatar_GetState(fieldSystem->playerAvatar) == PLAYER_STATE_CYCLING;
-}
-
-BOOL PcWild_IsActive(FieldSystem *fieldSystem) {
-    return IsOn(fieldSystem) && !AreHidden(fieldSystem);
 }
 
 /* --------------------------------------------------------------- online */
@@ -493,11 +483,11 @@ static void Follow(Wild *w, LocalMapObject *object) {
 void PcWild_Update(FieldSystem *fieldSystem) {
     BOOL ready = fieldSystem->runningFieldMap && fieldSystem->playerAvatar != NULL && fieldSystem->mapObjectManager != NULL && fieldSystem->mapLoadManager != NULL;
     BOOL free = ready && FieldSystem_IsPlayerMovementAllowed(fieldSystem) && fieldSystem->mapLoadType == MAP_LOAD_TYPE_OVERWORLD;
-    BOOL active = IsOn(fieldSystem), hidden = AreHidden(fieldSystem);
+    BOOL active = PcWild_IsActive(fieldSystem);
     int me;
     u8 others = OthersOnline(&me);
 
-    if (!ready || hidden) {
+    if (!ready) {
         sGrace = GRACE;
     }
     for (int i = 0; i < PC_WILD_MONS; i++) {
@@ -527,7 +517,7 @@ void PcWild_Update(FieldSystem *fieldSystem) {
             Remove(w, object);
             continue;
         }
-        if (hidden || !IsHere(fieldSystem, w, HIDE_TILES)) {   /* only here: the other players still see it */
+        if (!IsHere(fieldSystem, w, HIDE_TILES)) {
             if (object != NULL) {
                 MapObject_Remove(object);
                 w->objectWait = RECREATE;
@@ -537,7 +527,7 @@ void PcWild_Update(FieldSystem *fieldSystem) {
         if (object == NULL) {
             if (w->objectWait > 0) {
                 w->objectWait--;
-            } else if (IsHere(fieldSystem, w, SHOW_TILES) && !OnPlayer(fieldSystem, w->x, w->z)) {
+            } else if (IsHere(fieldSystem, w, SHOW_TILES)) {
                 CreateObject(fieldSystem, w);
             }
             continue;
@@ -555,7 +545,7 @@ void PcWild_Update(FieldSystem *fieldSystem) {
     }
     if (free) {
         sGrace -= sGrace > 0;
-        if (active && !hidden && ++sTry >= TRY_EVERY) {
+        if (active && ++sTry >= TRY_EVERY) {
             sTry = 0;
             TryNew(fieldSystem);
         }

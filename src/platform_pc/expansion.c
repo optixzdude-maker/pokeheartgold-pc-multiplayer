@@ -2,6 +2,7 @@
  * expansion.c - see expansion.h.
  */
 #include "expansion.h"
+#include "characters.h"
 #include "constants/moves.h"
 #include "platform_pc.h"
 #include "party.h"
@@ -120,7 +121,8 @@ static const void *Find(u32 archive, u32 member, u32 *size) {
 }
 
 const void *pc_expansion_member(int narcId, s32 member, u32 *size) {
-    return s_count == 0 ? NULL : Find((u32)narcId, (u32)member, size);
+    const void *own = pc_character_member(narcId, member, size);
+    return own != NULL ? own : s_count == 0 ? NULL : Find((u32)narcId, (u32)member, size);
 }
 
 const u16 *pc_expansion_text(int bank, u32 num, u32 *length) {

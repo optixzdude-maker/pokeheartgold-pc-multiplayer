@@ -78,6 +78,10 @@ def main():
     for f in ("get_pack.py", "build_pack.py", "battle_data.py", "requirements.txt"):
         shutil.copy2(pack / f, folder / "expansion" / f)
     shutil.copy2(ROOT / "charmap.txt", folder / "expansion" / "charmap.txt")
+    # what downloads the pictures of the other characters
+    script = folder / ("get-characters.bat" if os.name == "nt" else "get-characters.sh")
+    shutil.copy2(ROOT / "tools" / "characters" / script.name, script)
+    script.chmod(0o755)
     (folder / mods).mkdir()
     (folder / mods / "LISEZMOI-README.txt").write_text(
         "Fichiers de mod : meme chemin que dans la ROM (ex. a/0/1/2). Voir README.txt.\n"

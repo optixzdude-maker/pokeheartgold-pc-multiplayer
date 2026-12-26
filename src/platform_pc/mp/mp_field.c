@@ -42,6 +42,7 @@
 #include "player_avatar.h"
 
 #include "mp_client.h"
+#include "characters.h"
 #include "expansion.h"
 #include "mp_field.h"
 #include "mp_link.h"
@@ -101,7 +102,7 @@ static BOOL Logging(void) {
 /* ------------------------------------------------------------ our player */
 
 static BOOL SameStep(const MpPosition *a, const MpPosition *b) {
-    return a->map == b->map && a->x == b->x && a->z == b->z && a->dir == b->dir && a->gender == b->gender
+    return a->map == b->map && a->x == b->x && a->z == b->z && a->dir == b->dir && a->gender == b->gender && a->character == b->character
         && a->state == b->state && a->monSpecies == b->monSpecies && a->monForm == b->monForm
         && a->monGender == b->monGender && a->monShiny == b->monShiny;
 }
@@ -117,6 +118,7 @@ static void ReadOwnPosition(FieldSystem *fieldSystem, MpPosition *p) {
     p->dir = MapObject_GetFacingDirection(player);
     p->move = MapObject_GetMovementCommand(player);
     p->gender = PlayerAvatar_GetGender(fieldSystem->playerAvatar);
+    p->character = (uint8_t)pc_character();
     p->state = PlayerAvatar_GetState(fieldSystem->playerAvatar);
     if (mon != NULL && FollowMon_IsVisible(fieldSystem)) {
         p->monSpecies = fieldSystem->followMon.species;
@@ -168,7 +170,7 @@ static u32 PlayerSprite(const MpPosition *p) {
     if (state != PLAYER_STATE_CYCLING && state != PLAYER_STATE_SURFING && state != PLAYER_STATE_ROCKET) {
         state = PLAYER_STATE_WALKING;
     }
-    return PlayerAvatar_GetSpriteByStateAndGender(state, p->gender);
+    return pc_character_sprite(p->character, PlayerAvatar_GetBaseSprite(state, p->gender));
 }
 
 static BOOL HasMon(const MpPosition *p) {

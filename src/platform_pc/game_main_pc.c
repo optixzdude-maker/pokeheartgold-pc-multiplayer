@@ -39,9 +39,11 @@ void NitroMain(void);
 void Mart_PcRegisterModTables(void);   /* scrcmd_mart.c */
 
 /* Level-2 mods: a missing patch file is the normal case (no mod). */
+#include "characters.h"
 void pc_expansion_load(void);   /* expansion.c */
 unsigned pc_expansion_id(void);
 void ui_set_pack(bool installed);   /* ui_pc.h */
+void ui_set_characters(bool (*exists)(int), bool (*portrait)(int, bool, int, uint32_t *));
 int pc_new_pokemon(void);              /* config_pc.c */
 void mp_client_set_pack(unsigned id);   /* mp/mp_client.c */
 
@@ -149,11 +151,13 @@ int main(int argc, char **argv) {
     }
     static char save_path[1024];
     pc_install_save_path(save, save_path, sizeof save_path);
+    pc_characters_load();
     pc_expansion_load();   /* before the variables are saved for a soft reset */
     if (!pc_nitro_init(data, lang, save_path)) {
         pc_fatal("Nitro layer init failed (see log above)");
     }
     /* trainers have new Pokemon or not: the same for both players */
+    ui_set_characters(pc_character_exists, pc_character_portrait);
     ui_set_pack(pc_expansion_id() != 0);
     mp_client_set_pack(pc_expansion_id() + (pc_expansion_id() != 0 && pc_new_pokemon() == 0));
     load_mod_patch(mod_patch, lang);

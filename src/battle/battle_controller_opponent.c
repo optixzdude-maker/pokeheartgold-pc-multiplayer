@@ -60,6 +60,10 @@
 #include "system.h"
 #include "text.h"
 #include "char_tiles.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+int PcCharacter_InBattle(BattleSystem *battleSystem, int battlerId);
+#endif
 
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
@@ -7165,6 +7169,12 @@ static u8 BattleControllerOpponent_GetVersionTrainerClass(BattleSystem *battleSy
     u8 newTrainerClass;
 
     newTrainerClass = trainerClass;
+#ifdef PLATFORM_PC
+    newTrainerClass = pc_character_class(PcCharacter_InBattle(battleSystem, battlerId), trainerClass);
+    if (newTrainerClass != trainerClass) {
+        return newTrainerClass;
+    }
+#endif
     if (!(BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_LINK) || ((newTrainerClass != 0) && (newTrainerClass != 1))) {
         return newTrainerClass;
     }

@@ -106,7 +106,7 @@ void mp_put_position(MpWriter *w, const MpPosition *p) {
     mp_put_u16(w, (uint16_t)((uint32_t)p->y >> 16));
     mp_put_u8(w, p->dir);
     mp_put_u8(w, p->move);
-    mp_put_u8(w, (uint8_t)((p->gender & 1) | p->state << 1));
+    mp_put_u8(w, (uint8_t)((p->gender & 1) | (p->state & 31) << 1 | p->character << 6));
     mp_put_u16(w, p->monSpecies);
     mp_put_u8(w, p->monForm);
     mp_put_u8(w, (uint8_t)((p->monShiny & 1) | p->monGender << 1));
@@ -125,7 +125,8 @@ void mp_get_position(MpReader *r, MpPosition *p) {
     p->move = mp_get_u8(r);
     uint8_t look = mp_get_u8(r);
     p->gender = look & 1;
-    p->state = look >> 1;
+    p->state = look >> 1 & 31;
+    p->character = look >> 6;
     p->monSpecies = mp_get_u16(r);
     p->monForm = mp_get_u8(r);
     look = mp_get_u8(r);

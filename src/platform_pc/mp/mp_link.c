@@ -720,6 +720,10 @@ u8 mp_link_online(void) {
     return OnlineMask();
 }
 
+int mp_link_player(int aid) {
+    return aid < sSession.count ? sSession.player[aid] : -1;
+}
+
 const char *mp_link_name(int player) {
     return Name(player);
 }

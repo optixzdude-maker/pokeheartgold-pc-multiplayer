@@ -20,6 +20,12 @@
 #include "map_object.h"
 #include "map_object_movement_utilities.h"
 #include "player_avatar.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#define PLAYER_SPRITE(object) pc_character_base_sprite(MapObject_GetSpriteID(object))
+#else
+#define PLAYER_SPRITE(object) MapObject_GetSpriteID(object)
+#endif
 
 // Map object reflections: an upside-down copy of the object's billboard below it while it stands on a puddle, other
 // water or a reflective floor. Only water reflections ripple.
@@ -268,7 +274,7 @@ static void ReflectionEffect_CalcPosition(ReflectionEffect *work, LocalMapObject
     depthTable = depths;
     MapObject_CopyFacingVector(mapObject, &facing);
     xOffset = facing.x;
-    if (MapObject_GetID(mapObject) == obj_player && MapObject_GetSpriteID(mapObject) == SPRITE_FISHINGHERO) {
+    if (MapObject_GetID(mapObject) == obj_player && PLAYER_SPRITE(mapObject) == SPRITE_FISHINGHERO) {
         fx32 base;
         u32 direction;
         direction = MapObject_GetFacingDirection(mapObject);
@@ -285,7 +291,7 @@ static void ReflectionEffect_CalcPosition(ReflectionEffect *work, LocalMapObject
         zOffset = facing.z;
     }
     yOffset = -(facing.y / 6);
-    if (MapObject_GetID(mapObject) == obj_partner_poke && MapObject_GetSpriteID(PlayerAvatar_GetMapObject(work->args.fieldSystem->playerAvatar)) == SPRITE_FISHINGHERO) {
+    if (MapObject_GetID(mapObject) == obj_partner_poke && PLAYER_SPRITE(PlayerAvatar_GetMapObject(work->args.fieldSystem->playerAvatar)) == SPRITE_FISHINGHERO) {
         yOffset = 0;
     }
     MapObject_CopyPositionVector(mapObject, position);

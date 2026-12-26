@@ -4,10 +4,35 @@ name: Expansion pack
 
 on:
   push:
-    paths: ['tools/expansion/**', 'charmap.txt', '.github/workflows/expansion-pack.yml']
+    paths: ['tools/expansion/**', 'tools/characters/**', 'charmap.txt', '.github/workflows/expansion-pack.yml']
   workflow_dispatch:
 
 jobs:
+  characters:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: A folder with a space in its name
+        shell: bash
+        run: mkdir "my game" && cp tools/characters/get-characters.* "my game/"
+      - name: Get the pictures (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call "my game\get-characters.bat"
+      - name: Get the pictures (Linux)
+        if: runner.os == 'Linux'
+        run: '"./my game/get-characters.sh"'
+      - name: They are there
+        shell: bash
+        run: |
+          cd "my game/characters" && cat credits.txt && test ! -e ../characters.tmp
+          test "$(ls red | wc -l) $(ls lucas | wc -l) $(ls dawn | wc -l)" = "8 9 9"
+          for f in */*.png; do head -c 4 "$f" | grep -q PNG; done
+
   make:
     strategy:
       fail-fast: false

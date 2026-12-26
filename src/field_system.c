@@ -482,6 +482,7 @@ static void ppOverlayManager_RunFrame_DeleteIfFinished(OverlayManager **man) {
 #ifdef PLATFORM_PC
 void pc_mp_field_update(FieldSystem *fieldSystem); // src/platform_pc/mp/mp_field.c
 void PcWild_Update(FieldSystem *fieldSystem);      // src/platform_pc/overworld_wild.c
+void PcCharacter_Update(FieldSystem *fieldSystem); // src/platform_pc/characters.c
 #endif
 
 static BOOL FieldSystem_Main(FieldSystem *fieldSystem) {
@@ -489,6 +490,7 @@ static BOOL FieldSystem_Main(FieldSystem *fieldSystem) {
 #ifdef PLATFORM_PC
     pc_mp_field_update(fieldSystem);
     PcWild_Update(fieldSystem);
+    PcCharacter_Update(fieldSystem);
 #endif
     if (FieldSystem_RunTaskFrame(fieldSystem) == TRUE) {
         if (fieldSystem->mapSystems) {

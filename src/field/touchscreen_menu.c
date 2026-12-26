@@ -65,6 +65,9 @@
 #include "task.h"
 #include "text.h"
 #include "touchscreen.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/characters.h"
+#endif
 
 // The touchscreen start menu on the bottom screen. Touching an icon writes *lastTouchMenuInput (1 = MENU, menu
 // index + 2), which the field start menu and field control consume.
@@ -518,6 +521,9 @@ static int TouchscreenMenu_GetActionType(TouchscreenMenuData *data) {
         playerObj = PlayerAvatar_GetMapObject(FieldSystem_GetPlayerAvatar(fieldSystem));
         u32 facing = MapObject_GetAnimation(playerObj);
         u32 spriteId = MapObject_GetSpriteID(playerObj);
+#ifdef PLATFORM_PC
+        spriteId = pc_character_base_sprite(spriteId);
+#endif
         if ((u32)(spriteId - SPRITE_FISHINGHERO) <= SPRITE_FISH_HEROINE - SPRITE_FISHINGHERO) {
             return facing == 1 ? TOUCHSCREEN_MENU_ACTION_FISHING : TOUCHSCREEN_MENU_ACTION_NEXT;
         }
