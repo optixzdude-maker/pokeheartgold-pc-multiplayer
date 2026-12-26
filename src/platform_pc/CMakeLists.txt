@@ -207,6 +207,10 @@ add_executable(pokeheartgold
     mp/mp_coop_bag.c
     mp/mp_story.c
     expansion.c
+    new_dex.c
+    new_evolutions.c
+    new_moves.c
+    new_trainers.c
     mega.c
     new_abilities.c
     ${PHG_GAME_SOURCES}

@@ -326,7 +326,7 @@ BOOL ScrCmd_MonLearnsetHasMove(ScriptContext *ctx) {
     *result = FALSE;
     Party *party = SaveArray_Party_Get(ctx->fieldSystem->saveData);
     Pokemon *mon = Party_GetMonByIndex(party, slot);
-    u16 *unk = Heap_AllocAtEnd(HEAP_ID_FIELD2, 0x2c);
+    u16 *unk = Heap_AllocAtEnd(HEAP_ID_FIELD2, MAX_LEARNED_MOVES * 2);
     u32 species = GetMonData(mon, MON_DATA_SPECIES, NULL);
     u32 form = GetMonData(mon, MON_DATA_FORM, NULL);
     s32 size = Species_LoadLearnsetTable(species, form, unk);

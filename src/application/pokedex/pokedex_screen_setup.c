@@ -10,6 +10,9 @@
 
 #include "dex_mon_measures.h"
 #include "gf_gfx_loader.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_dex.h"
+#endif
 #include "pokedex_util.h"
 #include "sprite_system.h"
 #include "sound_playback.h"
@@ -1805,23 +1808,32 @@ static u8 PokedexApp_GetSeenGenderForm(PokedexAppData *pokedexApp, u8 idx) {
     }
 }
 
+static void *PokedexApp_LoadStats(NARC *narc, int member) {
+    void *ret = GfGfxLoader_LoadFromOpenNarc(narc, member, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
+#ifdef PLATFORM_PC
+    u32 size = NARC_GetMemberSize(narc, member);
+    ret = PcDex_Extend(ret, member, &size, HEAP_ID_POKEDEX_APP);
+#endif
+    return ret;
+}
+
 void PokedexApp_LoadSizeData(PokedexAppData *pokedexApp) {
     NARC *narc; // forward decl fixes regswap
     PokedexSizeCheckData *sizeData = &pokedexApp->sizeCheckData;
     narc = NARC_New(GetPokedexDataNarcID(), HEAP_ID_POKEDEX_APP);
     if (PlayerProfile_GetTrainerGender(pokedexApp->args->playerProfile) == TRAINER_MALE) {
-        sizeData->player_ypos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_ypos_m, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-        sizeData->player_scale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_scale_m, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-        sizeData->mon_ypos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_ypos_m, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-        sizeData->mon_scale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_scale_m, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
+        sizeData->player_ypos = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_player_ypos_m);
+        sizeData->player_scale = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_player_scale_m);
+        sizeData->mon_ypos = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_mon_ypos_m);
+        sizeData->mon_scale = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_mon_scale_m);
     } else {
-        sizeData->player_ypos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_ypos_f, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-        sizeData->player_scale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_scale_f, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-        sizeData->mon_ypos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_ypos_f, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-        sizeData->mon_scale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_scale_f, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
+        sizeData->player_ypos = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_player_ypos_f);
+        sizeData->player_scale = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_player_scale_f);
+        sizeData->mon_ypos = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_mon_ypos_f);
+        sizeData->mon_scale = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_mon_scale_f);
     }
-    pokedexApp->heights = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_height, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
-    pokedexApp->weights = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_weight, FALSE, HEAP_ID_POKEDEX_APP, FALSE);
+    pokedexApp->heights = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_height);
+    pokedexApp->weights = PokedexApp_LoadStats(narc, NARC_zukan_data_mon_stats_weight);
     NARC_Delete(narc);
 }
 
@@ -1904,7 +1916,7 @@ static void PokedexApp_LoadEncounterMaps(PokedexMapList *mapList, u16 species, i
         break;
     }
     // UB: if unexpected a2, r3 is uninitialized
-    mapList->maps = GfGfxLoader_LoadFromNarc_GetSizeOut(NARC_application_zukanlist_zkn_data_zukan_enc, base + species, FALSE, HEAP_ID_POKEDEX_APP, FALSE, &size);
+    mapList->maps = GfGfxLoader_LoadFromNarc_GetSizeOut(NARC_application_zukanlist_zkn_data_zukan_enc, base + (species > SPECIES_ARCEUS ? SPECIES_ARCEUS : species), FALSE, HEAP_ID_POKEDEX_APP, FALSE, &size);
     mapList->nMaps = size / sizeof(u32);
 }
 

@@ -1,5 +1,12 @@
 #include "spl_internal.h"
 
+// a number to divide by: the ROM's effects never have a zero here, those of later moves do
+#ifdef PLATFORM_PC
+#define SPL_DIVISOR(x) ((x) != 0 ? (x) : 1)
+#else
+#define SPL_DIVISOR(x) (x)
+#endif
+
 // emitters: set-up from a resource, and the per-frame update (particle generation, animations,
 // fields, motion, polygon IDs, ageing) of an emitter's particles and children
 
@@ -150,7 +157,7 @@ void spl_calc(SPLManager *mgr, SPLEmitter *emtr) {
     if (emtr->callbackfunc != NULL) {
         emtr->callbackfunc(emtr, 0);
     }
-    if ((((SPLResBase *)ptcl)->emtr_life == 0 || emtr->age < ((SPLResBase *)ptcl)->emtr_life) && emtr->age % emtr->etc.gen_intvl == 0 && !emtr->flag.terminate && !emtr->flag.stop_generate && emtr->flag.started) {
+    if ((((SPLResBase *)ptcl)->emtr_life == 0 || emtr->age < ((SPLResBase *)ptcl)->emtr_life) && emtr->age % SPL_DIVISOR(emtr->etc.gen_intvl) == 0 && !emtr->flag.terminate && !emtr->flag.stop_generate && emtr->flag.started) {
         spl_gen_ptcl(emtr, &mgr->ina_ptcl_list);
     }
 
@@ -198,7 +205,7 @@ void spl_calc(SPLManager *mgr, SPLEmitter *emtr) {
             if (walk.flag.use_chld) {
                 // children from gen_start / 256 of the particle's life on, every gen_intvl frames
                 int since = (ptcl->age << FX32_SHIFT) - (FX_Mul(ptcl->life << FX32_SHIFT, chld->etc.gen_start << FX32_SHIFT) >> 8);
-                if (since >= 0 && (since >> FX32_SHIFT) % chld->etc.gen_intvl == 0) {
+                if (since >= 0 && (since >> FX32_SHIFT) % SPL_DIVISOR(chld->etc.gen_intvl) == 0) {
                     spl_gen_child(ptcl, emtr, &mgr->ina_ptcl_list);
                 }
             }
@@ -219,7 +226,7 @@ void spl_calc(SPLManager *mgr, SPLEmitter *emtr) {
         }
         for (chld_ptcl = emtr->act_chld_list.p_begin; chld_ptcl != NULL; chld_ptcl = walk.next_chld) {
             walk.next_chld = chld_ptcl->p_next;
-            life_rate[0] = (chld_ptcl->age << 8) / chld_ptcl->life;
+            life_rate[0] = (chld_ptcl->age << 8) / SPL_DIVISOR(chld_ptcl->life);
             i = 0;
             if (chld_anim_num > 0) {
                 u8 rate = life_rate[0];

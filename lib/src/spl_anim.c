@@ -1,5 +1,12 @@
 #include "spl_internal.h"
 
+// a number to divide by: the ROM's effects never have a zero here, those of later moves do
+#ifdef PLATFORM_PC
+#define SPL_DIVISOR(x) ((x) != 0 ? (x) : 1)
+#else
+#define SPL_DIVISOR(x) (x)
+#endif
+
 // per-particle animations over the particle's life (life_rate 0-255): child fade / shrink out,
 // texture pattern, alpha, colour and scale in / peak / out curves
 
@@ -15,13 +22,13 @@ void spl_scl_in_out(SPLParticle *ptcl, SPLResource *res, int life_rate) {
     if (life_rate < in) {
         int start = anm->scl_s;
         int normal = anm->scl_n;
-        ptcl->anm_scl = start + (normal - start) * life_rate / in;
+        ptcl->anm_scl = start + (normal - start) * life_rate / SPL_DIVISOR(in);
     } else if (life_rate < out) {
         ptcl->anm_scl = anm->scl_n;
     } else {
         int end = anm->scl_e;
         int normal = anm->scl_n;
-        ptcl->anm_scl = end + (end - normal) * (life_rate - 255) / (255 - out);
+        ptcl->anm_scl = end + (end - normal) * (life_rate - 255) / SPL_DIVISOR(255 - out);
     }
 }
 
@@ -48,9 +55,9 @@ void spl_clr_in_out(SPLParticle *ptcl, SPLResource *res, int life_rate) {
         } else {
             int t = life_rate - in;
             int span = peak - in;
-            int db = t * (end_b - start_b) / span;
-            int dr = t * (end_r - start_r) / span;
-            int dg = t * (end_g - start_g) / span;
+            int db = t * (end_b - start_b) / SPL_DIVISOR(span);
+            int dr = t * (end_r - start_r) / SPL_DIVISOR(span);
+            int dg = t * (end_g - start_g) / SPL_DIVISOR(span);
             ptcl->clr = GX_RGB(start_r + dr, start_g + dg, start_b + db);
         }
     } else if (life_rate < out) {
@@ -67,9 +74,9 @@ void spl_clr_in_out(SPLParticle *ptcl, SPLResource *res, int life_rate) {
         } else {
             int t = life_rate - peak;
             int span = out - peak;
-            int db = t * (end_b - start_b) / span;
-            int dr = t * (end_r - start_r) / span;
-            int dg = t * (end_g - start_g) / span;
+            int db = t * (end_b - start_b) / SPL_DIVISOR(span);
+            int dr = t * (end_r - start_r) / SPL_DIVISOR(span);
+            int dg = t * (end_g - start_g) / SPL_DIVISOR(span);
             ptcl->clr = GX_RGB(start_r + dr, start_g + dg, start_b + db);
         }
     } else {
@@ -84,11 +91,11 @@ void spl_alp_in_out(SPLParticle *ptcl, SPLResource *res, int life_rate) {
     int out = anm->in_out.out;
 
     if (life_rate < in) {
-        alp = anm->alp.s + life_rate * (anm->alp.n - anm->alp.s) / in;
+        alp = anm->alp.s + life_rate * (anm->alp.n - anm->alp.s) / SPL_DIVISOR(in);
     } else if (life_rate < out) {
         alp = anm->alp.n;
     } else {
-        alp = anm->alp.e + (life_rate - 255) * (anm->alp.e - anm->alp.n) / (255 - out);
+        alp = anm->alp.e + (life_rate - 255) * (anm->alp.e - anm->alp.n) / SPL_DIVISOR(255 - out);
     }
     // flicker: scale down by a random fraction of up to flick / 256
     SPL_RNDM_NEXT();

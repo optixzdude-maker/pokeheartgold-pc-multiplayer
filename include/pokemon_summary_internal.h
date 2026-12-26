@@ -144,7 +144,11 @@ typedef struct PokemonSummaryMon {
     u16 spAttack;
     u16 spDefense;
     u16 speed;
+#ifdef PLATFORM_PC
+    u16 ability;
+#else
     u8 ability;
+#endif
     u8 nature;
     u16 moves[4];
     u8 pp[4];

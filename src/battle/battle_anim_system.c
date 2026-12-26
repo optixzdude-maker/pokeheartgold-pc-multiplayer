@@ -61,6 +61,10 @@ static void BattleAnimScriptCmd_RestoreBattlerPic(BattleAnimSystem *system);
 static void BattleAnimScriptCmd_BeginLoop(BattleAnimSystem *system);
 static void BattleAnimScriptCmd_EndLoop(BattleAnimSystem *system);
 static void BattleAnimScriptCmd_End(BattleAnimSystem *system);
+#ifdef PLATFORM_PC
+static void BattleAnimSystem_FreeBattlerSprites(BattleAnimSystem *system);
+static void BattleAnimSystem_FreeParticleSlot(BattleAnimSystem *system, u32 index);
+#endif
 static void BattleAnimScriptCmd_CreateEmitter(BattleAnimSystem *system);
 static void BattleAnimScriptCmd_CreateEmitterInSlot(BattleAnimSystem *system);
 static void BattleAnimScriptCmd_CreateEmitterByPosition6(BattleAnimSystem *system);
@@ -1130,6 +1134,12 @@ static void BattleAnimScriptCmd_End(BattleAnimSystem *system) {
             return;
         }
     }
+#ifdef PLATFORM_PC
+    BattleAnimSystem_FreeBattlerSprites(system);
+    for (i = 0; i < 16; i++) {
+        BattleAnimSystem_FreeParticleSlot(system, i);
+    }
+#endif
     system->seWaitTimer = 0;
     system->endPhase = 0;
     for (i = 0; i < 3; i++) {
@@ -1312,6 +1322,31 @@ static void BattleAnimScriptCmd_WaitForParticles(BattleAnimSystem *system) {
     }
 }
 
+#ifdef PLATFORM_PC
+// Animations of the expansion pack may load twice what the ROM's load once, or leave it behind.
+static void BattleAnimSystem_FreeBattlerSprites(BattleAnimSystem *system) {
+    int i;
+    if (system->battlerSpriteManager != NULL) {
+        SpriteSystem_FreeResourcesAndManager(system->context->spriteSystem, system->battlerSpriteManager);
+        system->battlerSpriteManager = NULL;
+    }
+    for (i = 0; i < (int)NELEMS(system->battlerSprites); i++) {
+        if (system->battlerSprites[i] != NULL) {
+            Sprite_DeleteAndFreeResources(system->battlerSprites[i]);
+            system->battlerSprites[i] = NULL;
+        }
+        system->battlerSpriteActive[i] = FALSE;
+    }
+}
+
+static void BattleAnimSystem_FreeParticleSlot(BattleAnimSystem *system, u32 index) {
+    if (system->context->particleSystems[index] != NULL) {
+        BattleAnimSystem_FreeParticleSystem(system->context->particleSystems[index]);
+        system->context->particleSystems[index] = NULL;
+    }
+}
+#endif
+
 static void BattleAnimScriptCmd_LoadParticleSystem(BattleAnimSystem *system) {
     u32 index;
     SPLEmitter *particleSystem;
@@ -1319,6 +1354,9 @@ static void BattleAnimScriptCmd_LoadParticleSystem(BattleAnimSystem *system) {
     system->scriptPtr++;
     index = *system->scriptPtr;
     system->scriptPtr++;
+#ifdef PLATFORM_PC
+    BattleAnimSystem_FreeParticleSlot(system, index);
+#endif
     GF_ASSERT(system->context->particleSystems[index] == NULL);
     resId = *system->scriptPtr;
     system->scriptPtr++;
@@ -1336,6 +1374,9 @@ static void BattleAnimScriptCmd_LoadParticleSystemEx(BattleAnimSystem *system) {
     index = *system->scriptPtr;
     system->scriptPtr++;
     system->scriptPtr++;
+#ifdef PLATFORM_PC
+    BattleAnimSystem_FreeParticleSlot(system, index);
+#endif
     GF_ASSERT(system->context->particleSystems[index] == NULL);
     resId = *system->scriptPtr;
     system->scriptPtr++;
@@ -1350,8 +1391,12 @@ static void BattleAnimScriptCmd_FreeParticleSystem(BattleAnimSystem *system) {
     system->scriptPtr++;
     index = *system->scriptPtr;
     system->scriptPtr++;
+#ifdef PLATFORM_PC
+    BattleAnimSystem_FreeParticleSlot(system, index);
+#else
     BattleAnimSystem_FreeParticleSystem(system->context->particleSystems[index]);
     system->context->particleSystems[index] = NULL;
+#endif
 }
 
 static void BattleAnimScriptCmd_Call(BattleAnimSystem *system) {
@@ -1723,6 +1768,9 @@ static void BattleAnimScriptCmd_ClearBattlerBg(BattleAnimSystem *system) {
 static void BattleAnimScriptCmd_InitBattlerSpriteManager(BattleAnimSystem *system) {
     SpriteResourceCountsListUnion capacities = sBattleAnimBattlerSpriteCapacities;
     system->scriptPtr++;
+#ifdef PLATFORM_PC
+    BattleAnimSystem_FreeBattlerSprites(system);
+#endif
     system->battlerSpriteManager = SpriteManager_New(system->context->spriteSystem);
     SpriteSystem_InitSprites(system->context->spriteSystem, system->battlerSpriteManager, 5);
     G2dRenderer_SetSubSurfaceCoords(SpriteSystem_GetRenderer(system->context->spriteSystem), 0, FX32_CONST(272));
@@ -1810,6 +1858,12 @@ static void BattleAnimScriptCmd_CreateBattlerSprite(BattleAnimSystem *system) {
         u32 offset = ObjPlttTransfer_GetPaletteVramOffset(Sprite_GetPaletteProxy(sprite->sprite), NNS_G2D_VRAM_TYPE_2DMAIN);
         PaletteData_LoadNarc(system->paletteData, (NarcId)paletteNarc, paletteMember, system->heapId, PLTTBUF_MAIN_OBJ, 32, offset * 16);
     }
+#ifdef PLATFORM_PC
+    if (system->battlerSprites[slot] != NULL) {
+        Sprite_DeleteAndFreeResources(system->battlerSprites[slot]);
+        system->battlerSprites[slot] = NULL;
+    }
+#endif
     GF_ASSERT(system->battlerSprites[slot] == NULL);
     system->battlerSprites[slot] = sprite;
     system->battlerSpriteActive[slot] = TRUE;
@@ -3345,6 +3399,11 @@ BOOL BattleAnimSystem_ShouldFlipSide(BattleAnimSystem *system, int side) {
 }
 
 u32 BattleAnimSystem_GetBackgroundFile(u32 bgId, int file) {
+#ifdef PLATFORM_PC
+    if (bgId >= NELEMS(sBattleAnimBackgroundFiles)) { // two moves of the pack have backgrounds of their own
+        bgId = 56;
+    }
+#endif
     return sBattleAnimBackgroundFiles[bgId][file];
 }
 

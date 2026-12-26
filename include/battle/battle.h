@@ -227,7 +227,11 @@ typedef struct BattleMon {
     u8 form : 5;
     u8 shiny : 1;
     u8 unk26_6 : 2;
+#ifdef PLATFORM_PC
+    u16 ability;
+#else
     u8 ability;
+#endif
     u32 sendOutFlag : 1;
     u32 intimidateFlag : 1;
     u32 traceFlag : 1;
@@ -438,6 +442,22 @@ typedef struct BattleContext {
     u8 megaChosen; // battlers whose trainer chose to Mega Evolve this turn (platform_pc/mega.c)
     u8 megaDone;
     u8 megaEntry;
+    /* moves and abilities of later generations (platform_pc/new_moves.c, new_abilities.c) */
+    u8 terrain; // PC_TERRAIN_
+    u8 terrainTurns;
+    u8 stickyWeb;    // sides, bits
+    u8 turnEndIndex; // for the healing of Grassy Terrain
+    u8 loweredStat;  // battler + 1 whose stat a foe lowered: Defiant, Competitive
+    struct {
+        u8 entryDone;  // its ability already acted on entry
+        u8 webDone;    // it already stepped into Sticky Web
+        u8 laserFocus; // turns in which its hits are critical
+        u8 glaiveRush; // turns in which it takes double damage
+        u8 typeChanged;
+        u8 boosted; // Protosynthesis, Quark Drive: said so
+    } later[4];
+    u8 fickleBeam;
+    struct BattleSystem *pcSystem;
 #endif
 } BattleContext;
 

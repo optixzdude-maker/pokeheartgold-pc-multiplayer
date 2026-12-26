@@ -3476,7 +3476,7 @@ static BOOL AI_HasAbsorbAbilityInParty(BattleSystem *battleSystem, BattleContext
     int i;
     u8 aiSlot1, aiSlot2;
     u8 moveType;
-    u8 ability;
+    int ability;
     u8 checkAbility;
     int start, end;
     Pokemon *mon;

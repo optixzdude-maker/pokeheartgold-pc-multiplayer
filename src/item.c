@@ -17,6 +17,7 @@
 #include "msgdata.h"
 #include "pm_string.h"
 #ifdef PLATFORM_PC
+#include "bag.h"
 #include "platform_pc/expansion.h"
 #endif
 
@@ -707,21 +708,24 @@ void MoveItemSlotInList(ItemSlot *slots, int from, int to, int pocket, enum Heap
 }
 
 #ifdef PLATFORM_PC
-// The Mega Stones of the expansion pack: all the same but for name and icon.
-static const ItemData sMegaStone = { .price = 9800, .naturalGiftType = 31, .fieldPocket = POCKET_ITEMS };
+// after the last one read by LoadAllItemData: an item that does nothing in battle
+#define PC_NO_EFFECT_PARAM (sItemNarcIds[ITEM_MAX][ITEMNARC_PARAM] + 1)
+#define PC_HELD_RED_ORB    3000
 #endif
 
 int GetItemIndexMapping(u16 itemId, int attrNo) {
 #ifdef PLATFORM_PC
     if (itemId > ITEM_MAX && itemId != 0xFFFF) {
-        if (pc_expansion_is_stone(itemId)) {
+        if (pc_expansion_item(itemId) != NULL) {
             switch (attrNo) {
             case ITEMNARC_PARAM:
-                return sItemNarcIds[ITEM_MAX][ITEMNARC_PARAM] + 1; // after the last one read by LoadAllItemData
+                return PC_NO_EFFECT_PARAM;
             case ITEMNARC_NCGR:
-                return EXPANSION_OFFSET + 2 * itemId;
             case ITEMNARC_NCLR:
-                return EXPANSION_OFFSET + 2 * itemId + 1;
+                if (itemId >= PC_HELD_RED_ORB) { // the key items, but ones that can be held
+                    return sItemNarcIds[ITEM_RED_ORB + itemId - PC_HELD_RED_ORB][attrNo];
+                }
+                return EXPANSION_OFFSET + 2 * itemId + (attrNo == ITEMNARC_NCLR);
             }
             return 0;
         }
@@ -782,10 +786,10 @@ int GetItemIconAnim(void) {
 
 void *LoadItemDataOrGfx(u16 itemId, int attrno, enum HeapID heapID) {
 #ifdef PLATFORM_PC
-    if (pc_expansion_is_stone(itemId)) {
+    if (pc_expansion_item(itemId) != NULL) {
         if (attrno == ITEMNARC_PARAM) {
             ItemData *data = Heap_Alloc(heapID, sizeof(ItemData));
-            *data = sMegaStone;
+            MI_CpuCopy8(pc_expansion_item(itemId), data, sizeof(ItemData));
             return data;
         }
         return AllocAndReadWholeNarcMemberByIdPair(NARC_itemtool_itemdata_item_icon, GetItemIndexMapping(itemId, attrno), heapID);
@@ -987,6 +991,20 @@ BOOL MoveIsHM(u16 moveId) {
     return FALSE;
 }
 
+#ifdef PLATFORM_PC
+BOOL Bag_HasFieldMoveMachine(Bag *bag, u16 move) {
+    if (move == MOVE_FLASH) {
+        return Bag_HasItem(bag, ITEM_TM70, 1, HEAP_ID_3);
+    }
+    for (u16 item = ITEM_HM01; item <= ITEM_HM08; item++) {
+        if (TMHMGetMove(item) == move) {
+            return Bag_HasItem(bag, item, 1, HEAP_ID_3);
+        }
+    }
+    return FALSE;
+}
+#endif
+
 u8 ItemToTMHMId(u16 itemId) {
     if (itemId < ITEM_TM01 || itemId > ITEM_HM08) {
         return 0;
@@ -1073,7 +1091,8 @@ ItemData *LoadAllItemData(enum HeapID heapID) {
     int n = GetItemIndexMapping(ITEM_MAX, ITEMNARC_PARAM) + 1;
     ItemData *all = Heap_Alloc(heapID, (n + 1) * sizeof(ItemData));
     ReadFromNarcMemberByIdPair(all, NARC_itemtool_itemdata_item_data, 0, 0, n * sizeof(ItemData));
-    all[n] = sMegaStone;
+    MI_CpuClear8(&all[n], sizeof(ItemData));
+    all[n].naturalGiftType = 31;
     return all;
 #else
     return AllocAndReadFromNarcMemberByIdPair(NARC_itemtool_itemdata_item_data, 0, heapID, 0, GetItemIndexMapping(ITEM_MAX, ITEMNARC_PARAM) * sizeof(ItemData));

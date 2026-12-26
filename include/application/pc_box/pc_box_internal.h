@@ -322,7 +322,11 @@ typedef struct PCBoxMonInfo {
     u32 personality;
     u8 type1;
     u8 type2;
+#ifdef PLATFORM_PC
+    u16 ability;
+#else
     u8 ability;
+#endif
     u8 nature;
     u16 markings;
     u8 level : 7;

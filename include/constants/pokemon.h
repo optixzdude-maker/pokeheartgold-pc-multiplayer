@@ -7,7 +7,11 @@
 #define MAX_EV_VITAMINS   100
 #define MAX_EV_PER_STAT   255
 #define MAX_EV_SUM        510
+#ifdef PLATFORM_PC
+#define MAX_LEARNED_MOVES 64
+#else
 #define MAX_LEARNED_MOVES 22
+#endif
 
 #define NUM_BOXES       18
 #define MONS_PER_BOX    30

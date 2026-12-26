@@ -1,5 +1,12 @@
 #include "spl_internal.h"
 
+// a number to divide by: the ROM's effects never have a zero here, those of later moves do
+#ifdef PLATFORM_PC
+#define SPL_DIVISOR(x) ((x) != 0 ? (x) : 1)
+#else
+#define SPL_DIVISOR(x) (x)
+#endif
+
 // fields: per-frame forces and position changes applied to every particle of an emitter
 // (the SPLField p_exec functions; obj points at the field's parameter block in the resource, see
 // spl_internal.h)
@@ -21,7 +28,7 @@ void spl_calc_gravity(const void *obj, SPLParticle *ptcl, VecFx32 *acc, SPLEmitt
 void spl_calc_random(const void *obj, SPLParticle *ptcl, VecFx32 *acc, SPLEmitter *emtr) {
     const SplRandomField *field = obj;
 
-    if (ptcl->age % field->interval != 0) {
+    if (ptcl->age % SPL_DIVISOR(field->interval) != 0) {
         return;
     }
     // (seed >> 23) - 256 is in [-256, 256): a random value in [-mag, mag)

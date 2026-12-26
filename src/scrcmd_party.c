@@ -145,6 +145,11 @@ BOOL ScrCmd_GetPartySlotWithMove(ScriptContext *ctx) {
             break;
         }
     }
+#ifdef PLATFORM_PC
+    if (*slot == PARTY_SIZE && Party_GetFieldMoveUser(fieldSystem->saveData, move) != 0xFF) {
+        *slot = Party_GetFieldMoveUser(fieldSystem->saveData, move);
+    }
+#endif
 
     return FALSE;
 }

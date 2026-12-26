@@ -386,7 +386,11 @@ typedef struct BattleControllerPacketBattleMonToPartyMonCopy {
 
 typedef struct BattleControllerPacketPartyStatusHeal {
     u8 command;
+#ifdef PLATFORM_PC
+    u16 ability;
+#else
     u8 ability;
+#endif
     u16 moveNo;
 } BattleControllerPacketPartyStatusHeal;
 

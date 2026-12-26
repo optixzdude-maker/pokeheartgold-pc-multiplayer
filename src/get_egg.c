@@ -384,7 +384,7 @@ struct EggMoveSearch {
     int dad_moves[MAX_MON_MOVES];
     int shared_moves[MAX_MON_MOVES];
     int mom_moves[MAX_MON_MOVES];
-    u16 baby_learnset[50];
+    u16 baby_learnset[64];
     u16 baby_egg_moves[MAX_EGG_MOVES];
 };
 

@@ -1,5 +1,12 @@
 #include "spl_internal.h"
 
+// a number to divide by: the ROM's effects never have a zero here, those of later moves do
+#ifdef PLATFORM_PC
+#define SPL_DIVISOR(x) ((x) != 0 ? (x) : 1)
+#else
+#define SPL_DIVISOR(x) (x)
+#endif
+
 // particle generation: new particles of an emitter (initial position by init_pos_type, velocity,
 // scale, colour, rotation, life, texture) and the children a particle spawns
 
@@ -114,7 +121,7 @@ void spl_gen_ptcl(SPLEmitter *emtr, SPLParticleList *ptcl_list) {
             spl_set_circle_axis(&ptcl->ptcl_pos, &on_circle, emtr);
             break;
         case 3: { // evenly spaced on a circle
-            int index = angle / count;
+            int index = angle / SPL_DIVISOR(count);
             fx16 sine, cosine;
             angle += 0x10000;
             index >>= 4;
@@ -240,15 +247,15 @@ void spl_gen_ptcl(SPLEmitter *emtr, SPLParticleList *ptcl_list) {
         ptcl->life = (((255 - (((int)(SPL_RNDM_NEXT() >> 24) * (int)base->rndm.ptcl_life) >> 8)) * emtr->ptcl_life) >> 8) + 1;
         ptcl->age = 0;
         if (base->flag.use_tex_anm && res->p_tex_anm->etc.use_rndm) {
-            u32 index = (SPL_RNDM_NEXT() >> 20) % res->p_tex_anm->etc.use_num;
+            u32 index = (SPL_RNDM_NEXT() >> 20) % SPL_DIVISOR(res->p_tex_anm->etc.use_num);
             ptcl->etc.tex_no = res->p_tex_anm->tex_no[index];
         } else if (base->flag.use_tex_anm && !res->p_tex_anm->etc.use_rndm) {
             ptcl->etc.tex_no = res->p_tex_anm->tex_no[0];
         } else {
             ptcl->etc.tex_no = base->etc.tex_no;
         }
-        ptcl->life_rate_diff_loop = 65535 / (int)res->p_base->etc.loop_frame;
-        ptcl->life_rate_diff_noloop = 65535 / ptcl->life;
+        ptcl->life_rate_diff_loop = 65535 / SPL_DIVISOR((int)res->p_base->etc.loop_frame);
+        ptcl->life_rate_diff_noloop = 65535 / SPL_DIVISOR(ptcl->life);
         ptcl->etc.life_rate_offset = 0;
         if (base->flag.ptcl_random_loop_anm) {
             ptcl->etc.life_rate_offset = SPL_RNDM_NEXT() >> 24;
@@ -323,8 +330,8 @@ void spl_gen_child(SPLParticle *parent, SPLEmitter *emtr, SPLParticleList *ptcl_
         ptcl->life = chld->life;
         ptcl->age = 0;
         ptcl->etc.tex_no = chld->etc.tex_no;
-        ptcl->life_rate_diff_loop = 0xFFFF / (int)((u32)parent->life >> 1);
-        ptcl->life_rate_diff_noloop = 0xFFFF / parent->life;
+        ptcl->life_rate_diff_loop = 0xFFFF / SPL_DIVISOR((int)((u32)parent->life >> 1));
+        ptcl->life_rate_diff_noloop = 0xFFFF / SPL_DIVISOR(parent->life);
         ptcl->etc.life_rate_offset = 0;
     }
 }

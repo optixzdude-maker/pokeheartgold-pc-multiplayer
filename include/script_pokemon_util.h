@@ -8,6 +8,9 @@ BOOL GiveMon(enum HeapID heapID, SaveData *saveData, int species, int level, int
 BOOL GiveEgg(enum HeapID heapID, SaveData *saveData, int species, u8 metLocation, MapsecType mapsecType, int mapLoc);
 void PartyMonSetMoveInSlot(Party *party, int mon_slot, int move_slot, u16 moveId);
 int GetIdxOfFirstPartyMonWithMove(Party *party, u16 move);
+#ifdef PLATFORM_PC
+int Party_GetFieldMoveUser(SaveData *saveData, u16 move);
+#endif
 int CountAlivePokemon(Party *party);
 Pokemon *GetFirstAliveMonInParty_CrashIfNone(Party *party);
 u8 GetIdxOfFirstAliveMonInParty_CrashIfNone(Party *party);

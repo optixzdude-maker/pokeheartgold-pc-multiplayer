@@ -9,6 +9,7 @@
 #include "pokedex_language.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/expansion.h"
+#include "platform_pc/new_dex.h"
 #endif
 
 #define POKEDEX_MAGIC (0xBEEFCAFE)
@@ -37,7 +38,7 @@ void Pokedex_Copy(const Pokedex *src, Pokedex *dest) {
 
 BOOL DexSpeciesIsInvalid(u16 species) {
 #ifdef PLATFORM_PC
-    if (species > SPECIES_ARCEUS && pc_species_exists(species)) { // no page for these yet
+    if (species > SPECIES_ARCEUS && pc_species_exists(species)) { // in platform_pc/new_dex.c
         return TRUE;
     }
 #endif
@@ -640,6 +641,11 @@ u16 Pokedex_CountJohtoOwned_ExcludeMythical(Pokedex *pokedex) {
 
 BOOL Pokedex_CheckMonCaughtFlag(const Pokedex *pokedex, const u16 species) {
     ASSERT_POKEDEX(pokedex);
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        return PcDex_Has(species, TRUE);
+    }
+#endif
     if (DexSpeciesIsInvalid(species)) {
         return FALSE;
     }
@@ -652,6 +658,11 @@ BOOL Pokedex_CheckMonCaughtFlag(const Pokedex *pokedex, const u16 species) {
 
 BOOL Pokedex_CheckMonSeenFlag(const Pokedex *pokedex, const u16 species) {
     ASSERT_POKEDEX(pokedex);
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        return PcDex_Has(species, FALSE);
+    }
+#endif
     if (DexSpeciesIsInvalid(species)) {
         return FALSE;
     }
@@ -675,6 +686,12 @@ u32 Pokedex_GetSeenSpindaPersonality(Pokedex *pokedex, u32 arg) {
 
 int Pokedex_SpeciesGetLastSeenGender(Pokedex *pokedex, u16 species, u32 idx) {
     ASSERT_POKEDEX(pokedex);
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        int ratio = GetMonBaseStat(species, BASE_GENDER_RATIO);
+        return !PcDex_Has(species, FALSE) ? -1 : ratio == MON_RATIO_UNKNOWN ? MON_GENDERLESS : ratio == MON_RATIO_FEMALE ? MON_FEMALE : MON_MALE;
+    }
+#endif
     if (DexSpeciesIsInvalid(species)) {
         return -1;
     }
@@ -787,6 +804,12 @@ void Pokedex_SetMonSeenFlag(Pokedex *pokedex, Pokemon *mon) {
     gender = GetMonGender(mon);
 
     ASSERT_POKEDEX(pokedex);
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        PcDex_Set(species, FALSE);
+        return;
+    }
+#endif
     if (!DexSpeciesIsInvalid(species)) {
         if (!CheckDexFlag((const u8 *)pokedex->seenSpecies, species)) {
             if (species == SPECIES_SPINDA) {
@@ -817,6 +840,12 @@ void Pokedex_SetMonCaughtFlag(Pokedex *pokedex, Pokemon *mon) {
     gender = GetMonGender(mon);
 
     ASSERT_POKEDEX(pokedex);
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        PcDex_Set(species, TRUE);
+        return;
+    }
+#endif
     if (!DexSpeciesIsInvalid(species)) {
         if (!CheckDexFlag((const u8 *)pokedex->seenSpecies, species)) {
             if (species == SPECIES_SPINDA) {
@@ -861,6 +890,11 @@ BOOL Pokedex_HasCaughtMonWithLanguage(Pokedex *pokedex, u32 species, u32 languag
     int shift;
     GF_ASSERT(language <= 8);
     ASSERT_POKEDEX(pokedex);
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        return language == GAME_LANGUAGE && PcDex_Has(species, TRUE);
+    }
+#endif
     shift = LanguageToDexFlag(language);
     if (pokedex->caughtLanguages[species] & (1 << shift)) {
         return TRUE;

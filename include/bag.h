@@ -122,6 +122,10 @@ BOOL Bag_HasSpaceForItem(Bag *bag, u16 itemId, u16 quantity, enum HeapID heapID)
 BOOL Bag_AddItem(Bag *bag, u16 itemId, u16 quantity, enum HeapID heapID);
 BOOL Bag_TakeItem(Bag *bag, u16 itemId, u16 quantity, enum HeapID heapID);
 BOOL Bag_HasItem(Bag *bag, u16 itemId, u16 quantity, enum HeapID heapID);
+#ifdef PLATFORM_PC
+// The HM (or TM, for Flash) of a field move is in the bag: no Pokemon has to know it.
+BOOL Bag_HasFieldMoveMachine(Bag *bag, u16 move);
+#endif
 
 /*
  * BOOL Pocket_TakeItem(ItemSlot *slots, u32 count, u16 itemId, u16 quantity, u32 unusedHeapId)

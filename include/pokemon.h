@@ -14,6 +14,17 @@
 #include "pm_string.h"
 #include "sound_chatot.h"
 
+#ifdef PLATFORM_PC
+/* level << 16 | move: 16 bits have no room for the moves of expansion.pak */
+typedef u32 LevelUpMove;
+#define LEVEL_UP_LEARNSET_END 0xFFFFFFFFu
+#define LEVEL_UP_LEARNSET_MAX 64
+#define LEVEL_UP_LEARNSET_MOVEID_MASK  0x0000FFFFu
+#define LEVEL_UP_LEARNSET_MOVEID_SHIFT 0
+#define LEVEL_UP_LEARNSET_LEVEL_MASK   0xFFFF0000u
+#define LEVEL_UP_LEARNSET_LEVEL_SHIFT  16
+#else
+typedef u16 LevelUpMove;
 #define LEVEL_UP_LEARNSET_END 0xFFFF
 #define LEVEL_UP_LEARNSET_MAX 21
 
@@ -21,6 +32,7 @@
 #define LEVEL_UP_LEARNSET_MOVEID_SHIFT 0
 #define LEVEL_UP_LEARNSET_LEVEL_MASK   0xFE00
 #define LEVEL_UP_LEARNSET_LEVEL_SHIFT  9
+#endif
 
 #define LEVEL_UP_LEARNSET_MOVE(x) ((u16)(((x) & LEVEL_UP_LEARNSET_MOVEID_MASK) >> LEVEL_UP_LEARNSET_MOVEID_SHIFT))
 #define LEVEL_UP_LEARNSET_LVL(x)  (((x) & LEVEL_UP_LEARNSET_LEVEL_MASK) >> LEVEL_UP_LEARNSET_LEVEL_SHIFT)
@@ -90,7 +102,7 @@ u32 TryAppendBoxMonMove(BoxPokemon *boxMon, u16 move);
 void BoxMonSetMoveInSlot(BoxPokemon *boxMon, u16 move, u8 slot);
 void DeleteMonFirstMoveAndAppend(Pokemon *mon, u16 move);
 void DeleteBoxMonFirstMoveAndAppend(BoxPokemon *boxMon, u16 move);
-void LoadLevelUpLearnset_HandleAlternateForm(int species, int form, u16 *levelUpLearnset);
+void LoadLevelUpLearnset_HandleAlternateForm(int species, int form, LevelUpMove *levelUpLearnset);
 void MonSwapMoves(Pokemon *mon, int a, int b);
 void BoxMonSwapMoves(BoxPokemon *boxMon, int a, int b);
 BoxPokemon *Mon_GetBoxMon(Pokemon *mon);

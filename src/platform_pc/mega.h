@@ -15,10 +15,14 @@ void PcMegaMenu_Open(BattleSystem *battleSystem, int battlerId, int monIndex);
 void PcMegaMenu_Update(BattleSystem *battleSystem);
 u32 PcMegaMenu_Answer(int battlerId, u32 input);
 
-/* The machine that runs the battle. A choice, taken out of the answer: */
-u8 PcMega_TakeChoice(BattleContext *ctx, int battlerId, u8 input);
+/* The machine that runs the battle. A choice, taken out of the answer (a computer
+ * trainer always wants to): */
+u8 PcMega_TakeChoice(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, u8 input);
 /* Before an action of the turn. TRUE: a script was started, call again after it. */
 BOOL PcMega_BeforeAction(BattleSystem *battleSystem, BattleContext *ctx);
+
+/* Another form for the rest of the battle, with its stats, types and ability. */
+void PcMega_ChangeForm(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int form);
 
 /* Every machine, when the battle ends: back to the usual forms. */
 void PcMega_RevertAll(BattleSystem *battleSystem);

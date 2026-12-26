@@ -64,6 +64,12 @@
 #include "map_object_behavior.h"
 #include "field_misc_events.h"
 
+#ifdef PLATFORM_PC
+#define FIELD_MOVE_USER(saveData, move) Party_GetFieldMoveUser(saveData, move)
+#else
+#define FIELD_MOVE_USER(saveData, move) GetIdxOfFirstPartyMonWithMove(SaveArray_Party_Get(saveData), move)
+#endif
+
 static BOOL FieldSystem_CheckSign(FieldSystem *fieldSystem);
 static u16 GetInteractedMetatileScript(FieldSystem *fieldSystem, u8 metatileBehavior);
 static BOOL FieldSystem_ProcessStep(FieldSystem *fieldSystem);
@@ -229,7 +235,7 @@ int FieldInput_Process(FieldInput *fieldInput, FieldSystem *fieldSystem) {
         playerEvent |= PLAYER_EVENT_USED_STRENGTH;
     }
 
-    if (GetIdxOfFirstPartyMonWithMove(SaveArray_Party_Get(fieldSystem->saveData), MOVE_WATERFALL) != 0xFF) {
+    if (FIELD_MOVE_USER(fieldSystem->saveData, MOVE_WATERFALL) != 0xFF) {
         playerEvent |= PLAYER_EVENT_USED_WATERFALL;
     }
 
@@ -607,7 +613,7 @@ static u16 GetInteractedMetatileScript(FieldSystem *fieldSystem, u8 metatileBeha
         return std_field_rock_climb;
     } else if (PlayerAvatar_GetState(fieldSystem->playerAvatar) != PLAYER_STATE_SURFING) {
         PlayerProfile *profile = Save_PlayerData_GetProfile(fieldSystem->saveData);
-        if (Field_PlayerCanSurfOnTile(fieldSystem->playerAvatar, standingTile, metatileBehavior) && PlayerProfile_TestBadgeFlag(profile, BADGE_FOG) && GetIdxOfFirstPartyMonWithMove(SaveArray_Party_Get(fieldSystem->saveData), MOVE_SURF) != 0xFF) {
+        if (Field_PlayerCanSurfOnTile(fieldSystem->playerAvatar, standingTile, metatileBehavior) && PlayerProfile_TestBadgeFlag(profile, BADGE_FOG) && FIELD_MOVE_USER(fieldSystem->saveData, MOVE_SURF) != 0xFF) {
             return std_field_surf;
         } else if (FieldSystem_CanPlaceSafariObject(fieldSystem) && SafariZone_CanPlaceObjectOnLand(metatileBehavior, FieldSystem_FacingTileHasCollision(fieldSystem))) {
             return std_safari_place_object;

@@ -23,10 +23,26 @@
 #define X_MEGA         0xF008
 #define X_RETYPED      0xF009
 #define X_WILD         0xF00A
-#define WILD_PER_MAP   4
-#define X_TEXT_ITEM(i) (222u << 16 | (u32)(i))
+#define X_LEARNSET     0xF00B
+#define X_EVO          0xF00C
+#define X_ABILITIES    0xF00D
+#define X_ITEM         0xF00E
+#define X_SIDE_EFFECTS 0xF00F
+#define X_COMMANDS     0xF010
+#define X_LEGENDS      0xF011
+#define X_MOVE_KIND    0xF012
+#define PACK_VERSION   2
+#define WILD_PER_MAP   6
+#define FIRST_SIDE_EFFECT 145
+#define FIRST_COMMAND  1225
 
 #define NARC_PERSONAL 2
+
+typedef struct {
+    u16 species;
+    u8 level, water;
+    u16 form;
+} WildEntry;
 
 typedef struct {
     u32 archive, member, offset, size;
@@ -49,7 +65,7 @@ void pc_expansion_load(void) {
     size = ftell(f);
     rewind(f);
     s_data = size > 16 ? malloc((size_t)size) : NULL;
-    if (s_data == NULL || fread(s_data, 1, (size_t)size, f) != (size_t)size || memcmp(s_data, "PHGX", 4) != 0 || ((u32 *)s_data)[1] != 1
+    if (s_data == NULL || fread(s_data, 1, (size_t)size, f) != (size_t)size || memcmp(s_data, "PHGX", 4) != 0 || ((u32 *)s_data)[1] != PACK_VERSION
         || ((u32 *)s_data)[2] > ((u32)size - 16) / sizeof(Entry)) {
         pc_warn("expansion: %s is damaged or of another version, not used", path);
         free(s_data);
@@ -146,6 +162,11 @@ u32 pc_expansion_weight(int species) {
     return p != NULL ? *p : 0;
 }
 
+u32 pc_expansion_height(int species) {
+    const u32 *p = s_count == 0 ? NULL : Find(X_WEIGHT, (u32)species, NULL);
+    return p != NULL ? p[1] : 0;
+}
+
 const void *pc_expansion_cry(int species) {
     return s_count == 0 ? NULL : Find(X_CRY, (u32)species, NULL);
 }
@@ -189,17 +210,83 @@ BOOL pc_expansion_is_mega(int species, int form) {
     return pc_expansion_unmega_form(species, form) != form;
 }
 
+BOOL pc_expansion_battle_form(int species, int form) {
+    return form == 1 && (species == 731 || species == 828 || species == 925);
+}
+
+BOOL pc_expansion_is_primal(int species, int form) {
+    return (species == SPECIES_KYOGRE || species == SPECIES_GROUDON) && form == 1;
+}
+
+const void *pc_expansion_item(int item) {
+    return item <= 536 || s_count == 0 ? NULL : Find(X_ITEM, (u32)item, NULL);
+}
+
 BOOL pc_expansion_is_stone(int item) {
-    return item > 536 && s_count != 0 && Find(X_TEXT, X_TEXT_ITEM(item), NULL) != NULL;
+    return pc_expansion_item(item) != NULL;
 }
 
 int pc_expansion_stone(int index) {
-    for (int item = 537; item < 1024; item++) {
-        if (pc_expansion_is_stone(item) && index-- == 0) {
-            return item;
+    static int first = -1;
+    if (s_count == 0) {
+        return 0;
+    }
+    if (first < 0) {
+        for (first = 0; first < (int)s_count && s_entries[first].archive < X_ITEM; first++) {
         }
     }
-    return 0;
+    index += first;
+    return index < (int)s_count && s_entries[index].archive == X_ITEM ? (int)s_entries[index].member : 0;
+}
+
+const u16 *pc_expansion_learnset(int species, u32 *size) {
+    *size = 0;
+    return s_count == 0 ? NULL : Find(X_LEARNSET, (u32)species, size);
+}
+
+const u16 *pc_expansion_evolutions(int species, u32 *size) {
+    *size = 0;
+    return s_count == 0 ? NULL : Find(X_EVO, (u32)species, size);
+}
+
+int pc_expansion_ability(int species, int low) {
+    const u16 *p = s_count == 0 || species <= 507 ? NULL : Find(X_ABILITIES, (u32)species, NULL);
+    for (int i = 0; p != NULL && i < 2; i++) {
+        if (p[i] > 255 && (p[i] & 255) == low) {
+            return p[i];
+        }
+    }
+    return low;
+}
+
+int pc_expansion_side_effect(int index) {
+    u32 size = 0;
+    const u16 *p = s_count == 0 ? NULL : Find(X_SIDE_EFFECTS, 0, &size);
+    return index >= FIRST_SIDE_EFFECT && (u32)(index - FIRST_SIDE_EFFECT) < size / 2 ? p[index - FIRST_SIDE_EFFECT] : 0;
+}
+
+int pc_expansion_command_size(int command) {
+    u32 size = 0;
+    const u16 *p = s_count == 0 ? NULL : Find(X_COMMANDS, 0, &size);
+    return command >= FIRST_COMMAND && (u32)(command - FIRST_COMMAND) < size / 2 ? p[command - FIRST_COMMAND] : 1;
+}
+
+int pc_expansion_move_kind(int move) {
+    const u16 *p = s_count == 0 ? NULL : Find(X_MOVE_KIND, (u32)move, NULL);
+    return p != NULL ? *p : 0;
+}
+
+BOOL pc_expansion_legend(int map, int index, int *species, int *level) {
+    u32 size = 0;
+    const u16 *p = s_count == 0 ? NULL : Find(X_LEGENDS, 0, &size);
+    for (u32 i = 0; i < size / 6; i++, p += 3) {
+        if (p[1] == map && index-- == 0) {
+            *species = p[0];
+            *level = p[2];
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 BOOL pc_expansion_types(int species, u8 *type1, u8 *type2) {
@@ -221,17 +308,17 @@ BOOL pc_expansion_fairy_move(int move) {
 
 int pc_new_pokemon(void); /* config_pc.c */
 
-int pc_expansion_wild(int map, int level, BOOL water, u32 random) {
-    struct { u16 species; u8 level, water; } const *w;
+int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form) {
+    const WildEntry *w;
     u32 size = 0, best[WILD_PER_MAP];
-    int species[WILD_PER_MAP], n = 0;
+    int found[WILD_PER_MAP], n = 0;
     w = s_count == 0 ? NULL : Find(X_WILD, 0, &size);
     if (w == NULL || (int)(random % 100) >= pc_new_pokemon()) {
         return 0;
     }
     /* the few whose number, mixed with the map's, comes first */
-    for (u32 i = 0; i < size / 4; i++) {
-        u32 h = (w[i].species * 2654435761u) ^ ((u32)map * 2246822519u);
+    for (u32 i = 0; i < size / sizeof *w; i++) {
+        u32 h = ((w[i].species + w[i].form * 4096u) * 2654435761u) ^ ((u32)map * 2246822519u);
         int k;
         if (w[i].level > level || w[i].water != (water != 0)) {
             continue;
@@ -247,12 +334,60 @@ int pc_expansion_wild(int map, int level, BOOL water, u32 random) {
         n = n < WILD_PER_MAP ? n + 1 : n;
         for (int m = n - 1; m > k; m--) {
             best[m] = best[m - 1];
-            species[m] = species[m - 1];
+            found[m] = found[m - 1];
         }
         best[k] = h;
-        species[k] = w[i].species;
+        found[k] = (int)i;
     }
-    return n == 0 ? 0 : species[random / 100 % n];
+    if (n == 0) {
+        return 0;
+    }
+    w += found[random / 100 % n];
+    *form = w->form;
+    return w->species;
+}
+
+static int Strength(int species, int form) {
+    BASE_STATS *stats = AllocAndLoadMonPersonal(pc_expansion_form(species, form), HEAP_ID_DEFAULT);
+    int sum = stats->hp + stats->atk + stats->def + stats->speed + stats->spatk + stats->spdef;
+    FreeMonPersonal(stats);
+    return sum;
+}
+
+static BOOL SharesType(int a, int formA, int b) {
+    BASE_STATS *one = AllocAndLoadMonPersonal(pc_expansion_form(a, formA), HEAP_ID_DEFAULT);
+    BASE_STATS *two = AllocAndLoadMonPersonal(b, HEAP_ID_DEFAULT);
+    BOOL ret = one->types[0] == two->types[0] || one->types[0] == two->types[1] || one->types[1] == two->types[0] || one->types[1] == two->types[1];
+    FreeMonPersonal(one);
+    FreeMonPersonal(two);
+    return ret;
+}
+
+int pc_expansion_for_trainer(int trainer, int slot, int level, int species, int *form) {
+    u32 size = 0, h = ((u32)trainer * 8 + slot) * 2654435761u;
+    const WildEntry *w = s_count == 0 ? NULL : Find(X_WILD, 0, &size);
+    int n = (int)(size / sizeof *w), strength;
+    h ^= h >> 15;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    if (n == 0) {
+        return 0;
+    }
+    /* the first in this trainer's order that is about as strong and of a type of the old one */
+    strength = Strength(species, 0);
+    for (int i = 0; i < n; i++) {
+        const WildEntry *e = &w[(h / 100 + (u32)i * 7) % (u32)n];
+        int d;
+        if (e->level > level) {
+            continue;
+        }
+        d = Strength(e->species, e->form) - strength;
+        if (d > -50 && d < 40 && SharesType(e->species, e->form, species)) {
+            *form = e->form;
+            return e->species;
+        }
+    }
+    return 0;
 }
 
 static BOOL Unknown(BoxPokemon *mon) {

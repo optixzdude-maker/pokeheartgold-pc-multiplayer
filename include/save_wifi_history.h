@@ -25,5 +25,10 @@ void WiFiHistory_SetLocationSeenState(SaveWiFiHistory *wifiHistory, int country,
 u8 WiFiHistory_GetNonJapaneseFlag(SaveWiFiHistory *wifiHistory);
 void WiFiHistory_SetNonJapaneseFlag(SaveWiFiHistory *wifiHistory, int flag);
 void WiFiHistory_UpgradeAllLocationsState(SaveWiFiHistory *wifiHistory);
+#ifdef PLATFORM_PC
+/* The rows of the countries from 241 on, which do not exist: 224 bytes for platform_pc/new_dex.c. */
+#define SAVE_WIFI_HISTORY_COUNTRY_PC 241
+u8 *WiFiHistory_PcSpace(SaveWiFiHistory *wifiHistory);
+#endif
 
 #endif // POKEHEARTGOLD_UNK_0202CA24_H

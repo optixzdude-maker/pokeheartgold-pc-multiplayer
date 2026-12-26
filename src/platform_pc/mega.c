@@ -11,16 +11,20 @@
 #include "battle/battle_system.h"
 #include "battle/battle_util.h"
 #include "constants/battle_subscript.h"
+#include "constants/moves.h"
 #include "constants/sndseq.h"
+#include "constants/species.h"
 
 #include "expansion.h"
+#include "expansion_ids.h"
 #include "party.h"
 #include "pokemon.h"
 #include "sound_playback.h"
 #include "system.h"
 
+#define INPUT_COMPUTER      1   /* OpponentData.inputMode */
 #define MESSAGE_FORM_CHANGE 721 /* "... transformed!", of a wild one, of the foe's */
-#define MESSAGE_MEGA        1300 /* the same three, in the pack */
+#define MESSAGE_MEGA        3000 /* the same three, in the pack */
 
 void BattleSystem_PrintPlainMessageNow(BattleSystem *battleSystem, const char *text);
 
@@ -35,15 +39,35 @@ static BOOL PartyHasMega(Party *party) {
     int i;
     for (i = 0; i < Party_GetCount(party); i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
-        if (pc_expansion_is_mega(GetMonData(mon, MON_DATA_SPECIES, NULL), GetMonData(mon, MON_DATA_FORM, NULL))) {
+        int species = GetMonData(mon, MON_DATA_SPECIES, NULL), form = GetMonData(mon, MON_DATA_FORM, NULL);
+        if (pc_expansion_is_mega(species, form) && !pc_expansion_is_primal(species, form)) {
             return TRUE;
         }
     }
     return FALSE;
 }
 
+/* 0: none. Rayquaza needs no stone, but the move Dragon Ascent. */
+static int MegaForm(int species, int item, int form, const u16 *moves) {
+    int i;
+    if (pc_expansion_is_primal(species, 1)) {
+        return 0;
+    }
+    for (i = 0; species == SPECIES_RAYQUAZA && i < MAX_MON_MOVES; i++) {
+        if (moves[i] == MOVE_DRAGON_ASCENT) {
+            item = MEGA_WITHOUT_STONE;
+        }
+    }
+    return pc_expansion_mega_form(species, item, form);
+}
+
 static int MegaFormOf(Pokemon *mon) {
-    return pc_expansion_mega_form(GetMonData(mon, MON_DATA_SPECIES, NULL), GetMonData(mon, MON_DATA_HELD_ITEM, NULL), GetMonData(mon, MON_DATA_FORM, NULL));
+    u16 moves[MAX_MON_MOVES];
+    int i;
+    for (i = 0; i < MAX_MON_MOVES; i++) {
+        moves[i] = GetMonData(mon, MON_DATA_MOVE1 + i, NULL);
+    }
+    return MegaForm(GetMonData(mon, MON_DATA_SPECIES, NULL), GetMonData(mon, MON_DATA_HELD_ITEM, NULL), GetMonData(mon, MON_DATA_FORM, NULL), moves);
 }
 
 static void PrintMenu(BattleSystem *battleSystem) {
@@ -84,39 +108,25 @@ u32 PcMegaMenu_Answer(int battlerId, u32 input) {
     return s_menu.chosen ? input | MEGA_CHOICE : input;
 }
 
-u8 PcMega_TakeChoice(BattleContext *ctx, int battlerId, u8 input) {
+u8 PcMega_TakeChoice(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, u8 input) {
     ctx->megaChosen &= ~(1 << battlerId);
     if (input >= MEGA_CHOICE + 1 && input <= MEGA_CHOICE + MAX_MON_MOVES) {
         ctx->megaChosen |= 1 << battlerId;
         return input - MEGA_CHOICE;
     }
+    if (input >= 1 && input <= MAX_MON_MOVES && (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TRAINER)
+        && BattleSystem_GetOpponentData(battleSystem, battlerId)->inputMode == INPUT_COMPUTER) {
+        ctx->megaChosen |= 1 << battlerId; /* Evolve looks whether it can */
+    }
     return input;
 }
 
-static BOOL Evolve(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+void PcMega_ChangeForm(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int form) {
     BattleMon *battleMon = &ctx->battleMons[battlerId];
-    Party *party = BattleSystem_GetParty(battleSystem, battlerId);
-    Pokemon *mon;
-    int form, i;
-    u8 value;
+    Pokemon *mon = AllocMonZeroed(HEAP_ID_BATTLE);
+    u8 value = form;
 
-    if (battleMon->hp == 0 || (battleMon->status2 & STATUS2_TRANSFORM) || PartyHasMega(party)) {
-        return FALSE;
-    }
-    for (i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
-        if ((ctx->megaDone & (1 << i)) && BattleSystem_GetParty(battleSystem, i) == party) {
-            return FALSE;
-        }
-    }
-    form = pc_expansion_mega_form(battleMon->species, battleMon->item, battleMon->form);
-    if (form == 0) {
-        return FALSE;
-    }
-    ctx->megaDone |= 1 << battlerId;
-
-    mon = AllocMonZeroed(HEAP_ID_BATTLE);
     CopyPokemonToPokemon(BattleSystem_GetPartyMon(battleSystem, battlerId, ctx->selectedMonIndex[battlerId]), mon);
-    value = form;
     SetMonData(mon, MON_DATA_FORM, &value);
     UpdateMonAbility(mon);
     CalcMonLevelAndStats(mon);
@@ -141,9 +151,31 @@ static BOOL Evolve(BattleSystem *battleSystem, BattleContext *ctx, int battlerId
     battleMon->friskFlag = FALSE;
     battleMon->moldBreakerFlag = FALSE;
     battleMon->pressureFlag = FALSE;
+    ctx->later[battlerId].entryDone = FALSE;
 
     ctx->battleStatus2 |= BATTLE_STATUS2_RECALC_MON_STATS;
     BattleController_EmitBattleMonToPartyMonCopy(battleSystem, ctx, battlerId);
+}
+
+static BOOL Evolve(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+    BattleMon *battleMon = &ctx->battleMons[battlerId];
+    Party *party = BattleSystem_GetParty(battleSystem, battlerId);
+    int form, i;
+
+    if (battleMon->hp == 0 || (battleMon->status2 & STATUS2_TRANSFORM) || PartyHasMega(party)) {
+        return FALSE;
+    }
+    for (i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+        if ((ctx->megaDone & (1 << i)) && BattleSystem_GetParty(battleSystem, i) == party) {
+            return FALSE;
+        }
+    }
+    form = MegaForm(battleMon->species, battleMon->item, battleMon->form, battleMon->moves);
+    if (form == 0) {
+        return FALSE;
+    }
+    ctx->megaDone |= 1 << battlerId;
+    PcMega_ChangeForm(battleSystem, ctx, battlerId, form);
     ctx->battlerIdTemp = battlerId;
     return TRUE;
 }
@@ -200,7 +232,8 @@ void PcMega_RevertAll(BattleSystem *battleSystem) {
         for (i = 0; i < Party_GetCount(party); i++) {
             Pokemon *mon = Party_GetMonByIndex(party, i);
             int form = GetMonData(mon, MON_DATA_FORM, NULL);
-            u8 before = pc_expansion_unmega_form(GetMonData(mon, MON_DATA_SPECIES, NULL), form);
+            int species = GetMonData(mon, MON_DATA_SPECIES, NULL);
+            u8 before = pc_expansion_battle_form(species, form) ? 0 : pc_expansion_unmega_form(species, form);
             if (before != form) {
                 SetMonData(mon, MON_DATA_FORM, &before);
                 UpdateMonAbility(mon);

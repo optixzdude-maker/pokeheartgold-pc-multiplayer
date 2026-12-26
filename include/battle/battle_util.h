@@ -54,7 +54,7 @@ BOOL CurseUserIsGhost(BattleContext *ctx, u16 moveNo, int battlerId);
 BOOL CanStealHeldItem(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
 BOOL CanTrickHeldItem(BattleContext *ctx, int battlerId);
 BOOL WhirlwindCheck(BattleSystem *battleSystem, BattleContext *ctx);
-u8 GetBattlerAbility(BattleContext *ctx, int battlerId);
+int GetBattlerAbility(BattleContext *ctx, int battlerId);
 BOOL CheckBattlerAbilityIfNotIgnored(BattleContext *ctx, int battlerIdAttacker, int battlerIdTarget, int ability);
 BOOL CanSwitchMon(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
 BOOL CantEscape(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, BattleMessage *msg);

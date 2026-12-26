@@ -470,7 +470,11 @@
 #define MOVE_OMINOUS_WIND  466
 #define MOVE_SHADOW_FORCE  467
 
+#ifdef PLATFORM_PC
+#define NUM_MOVES 922 /* with expansion.pak */
+#else
 #define NUM_MOVES MOVE_SHADOW_FORCE
+#endif
 
 // Move Attributes
 #define MOVE_ATTRIBUTE_EFFECT         0

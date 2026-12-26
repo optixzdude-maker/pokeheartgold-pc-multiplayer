@@ -1,6 +1,9 @@
 #include "pokedex_util.h"
 
 #include "global.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_dex.h"
+#endif
 
 #include "pokemon.h"
 
@@ -13,6 +16,11 @@ BOOL Pokedex_IsNatDexEnabled(const Pokedex *pokedex) {
 }
 
 u32 Pokedex_ConvertToCurrentDexNo(BOOL natDexFlag, u32 species) {
+#ifdef PLATFORM_PC
+    if (PcDex_IsNew(species)) {
+        return PcDex_Number(species, natDexFlag);
+    }
+#endif
     if (natDexFlag == FALSE) {
         return SpeciesToJohtoDexNo((u16)species);
     }

@@ -12,6 +12,9 @@ typedef struct ParticleSystem {
     void *resource;
     SPLEmitter *emitter;
     void *heapStart;
+#ifdef PLATFORM_PC
+    void *ownHeap; // where the library works, see ParticleSystem_New
+#endif
     void *heapCurrent; // bump pointer of the slot's SPL allocator
     void *heapEnd;
     texAllocFun texAlloc; // NULL: SPL_LoadTexByVRAMManager

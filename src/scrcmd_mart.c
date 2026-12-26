@@ -187,8 +187,8 @@ BOOL ScrCmd_SpecialMartBuy(ScriptContext *ctx) {
     which = ScriptGetVar(ctx);
 #ifdef PLATFORM_PC
     if (_0210FA3C[which] == _020FBBB4 || _0210FA3C[which] == _020FBBC6) {
-        // The battle counters of the two department stores also sell the Mega Stones.
-        static u16 items[96];
+        // The battle counters of the two department stores also sell the Mega Stones and what the new evolutions need.
+        static u16 items[160];
         int n = 0, stone;
         for (; _0210FA3C[which][n] != 0xFFFF; n++) {
             items[n] = _0210FA3C[which][n];

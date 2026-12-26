@@ -1,6 +1,9 @@
 #include "trainer_data.h"
 
 #include "global.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_trainers.h"
+#endif
 
 #include "constants/moves.h"
 #include "constants/trainer_class.h"
@@ -431,6 +434,9 @@ void CreateNPCTrainerParty(BattleSetup *enemies, int partyIndex, enum HeapID hea
     }
     Heap_Free(data);
     Heap_Free(mon);
+#ifdef PLATFORM_PC
+    PcTrainers_Change(enemies->party[partyIndex], enemies->trainerId[partyIndex], enemies->trainer[partyIndex].data.trainerClass);
+#endif
     SetLCRNGSeed(seedBak); // Restore the RNG state
 }
 

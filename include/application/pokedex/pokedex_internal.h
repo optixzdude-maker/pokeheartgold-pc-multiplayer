@@ -243,8 +243,13 @@ enum {
     POKEDEXAPP_ENTRY_CAUGHT = 2,
 };
 
+#ifdef PLATFORM_PC
+#define DEX_LIST_MAX 1100 /* with the species of expansion.pak */
+#else
+#define DEX_LIST_MAX NATIONAL_DEX_COUNT
+#endif
 typedef struct PokedexSearchResults {
-    u16 entries[NATIONAL_DEX_COUNT][2];
+    u16 entries[DEX_LIST_MAX][2];
     u16 count;
     u16 caughtCount;
 } PokedexSearchResults;
@@ -321,7 +326,7 @@ struct PokedexAppData {
     u32 keyInput;                                   // 0x0864
     PokedexSeqState seqState;                       // 0x0868
     PokedexSearchResults searchResults;             // 0x0878
-    PokedexListEntry listEntries[518];              // 0x1030
+    PokedexListEntry listEntries[DEX_LIST_MAX + 25];              // 0x1030
     void *heights;                                  // 0x1848
     void *weights;                                  // 0x184C
     PokedexSliderValue *sliderValues;               // 0x1850

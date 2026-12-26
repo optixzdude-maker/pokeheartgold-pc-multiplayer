@@ -1,38 +1,41 @@
 /*
- * new_abilities.h - what the abilities of generations 5 and 6 do in battle
- * (PC only). Those not listed here have a name and a text but no effect yet.
+ * new_abilities.h - what the abilities of generations 5 to 9 do in battle
+ * (PC only). Those without a use in new_abilities.c have a name and a text but no effect yet.
  */
 #ifndef PHG_NEW_ABILITIES_H
 #define PHG_NEW_ABILITIES_H
 
 #include "battle/battle.h"
 
-#define ABILITY_SHEER_FORCE   125
-#define ABILITY_DEFEATIST     129
-#define ABILITY_SAND_RUSH     146
-#define ABILITY_MAGIC_BOUNCE  156
-#define ABILITY_PRANKSTER     158
-#define ABILITY_SAND_FORCE    159
-#define ABILITY_TURBOBLAZE    163
-#define ABILITY_TERAVOLT      164
-#define ABILITY_FUR_COAT      169
-#define ABILITY_REFRIGERATE   174
-#define ABILITY_STRONG_JAW    173
-#define ABILITY_MEGA_LAUNCHER 178
-#define ABILITY_TOUGH_CLAWS   181
-#define ABILITY_PIXILATE      182
-#define ABILITY_AERILATE      184
-#define ABILITY_PARENTAL_BOND 185
-#define ABILITY_DARK_AURA     186
-#define ABILITY_FAIRY_AURA    187
-#define ABILITY_AURA_BREAK    188
+#include "expansion_ids.h"
 
 /* The type a move takes from its user's ability, 0: its own. */
 int PcAbility_MoveType(BattleContext *ctx, int battlerId, int moveNo);
+/* An ability that acts like an older one, as that one. */
+int PcAbility_Alias(int ability);
+/* The ability as it is; GetBattlerAbility gives the older one it acts like. */
+int PcAbility_Of(BattleContext *ctx, int battlerId);
 /* Changes the numbers of the damage formula. */
-void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveNo, int moveType, u32 fieldCondition,
-    u16 *power, u16 *atk, u16 *def, u16 *spAtk);
+typedef struct {
+    u16 *power, *atk, *def, *spAtk, *spDef;
+} PcDamage;
+void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveNo, int moveType, u32 fieldCondition, PcDamage *d);
+/* The last factor, once the effectiveness is known. */
+int PcAbility_FinalDamage(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveNo, int moveType, int damage, u32 moveStatus);
 int PcAbility_Priority(BattleContext *ctx, int battlerId, int moveNo);
-BOOL PcAbility_DoublesSpeed(int ability, u32 fieldCondition);
+BOOL PcAbility_DoublesSpeed(BattleContext *ctx, int battlerId, int ability, u32 fieldCondition);
+/* A move that does nothing to this target: the script that says so, 0: none. */
+int PcAbility_Immunity(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveType);
+int PcAbility_OnEntry(BattleSystem *battleSystem, BattleContext *ctx);
+BOOL PcAbility_OnHit(BattleSystem *battleSystem, BattleContext *ctx, int *script);
+BOOL PcAbility_TurnEnd(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int *script);
+/* A change of a stat, after Contrary; may be 0: Mirror Armor and the like. */
+int PcAbility_StatChange(BattleSystem *battleSystem, BattleContext *ctx, int stat, int change);
+/* Before a move: Protean, Stance Change. */
+BOOL PcAbility_BeforeMove(BattleSystem *battleSystem, BattleContext *ctx);
+/* Before damage: Disguise, Ice Face. */
+BOOL PcAbility_TakeHit(BattleSystem *battleSystem, BattleContext *ctx);
+void PcAbility_SwitchOut(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
+BOOL PcAbility_BlocksStatus(BattleContext *ctx, int battlerId, int status);
 
 #endif /* PHG_NEW_ABILITIES_H */

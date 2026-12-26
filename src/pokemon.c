@@ -1,6 +1,7 @@
 #include "pokemon.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/expansion.h"
+#include "platform_pc/new_evolutions.h"
 #endif
 
 #include "global.h"
@@ -555,7 +556,11 @@ static u32 GetBoxMonDataInternal(BoxPokemon *boxMon, int attr, void *dest) {
         ret = blockA->friendship;
         break;
     case MON_DATA_ABILITY:
+#ifdef PLATFORM_PC
+        ret = pc_expansion_ability(pc_expansion_form(blockA->species, blockB->form), blockA->ability);
+#else
         ret = blockA->ability;
+#endif
         break;
     case MON_DATA_MARKINGS:
         ret = blockA->markings;
@@ -2825,6 +2830,11 @@ u16 GetMonEvolution(Party *party, Pokemon *mon, u8 context, u16 usedItem, int *m
     if (method_ret == NULL) {
         method_ret = &method_local;
     }
+#ifdef PLATFORM_PC
+    if (pc_expansion_evolution(party, mon, context, usedItem, method_ret, &target)) {
+        return target;
+    }
+#endif
     evoTable = Heap_Alloc(HEAP_ID_DEFAULT, MAX_EVOS_PER_POKE * sizeof(struct Evolution));
     LoadMonEvolutionTable(species, evoTable);
     switch (context) {
@@ -3054,13 +3064,13 @@ u16 GetEggSpecies(u16 species) {
 
 void InitBoxMonMoveset(BoxPokemon *boxMon) {
     BOOL decry;
-    u16 *levelUpLearnset;
+    LevelUpMove *levelUpLearnset;
     int i;
     u16 species;
     u32 form;
     u8 level;
     u16 move;
-    levelUpLearnset = Heap_Alloc(HEAP_ID_DEFAULT, MAX_LEARNED_MOVES * sizeof(u16));
+    levelUpLearnset = Heap_Alloc(HEAP_ID_DEFAULT, MAX_LEARNED_MOVES * sizeof(LevelUpMove));
     decry = AcquireBoxMonLock(boxMon);
     species = (u16)GetBoxMonData(boxMon, MON_DATA_SPECIES, NULL);
     form = GetBoxMonData(boxMon, MON_DATA_FORM, NULL);
@@ -3161,7 +3171,7 @@ void BoxMonSetMoveInSlot(BoxPokemon *boxMon, u16 move, u8 slot) {
 
 u32 MonTryLearnMoveOnLevelUp(Pokemon *mon, int *last_i, u16 *newMove) {
     u32 ret = 0;
-    u16 *levelUpLearnset = Heap_Alloc(HEAP_ID_DEFAULT, MAX_LEARNED_MOVES * sizeof(u16));
+    LevelUpMove *levelUpLearnset = Heap_Alloc(HEAP_ID_DEFAULT, MAX_LEARNED_MOVES * sizeof(LevelUpMove));
     u16 species = (u16)GetMonData(mon, MON_DATA_SPECIES, NULL);
     u32 form = GetMonData(mon, MON_DATA_FORM, NULL);
     u8 level = (u8)GetMonData(mon, MON_DATA_LEVEL, NULL);
@@ -3320,7 +3330,7 @@ s8 GetFlavorPreferenceFromPID(u32 personality, int flavor) {
 
 int Species_LoadLearnsetTable(u32 species, u32 form, u16 *dest) {
     int i;
-    u16 *levelUpLearnset = Heap_Alloc(HEAP_ID_DEFAULT, MAX_LEARNED_MOVES * sizeof(u16));
+    LevelUpMove *levelUpLearnset = Heap_Alloc(HEAP_ID_DEFAULT, MAX_LEARNED_MOVES * sizeof(LevelUpMove));
     LoadLevelUpLearnset_HandleAlternateForm(species, (int)form, levelUpLearnset);
     for (i = 0; levelUpLearnset[i] != LEVEL_UP_LEARNSET_END; i++) {
         dest[i] = LEVEL_UP_LEARNSET_MOVE(levelUpLearnset[i]);
@@ -3686,7 +3696,32 @@ BOOL Mon_UpdateRotomForm(Pokemon *mon, int form, int defaultSlot) {
     return TRUE;
 }
 
-void LoadLevelUpLearnset_HandleAlternateForm(int species, int form, u16 *levelUpLearnset) {
+void LoadLevelUpLearnset_HandleAlternateForm(int species, int form, LevelUpMove *levelUpLearnset) {
+#ifdef PLATFORM_PC
+    u16 own[24] = { 0xFFFF };
+    const u16 *more;
+    u32 size = 0;
+    int resolved = ResolveMonForm(species, form);
+    int n = 0, i = 0, count;
+    if (resolved < EXPANSION_FIRST) {
+        ReadWholeNarcMemberByIdPair(own, NARC_poketool_personal_wotbl, resolved);
+        own[NELEMS(own) - 1] = 0xFFFF;
+    }
+    /* the game's own and those of the pack, by level */
+    more = pc_expansion_learnset(resolved, &size);
+    count = size / 4;
+    for (u16 *p = own; n < MAX_LEARNED_MOVES - 1 && (*p != 0xFFFF || i < count);) {
+        if (i < count && (*p == 0xFFFF || more[i * 2] < *p >> 9)) {
+            levelUpLearnset[n++] = (u32)more[i * 2] << 16 | more[i * 2 + 1];
+            i++;
+        } else {
+            levelUpLearnset[n++] = (u32)(*p >> 9) << 16 | (*p & 0x1FF);
+            p++;
+        }
+    }
+    levelUpLearnset[n] = LEVEL_UP_LEARNSET_END;
+    return;
+#endif
     ReadWholeNarcMemberByIdPair(levelUpLearnset, NARC_poketool_personal_wotbl, ResolveMonForm(species, form));
 }
 

@@ -57,11 +57,12 @@ static void BattleScriptJump(BattleContext *ctx, NarcId narcId, int adrs);
 static void BattleScriptGotoSubscript(BattleContext *ctx, NarcId narcId, int adrs);
 static void *BattleScriptGetVarPointer(BattleSystem *battleSystem, BattleContext *ctx, int var);
 static int BattleSystem_GetBattlerIDBySide(BattleSystem *battleSystem, BattleContext *ctx, int side);
-static void BattlerSetAbility(BattleContext *ctx, u8 battlerID, u8 ability);
+static void BattlerSetAbility(BattleContext *ctx, u8 battlerID, int ability);
 static void BattlerSetItem(BattleContext *ctx, u8 battlerId, u16 item);
 #ifdef PLATFORM_PC
 #include "platform_pc/expansion.h"
 #include "platform_pc/mp/mp_coop.h"
+#include "platform_pc/new_moves.h"
 void BattleScript_CalcEffortValues(Party *party, int slot, u32 species, u32 form); // also for mp_coop.c
 #else
 static void BattleScript_CalcEffortValues(Party *party, int slot, u32 species, u32 form);
@@ -94,7 +95,9 @@ BOOL RunBattleScript(BattleSystem *battleSystem, BattleContext *ctx) {
 
     do {
 #ifdef PLATFORM_PC
-        if (ctx->battleScriptBuffer[ctx->scriptSeqNo] >= 225) {
+        if (ctx->battleScriptBuffer[ctx->scriptSeqNo] >= PC_FIRST_NEW_COMMAND) {
+            ret = PcMoves_Command(battleSystem, ctx);
+        } else if (ctx->battleScriptBuffer[ctx->scriptSeqNo] >= 225) {
             ret = pc_mp_coop_script(battleSystem, ctx);
         } else
 #endif
@@ -1618,6 +1621,15 @@ BOOL BtlCmd_ChangeStatStage(BattleSystem *battleSystem, BattleContext *ctx) {
 
     ctx->battleStatus &= ~BATTLE_STATUS_FAIL_STAT_STAGE_CHANGE;
 
+#ifdef PLATFORM_PC
+    if (ctx->statChangeParam >= 171 && ctx->statChangeParam <= 177) { // by three, of the pack
+        stat = ctx->statChangeParam - 171;
+        change = -3;
+    } else if (ctx->statChangeParam >= 164 && ctx->statChangeParam <= 170) {
+        stat = ctx->statChangeParam - 164;
+        change = 3;
+    } else
+#endif
     if (ctx->statChangeParam >= 46) {
         stat = ctx->statChangeParam - 46;
         change = -2;
@@ -1636,6 +1648,10 @@ BOOL BtlCmd_ChangeStatStage(BattleSystem *battleSystem, BattleContext *ctx) {
         ctx->tempData = 12;
     }
 
+#ifdef PLATFORM_PC
+    change = PcAbility_StatChange(battleSystem, ctx, stat + 1, change);
+    ctx->tempData = change > 0 ? 12 : 13;
+#endif
     if (change > 0) { // Stat Increase
         if (mon->statChanges[stat + 1] == 12) {
             ctx->battleStatus |= BATTLE_STATUS_FAIL_STAT_STAGE_CHANGE;
@@ -3164,7 +3180,11 @@ BOOL BtlCmd_TryProtection(BattleSystem *battleSystem, BattleContext *ctx) {
 
     int adrs = BattleScriptReadWord(ctx);
 
-    if (ctx->moveNoProtect[ctx->battlerIdAttacker] != MOVE_PROTECT && ctx->moveNoProtect[ctx->battlerIdAttacker] != MOVE_DETECT && ctx->moveNoProtect[ctx->battlerIdAttacker] != MOVE_ENDURE) {
+    if (ctx->moveNoProtect[ctx->battlerIdAttacker] != MOVE_PROTECT && ctx->moveNoProtect[ctx->battlerIdAttacker] != MOVE_DETECT && ctx->moveNoProtect[ctx->battlerIdAttacker] != MOVE_ENDURE
+#ifdef PLATFORM_PC
+        && !PcMoves_IsProtect(ctx, ctx->moveNoProtect[ctx->battlerIdAttacker])
+#endif
+    ) {
         ctx->battleMons[ctx->battlerIdAttacker].moveEffectData.protectSuccessTurns = 0;
     }
 
@@ -3175,7 +3195,11 @@ BOOL BtlCmd_TryProtection(BattleSystem *battleSystem, BattleContext *ctx) {
     }
 
     if (sProtectSuccessChance[ctx->battleMons[ctx->battlerIdAttacker].moveEffectData.protectSuccessTurns] >= (u32)BattleSystem_Random(battleSystem) && flag) {
+#ifdef PLATFORM_PC
+        if (PcMoves_IsProtect(ctx, ctx->moveNoCur)) {
+#else
         if (ctx->trainerAIData.moveData[ctx->moveNoCur].effect == MOVE_EFFECT_PROTECT) {
+#endif
             ctx->turnData[ctx->battlerIdAttacker].protectFlag = TRUE;
             // "{0} protected itself!"
             ctx->buffMsg.id = msg_0197_00282;
@@ -3693,6 +3717,9 @@ BOOL BtlCmd_RapidSpin(BattleSystem *battleSystem, BattleContext *ctx) {
         BattleScriptGotoSubscript(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_BLOW_AWAY_HAZARDS);
         return FALSE;
     }
+#ifdef PLATFORM_PC
+    PcMoves_ClearHazards(ctx, side);
+#endif
 
     BattleScriptIncrementPointer(ctx, 1);
 
@@ -4786,7 +4813,8 @@ extern const u8 sHoneyGatherChanceTable[10];
 BOOL BtlCmd_GenerateEndOfBattleItem(BattleSystem *battleSystem, BattleContext *ctx) {
     int rnd, i, j, k;
     u16 species, item;
-    u8 ability, lvl;
+    int ability;
+    u8 lvl;
     Pokemon *mon;
 
     BattleScriptIncrementPointer(ctx, 1);
@@ -5599,6 +5627,9 @@ BOOL BtlCmd_TryRestoreStatusOnSwitch(BattleSystem *battleSystem, BattleContext *
     int adrs = BattleScriptReadWord(ctx);
 
     int battlerId = BattleSystem_GetBattlerIDBySide(battleSystem, ctx, side);
+#ifdef PLATFORM_PC
+    PcAbility_SwitchOut(battleSystem, ctx, battlerId);
+#endif
     if (ctx->battleMons[battlerId].hp && ctx->selectedMonIndex[battlerId] != 6) {
         Pokemon *mon = BattleSystem_GetPartyMon(battleSystem, battlerId, ctx->selectedMonIndex[battlerId]);
         int ability = GetMonData(mon, MON_DATA_ABILITY, NULL);
@@ -8215,7 +8246,7 @@ static void UpdateFriendshipFainted(BattleSystem *battleSystem, BattleContext *c
     }
 }
 
-static void BattlerSetAbility(BattleContext *ctx, u8 battlerID, u8 ability) {
+static void BattlerSetAbility(BattleContext *ctx, u8 battlerID, int ability) {
     ctx->trainerAIData.abilities[battlerID] = ability;
     return;
 }

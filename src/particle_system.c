@@ -105,12 +105,17 @@ SPLEmitter *ParticleSystem_New(texAllocFun texAlloc, plttAllocFun plttAlloc, voi
 #ifdef PLATFORM_PC
     // The particle library's emitters and particles hold pointers and are larger
     // on a 64-bit host than the work area the caller sized for the DS.
+    // They work in one of our own; the caller gets its own back, to free it.
+    system->heapStart = particleHeap;
     workSize *= 3;
     particleHeap = Heap_Alloc(heapID, workSize);
     GF_ASSERT(particleHeap != NULL);
-#endif
+    system->ownHeap = particleHeap;
+    memset(particleHeap, 0, workSize);
+#else
     memset(particleHeap, 0, workSize);
     system->heapStart = particleHeap;
+#endif
     system->heapCurrent = particleHeap;
     system->heapEnd = (u8 *)particleHeap + workSize;
     system->slot = slot;
@@ -156,6 +161,9 @@ void ParticleSystem_Free(SPLEmitter *emitter) {
             }
         }
     }
+#ifdef PLATFORM_PC
+    Heap_Free(system->ownHeap);
+#endif
     system->flags = 0;
     system->emitter = NULL;
     if (system->resource != NULL) {

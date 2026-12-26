@@ -24,25 +24,54 @@ import wave
 
 from PIL import Image
 
+import battle_data
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 # archives: the game's own numbers (include/filesystem_files_def.h), then ours
-PERSONAL, POKEGRA, HEIGHT, ICON, LEARNSET, EVO, MODEL, FOLLOWER, ANIM = 2, 4, 5, 20, 33, 34, 81, 141, 180
+PERSONAL, POKEGRA, HEIGHT, ICON, MODEL, FOLLOWER, ANIM = 2, 4, 5, 20, 81, 141, 180
 ITEM_ICON, BATTLE_GRAPHICS = 18, 8
-TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT, MEGA, RETYPED, WILD = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007, 0xF008, 0xF009, 0xF00A
+TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007
+MEGA, RETYPED, WILD, LEARNSET, EVO, ABILITIES, ITEM, SIDE_EFFECTS, COMMAND_SIZES, LEGENDS, MOVE_KIND = range(0xF008, 0xF013)
 OFFSET, ANIM_BASE = 2000, 0x10000   # as EXPANSION_OFFSET in expansion.h
 FIRST_MODEL = 297                    # Bulbasaur's in the archive of models
 WATER, FAIRY, FAIRY_ICON = 11, 9, 236           # the unused "???" type and its icon
 BANK_SPECIES, BANK_ABILITY, BANK_ABILITY_TEXT = 237, 720, 722
-BANK_BATTLE, BANK_ITEM_TEXT, BANK_ITEM, BANK_ITEMS = 197, 221, 222, 223
-MESSAGE_MEGA = 1300                # as in mega.c: ours, a wild one, the foe's
+BANK_BATTLE, BANK_ITEM_TEXT, BANK_ITEM, BANK_AN_ITEM, BANK_ITEMS = 197, 221, 222, 223, 224
+BANK_DEX, BANK_DEX_NAME, BANK_DEX_KIND = 803, 817, 816
+BANK_DEX_WEIGHT, BANK_DEX_HEIGHT = (812, 813), (814, 815)
+MESSAGE_MEGA = 3000                # as in mega.c: ours, a wild one, the foe's
+BATTLE = {"MOVE_SCRIPT": 0, "SUBSCRIPT": 1, "MOVE_DATA": 11, "MOVE_ANIM": 10, "PARTICLES": 29, "EFFECT_SCRIPT": 30, "SUB_ANIM": 61, "TEXT": TEXT,
+          "SIDE_EFFECTS": SIDE_EFFECTS, "COMMAND_SIZES": COMMAND_SIZES, "MOVE_KIND": MOVE_KIND, "BANK_USED": 3, "BANK_MOVE_TEXT": 749, "BANK_MOVE": 750, "BANK_MOVE_CAPS": 751,
+          "BANK_BATTLE": BANK_BATTLE}
 
-FIRST, LAST = 544, 771            # Victini to Volcanion
-MEGA_FIRST, MEGA_LAST = 1076, 1125  # with the Primal Reversions
-MEGA_CRY = 1076                   # hg-engine: CRY_SPECIES_BASE_VENUSAUR
-LAST_ITEM, LAST_MOVE = 536, 467    # what the game knows so far
-LAST_STONE = 770                   # Beedrillite, the last of generation 6
-LATER = re.compile("ALOLAN|GALARIAN|HISUI|PALDEA|GIGANTAMAX|_LARGE|MEGA_|TOTEM|ETERNAMAX")
+FIRST, LAST = 544, 1075           # Victini to Pecharunt
+MEGA_FIRST, MEGA_CRY = 1076, 1076  # hg-engine: CRY_SPECIES_BASE_VENUSAUR
+LAST_ITEM, LAST_ABILITY = 536, 319
+LAST_MOVE = 922
+RED_ORB, BLUE_ORB = 534, 535       # key items of the ROM: ours are copies that can be held
+HELD_RED_ORB, HELD_BLUE_ORB = 3000, 3001
+NOT_FORMS = re.compile("GIGANTAMAX|_LARGE$|TOTEM|ETERNAMAX|TERASTAL|STELLAR")
+
+# legendary ones that are weak because they still evolve
+SMALL_LEGENDS = {"SPECIES_COSMOG", "SPECIES_POIPOLE", "SPECIES_MELTAN", "SPECIES_KUBFU", "SPECIES_TERAPAGOS"}
+
+# where each legendary Pokemon lives: assigned in order, one per place (map number, name)
+PLACES = [
+    (33, "Route 29"), (35, "Route 31"), (36, "Route 32"), (37, "Route 33"),
+    (38, "Route 34"), (39, "Route 35"), (40, "Route 36"), (41, "Route 37"),
+    (42, "Route 38"), (43, "Route 39"), (44, "Route 42"), (45, "Route 43"),
+    (46, "Route 44"), (47, "Route 45"), (48, "Route 46"), (151, "Route 47"),
+    (152, "Route 48"), (30, "Route 26"), (31, "Route 27"), (32, "Route 28"),
+    (88, "Lake of Rage"), (117, "Ilex Forest"), (96, "National Park"), (113, "Ruins of Alph"),
+    (154, "Union Cave (lowest floor)"), (181, "Slowpoke Well (lower floor)"), (217, "Burned Tower (basement)"), (251, "Mount Mortar (upper floor)"),
+    (239, "Ice Path (lowest floor)"), (242, "Whirl Islands (basement)"), (253, "Dragon's Den"), (339, "Bell Tower (9F)"),
+    (342, "Cliff Cave"), (126, "Tohjo Falls"), (179, "Victory Road (3F)"), (464, "Mount Silver Cave (3F)"),
+    (9, "Route 1"), (10, "Route 2"), (11, "Route 3"), (15, "Route 7"),
+    (16, "Route 8"), (18, "Route 10"), (19, "Route 11"), (23, "Route 15"),
+    (29, "Route 25"), (147, "Viridian Forest"), (452, "Rock Tunnel (lower floor)"), (456, "Seafoam Islands (lowest floor)"),
+    (451, "Cerulean Cave (basement)"),
+]
 
 
 class Pack:
@@ -54,7 +83,7 @@ class Pack:
 
     def write(self, path):
         keys = sorted(self.entries)
-        out, body = bytearray(struct.pack("<4sIII", b"PHGX", 1, len(keys), 0)), bytearray()
+        out, body = bytearray(struct.pack("<4sIII", b"PHGX", 2, len(keys), 0)), bytearray()
         start = 16 + 16 * len(keys)
         for k in keys:
             d = self.entries[k]
@@ -92,16 +121,17 @@ def species_rows(hge, cc):
 #include <stdio.h>
 #include "include/config.h"
 #include "data/Species.c"
+#define T(f) (e->textData.f && *e->textData.f ? e->textData.f : "-")
 int main(void){ for (int i = 0; i <= MAX_SPECIES_INCLUDING_FORMS; i++) { const SpeciesDataEntry *e = &sSpeciesData[i]; const SpeciesData *d = &e->speciesData;
-printf("%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\n", i,
+printf("%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\n", i,
  d->baseStats.hp, d->baseStats.attack, d->baseStats.defense, d->baseStats.speed, d->baseStats.spAttack, d->baseStats.spDefense,
  d->types[0], d->types[1], d->catchRate, d->evYields.hp, d->evYields.attack, d->evYields.defense, d->evYields.speed, d->evYields.spAttack, d->evYields.spDefense,
  d->wildHeldItems.common, d->wildHeldItems.rare, d->genderRatio, d->hatchCycles, d->baseFriendship, d->expRate, d->eggGroups[0], d->eggGroups[1],
- d->abilities[0], d->abilities[1], d->safariFleeRate, d->bodyColor, d->flipSprite, e->metricsData.weightHectograms, e->textData.name ? e->textData.name : "-"); } return 0; }"""
+ d->abilities[0], d->abilities[1], d->safariFleeRate, d->bodyColor, d->flipSprite, e->metricsData.weightHectograms, T(name), T(pokedexEntry), T(classification), T(height), T(weight)); } return 0; }"""
     rows = {}
     for l in run_c(hge, cc, code).decode("utf-8").splitlines():
         f = l.split("\t")
-        rows[int(f[0])] = [int(x) for x in f[1:30]] + [f[30]]
+        rows[int(f[0])] = [int(x) for x in f[1:30]] + f[30:35]
     return rows
 
 
@@ -247,6 +277,50 @@ def model_builder(hge):
     return build
 
 
+BY_LEVEL = {4, 8, 9, 10, 11, 12, 13, 14, 23, 24, 27, 28, 29, 32, 34, 35}
+BY_ITEM = {6, 7, 16, 17, 18, 19}
+# methods this game has no way to follow: level instead
+AS_LEVEL = {36: 30, 37: 34, 38: 20, 48: 25}
+LAST_OLD_MOVE = 467
+
+
+def learnset(moveset, moves, above):
+    """Pairs of level and move, by level."""
+    out = []
+    for m in moveset.get("LevelMoves", []):
+        n = moves.get(m["Move"], 0)
+        if above < n <= LAST_MOVE and (max(1, m["Level"]), n) not in out:
+            out.append((max(1, m["Level"]), n))
+    out.sort(key=lambda x: x[0])
+    return b"".join(struct.pack("<2H", *x) for x in out[:40])
+
+
+def evolutions(evos, s, name, only_above, moves, simplified):
+    """Triples of method, parameter and target (form << 11 | species)."""
+    out = []
+    for i in range(9):
+        method, param, target = struct.unpack_from("<3H", evos, s * 56 + i * 6)
+        t, form = target & 0x7FF, target >> 11
+        if method == 0 or not (t <= 493 or FIRST <= t <= LAST) or t < only_above and not (form and s > 507):
+            continue
+        if method == 47:                      # a count kept by hg-engine's own saves
+            method, param = (20, moves["MOVE_RAGE_FIST"]) if name == "SPECIES_PRIMEAPE" else (4, 52 if name == "SPECIES_BISHARP" else 40)
+            simplified.add(name)
+        elif method in AS_LEVEL:
+            method, param = 4, AS_LEVEL[method]
+            simplified.add(name)
+        elif method == 30:                    # in the rain
+            method = 4
+            simplified.add(name)
+        elif method == 33:                    # for one certain partner
+            method, param = 5, 0
+        elif method > 35:
+            continue
+        out.append((method, param, target))
+    out.sort(key=lambda e: e[0] not in (27, 28, 29, 31))      # the narrower ones first
+    return b"".join(struct.pack("<3H", *e) for e in out)
+
+
 def usable(path):
     return path.exists() and path.stat().st_size > 0
 
@@ -267,25 +341,39 @@ def main():
             by_id.setdefault(i, n)
     rows = species_rows(hge, cc)
 
+    # the Megas: who, stone, form before, form after
+    items = c_values(hge, cc, "item.h", constants(hge, "item.h", "ITEM"))
+    source = (hge / "src/battle/mega.c").read_text().split("sMegaTable[]")[1].split("};")[0]
+    mega_rows = [(species[w], items[i], int(b), int(a)) for w, i, a, b in
+                 re.findall(r"monindex = (\w+),\s*\.itemindex = (\w+),\s*\.targetForm = (\d+),\s*\.baseForm = (\d+)", source)]
+    primal = [(species["SPECIES_GROUDON"], HELD_RED_ORB, 0, 1), (species["SPECIES_KYOGRE"], HELD_BLUE_ORB, 0, 1)]
+
+    # which folder holds the pictures of a species
+    folder = {}
+    for s, d in re.findall(r"pokemonpic/(\d+)-03\.NCGR: data/graphics/sprites/(\S+?)/male/front\.png", (hge / "data/graphics/pokegra.mk").read_text()):
+        folder[int(s)] = hge / "data/graphics/sprites" / d
+
+    def drawn(s):
+        return s in folder and any(usable(folder[s] / x / "front.png") for x in ("male", "female"))
+
     # forms: a list of species numbers per species; the megas are forms too
     table = raw_table(hge, cc, "PokeFormDataTbl", "PokeFormDataTbl")
-    wanted = set(range(FIRST, LAST + 1)) | set(range(MEGA_FIRST, MEGA_LAST + 1))
-    base = {}
+    wanted, base, form_of = {s for s in range(FIRST, LAST + 1) if drawn(s)}, {}, {}
     for s in range(len(table) // 64):
         forms = [f & 0x7FFF for f in struct.unpack_from("<32H", table, s * 64)]
         if s > LAST or not any(forms):
             continue
-        keep = [f if f <= 507 or MEGA_FIRST <= f <= MEGA_LAST or not LATER.search(by_id.get(f, "MEGA_")) else 0 for f in forms]
+        keep = [f if f <= 507 or drawn(f) and not NOT_FORMS.search(by_id.get(f, "")) else 0 for f in forms]
         while keep and not keep[-1]:
             keep.pop()
         if s > 507 or any(f > 507 for f in keep):
             pack.add(FORMS, s, struct.pack(f"<{len(keep)}H", *keep))
-        for f in keep:
+        for n, f in enumerate(keep):
             if f > 507:
                 wanted.add(f)
-                base[f] = s
+                base[f], form_of[f] = s, n + 1
     for f, s in base.items():
-        pack.add(BASE_FORM, f, struct.pack("<H", s))
+        pack.add(BASE_FORM, f, struct.pack("<HH", s, form_of[f]))
 
     heights = raw_table(hge, cc, "HeightTable", "__data")
     anims = raw_table(hge, cc, "SpriteOffsets", "__data")
@@ -295,11 +383,6 @@ def main():
     learn = json.loads((hge / "data/learnsets/learnsets.json").read_text())
     machines = re.findall(r"^\s*(MOVE_\w+)", (hge / "data/MachineMoves.c").read_text().split("sMachineMoves[]")[1], re.M)[:100]
 
-    # which folder holds the pictures of a species
-    folder = {}
-    for s, d in re.findall(r"pokemonpic/(\d+)-03\.NCGR: data/graphics/sprites/(\S+?)/male/front\.png", (hge / "data/graphics/pokegra.mk").read_text()):
-        folder[int(s)] = hge / "data/graphics/sprites" / d
-
     followers = raw_table(hge, cc, "FollowerProperties", "FollowerProperties")
     babies = struct.unpack("<%dH" % (len(raw := raw_table(hge, cc, "BabyMons", "sBabyMons")) // 2), raw)
     model = model_builder(hge)
@@ -307,7 +390,7 @@ def main():
     simplified, no_picture = set(), []
     for s in sorted(wanted):
         r = rows[s]
-        name = by_id[s]
+        name = by_id.get(s, f"SPECIES_{by_id.get(base.get(s), s)}_FORM")
         # base stats
         hp, atk, df, spe, spa, spd, t1, t2, catch, *ev = r[:15]
         item1, item2, gender, hatch, friend, rate, egg1, egg2, ab1, ab2, flee, color, flip = r[15:28]
@@ -320,43 +403,29 @@ def main():
                 bits |= 1 << machines.index(m)
         pack.add(PERSONAL, s, struct.pack("<6B2BBBH2HBBBB2B2BBBxx4I", hp, atk, df, spe, spa, spd, t1, t2, catch, min(255, exp), yields,
                                           item1 if item1 <= LAST_ITEM else 0, item2 if item2 <= LAST_ITEM else 0, gender, hatch, friend, rate,
-                                          egg1, egg2, min(ab1, 255), min(ab2, 255), flee, color | flip << 7,
+                                          egg1, egg2, ab1 & 255, ab2 & 255, flee, color | flip << 7,
                                           *[bits >> 32 * i & 0xFFFFFFFF for i in range(4)]))
-        # moves learned by level: only those of the game so far
-        level = [(m["Level"], moves[m["Move"]]) for m in moveset.get("LevelMoves", []) if moves.get(m["Move"], 9999) <= LAST_MOVE]
-        level = [(max(1, l), m) for l, m in level][:20] or [(1, moves["MOVE_TACKLE"])]
-        if min(l for l, _ in level) > 1:
-            level.insert(0, (1, moves["MOVE_TACKLE"]))
-        level = sorted(level, key=lambda x: x[0])[:20]
-        data = struct.pack(f"<{len(level) + 1}H", *[l << 9 | m for l, m in level], 0xFFFF)
-        pack.add(LEARNSET, s, data + bytes(-len(data) % 4))
-        # evolutions
-        out = []
-        for i in range(9):
-            method, param, target = struct.unpack_from("<3H", evos, s * evo_size + i * 6)
-            form, target = target >> 11, target & 0x7FF
-            if method == 0 or form or not (target <= 493 or FIRST <= target <= LAST):
-                continue
-            if method in (27, 28, 29, 30, 32):      # time of day, rain, a Dark type in the party: by level alone
-                method = 4
-                simplified.add(name)
-            elif method == 33 or method == 6 and param > LAST_ITEM:   # a certain partner or item: any trade
-                method, param = 5, 0
-                simplified.add(name)
-            elif method > 26 or method in (7, 16, 17, 18, 19) and param > LAST_ITEM:
-                simplified.add(name + " (none)")
-                continue
-            out.append((method, param, target))
-        out = (out + [(0, 0, 0)] * 7)[:7]
-        pack.add(EVO, s, b"".join(struct.pack("<3H", *e) for e in out) + bytes(2))
+        pack.add(LEARNSET, s, learnset(moveset, moves, 0) or struct.pack("<2H", 1, moves["MOVE_TACKLE"]))
+        pack.add(EVO, s, evolutions(evos, s, name, 0, moves, simplified))
         # names
+        if max(ab1, ab2) > 255:
+            pack.add(ABILITIES, s, struct.pack("<2H", ab1, ab2))
         if s <= LAST:
-            pack.add(TEXT, BANK_SPECIES << 16 | s, text.encode(r[29].upper()))
-            pack.add(WEIGHT, s, struct.pack("<I", r[28]))
+            label = text.encode(r[29].upper())
+            for bank in (BANK_SPECIES, BANK_DEX_NAME):
+                pack.add(TEXT, bank << 16 | s, label)
+            pack.add(TEXT, BANK_DEX << 16 | s, text.encode(re.sub(r"\\[nr]", "\n", r[30])))
+            pack.add(TEXT, BANK_DEX_KIND << 16 | s, text.encode(r[31]))
+            for bank in BANK_DEX_HEIGHT:
+                pack.add(TEXT, bank << 16 | s, text.encode(r[32]))
+            for bank in BANK_DEX_WEIGHT:
+                pack.add(TEXT, bank << 16 | s, text.encode(r[33]))
+            feet = re.findall(r"\d+", r[32])
+            pack.add(WEIGHT, s, struct.pack("<2I", r[28], round((int(feet[0]) * 12 + int(feet[1])) * 0.254) if len(feet) == 2 else 10))
             if s < len(babies) and babies[s]:
                 pack.add(BABY, s, struct.pack("<H", babies[s]))
         # the Megas' cries have numbers of their own
-        number = s - MEGA_FIRST + MEGA_CRY if MEGA_FIRST <= s <= MEGA_LAST else s if s <= LAST else 0
+        number = s - MEGA_FIRST + MEGA_CRY if s >= MEGA_FIRST and "MEGA" in name or "PRIMAL" in name else s if s <= LAST else 0
         cry = hge / f"sound/cries/{number:03}.wav"
         if cry.exists():
             with wave.open(str(cry)) as w:
@@ -391,63 +460,125 @@ def main():
         if usable(d / "icon.png"):
             pack.add(ICON, OFFSET + s, icon(d / "icon.png"))
             pack.add(ICON_PALETTE, s, icons[s:s + 1])
-        if s <= LAST and usable(d / "overworld.png"):
+        if usable(d / "overworld.png"):
             pack.add(MODEL, FIRST_MODEL + OFFSET + s, model(d / "overworld.png"))
             pack.add(FOLLOWER, OFFSET + s, followers[s * 4:s * 4 + 4])
 
     names = (hge / "data/text/720.txt").read_text(encoding="utf-8").splitlines()
-    for i in range(124, 192):
+    for i in range(124, LAST_ABILITY + 1):
         pack.add(TEXT, BANK_ABILITY << 16 | i, text.encode(names[i]))
     texts = (hge / f"data/text/{BANK_ABILITY_TEXT}.txt").read_text(encoding="utf-8").splitlines()
-    for i in range(124, 192):
+    for i in range(124, LAST_ABILITY + 1):
         pack.add(TEXT, BANK_ABILITY_TEXT << 16 | i, text.encode(texts[i].replace("\\n", "\n")))
-    # who can be met in the wild, and from which level: no legendary ones (they have no eggs)
-    lowest, before = {}, {}
-    for s in range(FIRST, LAST + 1):
-        for i in range(7):
-            method, param, target = struct.unpack_from("<3H", pack.entries[EVO, s], i * 6)
-            if method and target:
-                before[target] = s, param if method in (4, 8, 9, 10, 11, 12, 13, 14, 23, 24) else 0
-    wild = []
-    for s in range(FIRST, LAST + 1):
-        r = rows[s]
-        if r[21] == 15 or sum(r[:6]) >= 570:
+    # the older species: the new moves they learn and their new evolutions
+    for s in range(1, 508):
+        if s in (494, 495):
             continue
-        level = 0 if sum(r[:6]) < 380 else 20 if sum(r[:6]) < 460 else 30
+        data = learnset(learn.get(by_id[s], {}) if by_id[s] in learn else {}, moves, LAST_OLD_MOVE)
+        if data:
+            pack.add(LEARNSET, s, data)
+        data = evolutions(evos, s, by_id[s], 508, moves, simplified) if s <= 493 else b""
+        if data:
+            pack.add(EVO, s, data)
+
+    battle_data.add_to(pack, hge, cc, run_c, text.encode, LAST_MOVE, BATTLE)
+
+    # who can be met in the wild, and from which level; the legendary ones (they have no eggs) apart
+    before, regional = {}, []
+    for s in sorted(wanted):
+        d = pack.entries[EVO, s]
+        for i in range(len(d) // 6):
+            method, param, target = struct.unpack_from("<3H", d, i * 6)
+            t = target & 0x7FF
+            if target >> 11 and t in range(1, LAST + 1):
+                listed = struct.unpack(f"<{len(pack.entries[FORMS, t]) // 2}H", pack.entries[FORMS, t]) if (FORMS, t) in pack.entries else ()
+                t = listed[(target >> 11) - 1] if target >> 11 <= len(listed) and listed[(target >> 11) - 1] else t
+            before.setdefault(t, (s, param if method in BY_LEVEL else 0))
+    wild, legends = [], []
+    for s in sorted(wanted):
+        r, name = rows[s], by_id.get(s, "")
+        if s > LAST and not re.search("_(ALOLAN|GALARIAN|HISUIAN|PALDEAN)$", name):
+            continue
+        total = sum(r[:6])
+        if s not in before and (r[21] == 15 and total >= 500 or total >= 570 or name in SMALL_LEGENDS):
+            if s <= LAST:
+                legends.append(s)
+            continue
+        if r[21] == 15:
+            continue
+        level = 0 if total < 380 else 20 if total < 460 else 30
         if s in before:
             p, at = before[s]
             level = max(level, at or (36 if p in before else 28))
-        wild.append((s, level, WATER in r[6:8]))
-    pack.add(WILD, 0, b"".join(struct.pack("<HBB", *w) for w in wild))
-    print(len(wild), "species in the wild")
-    # the Mega Stones: who, stone, form before, form after
-    items = c_values(hge, cc, "item.h", constants(hge, "item.h", "ITEM"))
+        wild.append((base.get(s, s), min(level, 100), WATER in r[6:8], form_of.get(s, 0)))
+    pack.add(WILD, 0, b"".join(struct.pack("<HBBH", *w) for w in wild))
+    if len(legends) > 2 * len(PLACES):
+        sys.exit(f"{len(legends)} legendary Pokemon for {len(PLACES)} places")
+    homes = [(s, PLACES[i % len(PLACES)][0], 50 if i < len(PLACES) else 65) for i, s in enumerate(legends)]
+    pack.add(LEGENDS, 0, b"".join(struct.pack("<3H", *h) for h in homes))
+    print(len(wild), "species in the wild,", len(legends), "legendary")
+    lines = [f"| {rows[s][29]} | {PLACES[i % len(PLACES)][1]} | {homes[i][2]} |" for i, s in enumerate(legends)]
+    a.out.with_name("legendary.md").write_text("| Pokemon | Place | Level |\n|---|---|---|\n" + "\n".join(lines) + "\n")
+
+    # items: Mega Stones, what the new evolutions need, the two orbs
     icons_mk = (hge / "data/graphics/itemgra.mk").read_text()
-    pairs, stones = [], set()
-    source = (hge / "src/battle/mega.c").read_text().split("sMegaTable[]")[1].split("};")[0]
-    for who, stone, after, before in re.findall(r"monindex = (\w+),\s*\.itemindex = (\w+),\s*\.targetForm = (\d+),\s*\.baseForm = (\d+)", source):
-        mega = struct.unpack_from("<32H", table, species[who] * 64)[int(after) - 1] & 0x7FFF
-        if items[stone] <= LAST_STONE and MEGA_FIRST <= mega <= MEGA_LAST and (species[who], items[stone]) not in [p[:2] for p in pairs]:
-            pairs.append((species[who], items[stone], int(before), int(after)))
-            stones.add(stone)
+    itemdata = raw_table(hge, cc, "itemdata/itemdata", "__data")
+    item_name = {}
+    for n, i in items.items():
+        item_name.setdefault(i, n)
+    pairs = []
+    for w, i, b, t in mega_rows + primal:
+        listed = struct.unpack(f"<{len(pack.entries[FORMS, w]) // 2}H", pack.entries[FORMS, w]) if (FORMS, w) in pack.entries else ()
+        if t <= len(listed) and listed[t - 1] and (w, i, b) not in [p[:3] for p in pairs]:
+            pairs.append((w, i, b, t))
+    pairs.append((species["SPECIES_RAYQUAZA"], 0xFFFF, 0, 1))     # needs no stone
     pack.add(MEGA, 0, b"".join(struct.pack("<4H", *p) for p in sorted(pairs)))
     names_of_items = (hge / "data/text/222.txt").read_text(encoding="utf-8").splitlines()
-    for stone in sorted(stones, key=items.get):
-        i = items[stone]
-        who = next(rows[p[0]][29] for p in pairs if p[1] == i)
-        pack.add(TEXT, BANK_ITEM_TEXT << 16 | i, text.encode(f"A Mega Stone. Have {who}\nhold it, and it will be able to\nMega Evolve in battle."))
-        pack.add(TEXT, BANK_ITEM << 16 | i, text.encode(names_of_items[i]))
-        pack.add(TEXT, BANK_ITEMS << 16 | i, text.encode(names_of_items[i] + "s"))
-        png = hge / "data/graphics/item" / re.search(r"/(\w+)\.png", icons_mk[icons_mk.index("/" + stone[5:].lower() + ".png"):])[0][1:]
-        pack.add(ITEM_ICON, OFFSET + 2 * i, item_icon(png))
-        pack.add(ITEM_ICON, OFFSET + 2 * i + 1, palette(png))
+    kinds = {i: "mega" for _, i, _, _ in pairs if i != 0xFFFF}
+    for (archive, s), d in list(pack.entries.items()):
+        if archive == EVO:
+            for k in range(len(d) // 6):
+                method, param, _ = struct.unpack_from("<3H", d, k * 6)
+                if method in BY_ITEM and param > LAST_ITEM:
+                    kinds.setdefault(param, "stone" if method in (7, 16, 17) else "held")
+    for i, kind in sorted(kinds.items()):
+        old = {HELD_RED_ORB: RED_ORB, HELD_BLUE_ORB: BLUE_ORB}.get(i, i)
+        label = names_of_items[old]
+        who = rows[next(p[0] for p in pairs if p[1] == i)][29] if kind == "mega" else ""
+        data = bytearray(itemdata[old * 36:old * 36 + 36])
+        struct.pack_into("<HB", data, 0, 9800 if kind == "mega" else 3000, 0)
+        flags = struct.unpack_from("<H", data, 8)[0]
+        struct.pack_into("<H", data, 8, 31 | (0 if kind != "stone" else flags & 0x40) )    # Items pocket, may be held, not usable in battle
+        if kind != "stone":
+            data[10:] = bytes(26)
+        pack.add(ITEM, i, data)
+        pack.add(TEXT, BANK_ITEM_TEXT << 16 | i, text.encode(
+            f"An orb of old power. Have {who}\nhold it, and it will regain its\nprimal form in battle." if old in (RED_ORB, BLUE_ORB) else
+            f"A Mega Stone. Have {who}\nhold it, and it will be able to\nMega Evolve in battle." if kind == "mega" else
+            "A peculiar item that makes certain\nspecies of Pokémon evolve." if kind == "stone" else
+            "An item to be held by a Pokémon.\nSome species evolve with it."))
+        pack.add(TEXT, BANK_ITEM << 16 | i, text.encode(label))
+        pack.add(TEXT, BANK_AN_ITEM << 16 | i, text.encode(("an " if label[0] in "AEIOU" else "a ") + label))
+        pack.add(TEXT, BANK_ITEMS << 16 | i, text.encode(label + "s"))
+        key = item_name[old][5:].lower()
+        m = re.search(rf"/(\w+)\.png", icons_mk[icons_mk.index(f"/{old + 2:04}-00.NCGR:"):] if f"/{old + 2:04}-00.NCGR:" in icons_mk else "")
+        png = hge / "data/graphics/item" / f"{key}.png"
+        if not png.exists() and m:
+            png = hge / "data/graphics/item" / f"{m[1]}.png"
+        if png.exists():
+            pack.add(ITEM_ICON, OFFSET + 2 * i, item_icon(png))
+            pack.add(ITEM_ICON, OFFSET + 2 * i + 1, palette(png))
+        elif old != i:
+            pass                                    # the ROM's own icon
+        else:
+            print("no icon:", label)
     # the older Pokemon that became Fairies, and the type's icon
     pack.add(RETYPED, 0, b"".join(struct.pack("<3H", s, *rows[s][6:8]) for s in range(1, 494) if FAIRY in rows[s][6:8]))
     pack.add(BATTLE_GRAPHICS, FAIRY_ICON, fairy_icon())
     nickname = struct.pack("<5H", 0xFFFE, 0x0101, 2, 0, 0)
     for i, who in enumerate(("", "The wild ", "The foe\u2019s ")):
         pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_MEGA + i, text.encode(who)[:-2] + nickname + text.encode("\nMega Evolved!"))
-    print(len(stones), "Mega Stones,", len(pairs), "pairs")
+    print(len(pairs), "Mega Evolutions,", len(kinds), "items")
     if no_picture:
         print("no picture:", " ".join(no_picture))
     print("simplified evolutions:", " ".join(sorted(simplified)))

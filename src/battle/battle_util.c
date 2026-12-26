@@ -1,6 +1,8 @@
 #include "battle/battle_util.h"
 #ifdef PLATFORM_PC
+#include "platform_pc/expansion.h"
 #include "platform_pc/new_abilities.h"
+#include "platform_pc/new_moves.h"
 #endif
 
 #include "global.h"
@@ -92,6 +94,10 @@ void BattleSystem_GetBattleMon(BattleSystem *battleSystem, BattleContext *ctx, i
     ctx->battleMons[battlerId].friskFlag = 0;
     ctx->battleMons[battlerId].moldBreakerFlag = 0;
     ctx->battleMons[battlerId].pressureFlag = 0;
+#ifdef PLATFORM_PC
+    PcMoves_ResetBattler(ctx, battlerId);
+    ctx->pcSystem = battleSystem;
+#endif
 
     ctx->battleMons[battlerId].type1 = GetMonData(mon, MON_DATA_TYPE_1, NULL);
     ctx->battleMons[battlerId].type2 = GetMonData(mon, MON_DATA_TYPE_2, NULL);
@@ -1040,10 +1046,10 @@ u8 CheckSortSpeed(BattleSystem *battleSystem, BattleContext *ctx, int battlerId1
             speed2 *= 2;
         }
 #ifdef PLATFORM_PC
-        if (PcAbility_DoublesSpeed(ability1, ctx->fieldCondition)) {
+        if (PcAbility_DoublesSpeed(ctx, battlerId1, ability1, ctx->fieldCondition)) {
             speed1 *= 2;
         }
-        if (PcAbility_DoublesSpeed(ability2, ctx->fieldCondition)) {
+        if (PcAbility_DoublesSpeed(ctx, battlerId2, ability2, ctx->fieldCondition)) {
             speed2 *= 2;
         }
 #endif
@@ -1283,6 +1289,12 @@ BOOL BattleSystem_TryDirectSideEffect(BattleSystem *battleSystem, BattleContext 
         *out = GetMoveStatusChangeScript(ctx, 1, ctx->sideEffectFlagsDirect);
         if (ctx->battleMons[ctx->battlerIdStatChange].hp && (!(ctx->moveStatusFlag & MOVE_STATUS_FAIL) || ((ctx->sideEffectFlagsDirect & (1 << 23)) && (ctx->moveStatusFlag & 0x40008)) || ((ctx->sideEffectFlagsDirect & (1 << 28)) && (ctx->moveStatusFlag & 0x10001)))) {
             ret = TRUE;
+#ifdef PLATFORM_PC
+            if (PcMoves_BlocksEffect(ctx, ctx->battlerIdStatChange, *out)) {
+                ctx->moveStatusFlag |= MOVE_STATUS_FAILED;
+                ret = FALSE;
+            }
+#endif
         }
         ctx->sideEffectFlagsDirect = 0;
     }
@@ -1366,6 +1378,11 @@ BOOL BattleSystem_TryIndirectSideEffect(BattleSystem *battleSystem, BattleContex
             if (ctx->battleMons[ctx->battlerIdStatChange].hp && !BattlerCheckSubstitute(ctx, ctx->battlerIdStatChange) && !(ctx->moveStatusFlag & MOVE_STATUS_FAIL)) {
                 ret = TRUE;
             }
+#ifdef PLATFORM_PC
+            if (PcMoves_BlocksEffect(ctx, ctx->battlerIdStatChange, *out)) {
+                ret = FALSE;
+            }
+#endif
         }
     } else if (ctx->sideEffectFlagsAbility) {
         *out = GetMoveStatusChangeScript(ctx, 3, ctx->sideEffectFlagsAbility);
@@ -2256,6 +2273,11 @@ BOOL BattleSystem_IsTypeMatchupActive(BattleContext *ctx, int battlerIdAttacker,
         }
     }
 
+#ifdef PLATFORM_PC
+    if (ctx->moveNoCur == MOVE_THOUSAND_ARROWS && sTypeEffectiveness[index][1] == TYPE_FLYING && sTypeEffectiveness[index][2] == TYPE_MUL_NO_EFFECT) {
+        ret = FALSE;
+    }
+#endif
     if (ctx->battleMons[battlerIdTarget].moveEffectFlags & MOVE_EFFECT_FLAG_MIRACLE_EYE) {
         if (sTypeEffectiveness[index][1] == TYPE_DARK && sTypeEffectiveness[index][2] == TYPE_MUL_NO_EFFECT) {
             ret = FALSE;
@@ -2264,6 +2286,19 @@ BOOL BattleSystem_IsTypeMatchupActive(BattleContext *ctx, int battlerIdAttacker,
 
     return ret;
 }
+
+#ifdef PLATFORM_PC
+static int ApplySecondType(BattleContext *ctx, int battlerIdAttacker, int battlerIdTarget, int type, int damage, int power, u32 *moveStatusFlag) {
+    int type1 = GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_1, NULL), type2 = GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_2, NULL);
+    for (int i = 0; sTypeEffectiveness[i][TYPETABLE_ATTACKER] != TYPE_ENDTABLE; i++) {
+        if (sTypeEffectiveness[i][TYPETABLE_ATTACKER] == type
+            && (sTypeEffectiveness[i][TYPETABLE_DEFENDER] == type1 || sTypeEffectiveness[i][TYPETABLE_DEFENDER] == type2)) {
+            damage = ApplyTypeMultiplier(ctx, battlerIdAttacker, sTypeEffectiveness[i][TYPETABLE_EFFECT], damage, power, moveStatusFlag);
+        }
+    }
+    return damage;
+}
+#endif
 
 int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContext *ctx, int moveNo, int moveTypeDefault, int battlerIdAttacker, int battlerIdTarget, int damage, u32 *moveStatusFlag) {
     int i;
@@ -2342,6 +2377,17 @@ int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContex
             }
             i++;
         } while (sTypeEffectiveness[i][TYPETABLE_ATTACKER] != TYPE_ENDTABLE);
+#ifdef PLATFORM_PC
+        if (moveNo == MOVE_FLYING_PRESS && !(*moveStatusFlag & MOVE_STATUS_NO_EFFECT)) {
+            damage = ApplySecondType(ctx, battlerIdAttacker, battlerIdTarget, TYPE_FLYING, damage, movePower, moveStatusFlag);
+        }
+        if (moveNo == MOVE_FREEZE_DRY
+            && (GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_1, NULL) == TYPE_WATER || GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_2, NULL) == TYPE_WATER)) {
+            // once against "not very effective", once to be super effective
+            damage = ApplyTypeMultiplier(ctx, battlerIdAttacker, TYPE_MUL_SUPER_EFFECTIVE, damage, movePower, moveStatusFlag);
+            damage = ApplyTypeMultiplier(ctx, battlerIdAttacker, TYPE_MUL_SUPER_EFFECTIVE, damage, movePower, moveStatusFlag);
+        }
+#endif
     }
 
     if (CheckBattlerAbilityIfNotIgnored(ctx, battlerIdAttacker, battlerIdTarget, ABILITY_WONDER_GUARD) == TRUE && CheckChargeMoveHitTurn(ctx, moveNo) && (!(*moveStatusFlag & MOVE_STATUS_SUPER_EFFECTIVE) || ((*moveStatusFlag & MOVE_STATUS_ANY_EFFECTIVE) == MOVE_STATUS_ANY_EFFECTIVE)) && movePower) {
@@ -2365,6 +2411,9 @@ int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContex
         *moveStatusFlag &= ~MOVE_STATUS_NOT_VERY_EFFECTIVE;
     }
 
+#ifdef PLATFORM_PC
+    damage = PcAbility_FinalDamage(battleSystem, ctx, battlerIdAttacker, battlerIdTarget, moveNo, moveType, damage, *moveStatusFlag);
+#endif
     return damage;
 }
 
@@ -2582,6 +2631,11 @@ int CheckAbilityActive(BattleSystem *battleSystem, BattleContext *ctx, int flag,
 
 // FIXME: Function name is wrong
 BOOL BattleCtx_IsIdenticalToCurrentMove(BattleContext *ctx, int moveNo) {
+#ifdef PLATFORM_PC
+    if (PcMoves_IsCharged(ctx->trainerAIData.moveData[moveNo].effect)) {
+        return TRUE;
+    }
+#endif
     switch (ctx->trainerAIData.moveData[moveNo].effect) {
     case MOVE_EFFECT_BIDE:
     case MOVE_EFFECT_CHARGE_TURN_HIGH_CRIT:
@@ -2674,18 +2728,17 @@ BOOL WhirlwindCheck(BattleSystem *battleSystem, BattleContext *ctx) {
     return ret;
 }
 
-u8 GetBattlerAbility(BattleContext *ctx, int battlerId) {
+int GetBattlerAbility(BattleContext *ctx, int battlerId) {
     if ((ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_ABILITY_SUPPRESSED) && ctx->battleMons[battlerId].ability != ABILITY_MULTITYPE) {
         return ABILITY_NONE;
     } else if ((ctx->fieldCondition & FIELD_CONDITION_GRAVITY) && ctx->battleMons[battlerId].ability == ABILITY_LEVITATE) {
         return ABILITY_NONE;
     } else if ((ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_INGRAIN) && ctx->battleMons[battlerId].ability == ABILITY_LEVITATE) {
         return ABILITY_NONE;
-#ifdef PLATFORM_PC
-    } else if (ctx->battleMons[battlerId].ability == ABILITY_TURBOBLAZE || ctx->battleMons[battlerId].ability == ABILITY_TERAVOLT) {
-        return ABILITY_MOLD_BREAKER; // the same under other names
-#endif
     } else {
+#ifdef PLATFORM_PC
+        return PcAbility_Alias(ctx->battleMons[battlerId].ability);
+#endif
         return ctx->battleMons[battlerId].ability;
     }
 }
@@ -3103,6 +3156,13 @@ int BattleContext_CheckMoveImmunityFromAbility(BattleContext *ctx, int battlerId
         script = BATTLE_SUBSCRIPT_ABILITY_RESTORES_HP;
     }
 
+#ifdef PLATFORM_PC
+    if (PcAbility_Immunity(ctx->pcSystem, ctx, battlerIdAttacker, battlerIdTarget, moveType) != 0) {
+        script = PcAbility_Immunity(ctx->pcSystem, ctx, battlerIdAttacker, battlerIdTarget, moveType);
+        ctx->battlerIdTemp = battlerIdTarget;
+        ctx->statChangeType = 3;
+    }
+#endif
     return script;
 }
 
@@ -3142,6 +3202,11 @@ BOOL BattleContext_TryEndOfTurnAbility(BattleSystem *battleSystem, BattleContext
         break;
     }
 
+#ifdef PLATFORM_PC
+    if (ret == FALSE) {
+        ret = PcAbility_TurnEnd(battleSystem, ctx, battlerId, &script);
+    }
+#endif
     if (ret == TRUE) {
         ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, script);
         ctx->commandNext = ctx->command;
@@ -3295,6 +3360,13 @@ int TryAbilityOnEntry(BattleSystem *battleSystem, BattleContext *ctx) {
             }
             break;
         case 3: // Intimidate
+#ifdef PLATFORM_PC
+            script = pc_expansion_id() != 0 ? PcAbility_OnEntry(battleSystem, ctx) : 0;
+            if (script != 0) {
+                flag = TRUE;
+                break;
+            }
+#endif
             for (i = 0; i < maxBattlers; i++) {
                 battlerId = ctx->turnOrder[i];
                 if (!ctx->battleMons[battlerId].intimidateFlag && ctx->battleMons[battlerId].hp && GetBattlerAbility(ctx, battlerId) == ABILITY_INTIMIDATE) {
@@ -3723,6 +3795,11 @@ BOOL CheckAbilityEffectOnHit(BattleSystem *battleSystem, BattleContext *ctx, int
     default:
         break;
     }
+#ifdef PLATFORM_PC
+    if (ret == FALSE) {
+        ret = PcAbility_OnHit(battleSystem, ctx, script);
+    }
+#endif
     return ret;
 }
 
@@ -5502,7 +5579,7 @@ typedef struct MoveDamageCalc {
     int item;
     int mod;
     u32 status;
-    u8 ability;
+    int ability;
     u8 gender;
     u8 type1;
     u8 type2;
@@ -5850,7 +5927,24 @@ int CalcMoveDamage(BattleSystem *battleSystem, BattleContext *ctx, u32 moveNo, u
     }
 
 #ifdef PLATFORM_PC
-    PcAbility_Damage(battleSystem, ctx, battlerIdAttacker, battlerIdTarget, moveNo, moveType, fieldCondition, &movePower, &monAtk, &monDef, &monSpAtk);
+    if (pc_expansion_id() != 0) {
+        PcDamage numbers = { &movePower, &monAtk, &monDef, &monSpAtk, &monSpDef };
+        PcMoves_Damage(battleSystem, ctx, battlerIdAttacker, battlerIdTarget, moveNo, moveType, fieldCondition, &numbers);
+        PcAbility_Damage(battleSystem, ctx, battlerIdAttacker, battlerIdTarget, moveNo, moveType, fieldCondition, &numbers);
+        if (pc_expansion_move_kind(moveNo) & MOVE_KIND_PUNCH && moveNo > MOVE_SHADOW_FORCE && calcAttacker.ability == ABILITY_IRON_FIST) {
+            movePower = movePower * 12 / 10;
+        }
+        if (moveNo == MOVE_SACRED_SWORD || moveNo == MOVE_CHIP_AWAY || moveNo == MOVE_DARKEST_LARIAT) {
+            statChangeDef = 6; // no matter how the target changed its stats
+        }
+        if (moveNo == MOVE_FOUL_PLAY) {
+            statChangeAtk = ctx->battleMons[battlerIdTarget].statChanges[STAT_ATK];
+        } else if (moveNo == MOVE_BODY_PRESS) {
+            statChangeAtk = ctx->battleMons[battlerIdAttacker].statChanges[STAT_DEF];
+        } else if (moveNo == MOVE_PSYSHOCK || moveNo == MOVE_PSYSTRIKE || moveNo == MOVE_SECRET_SWORD) {
+            statChangeSpDef = ctx->battleMons[battlerIdTarget].statChanges[STAT_DEF];
+        }
+    }
 #endif
 
     for (i = 0; i < NELEMS(sPunchingMoves); i++) {
@@ -6006,7 +6100,10 @@ int ApplyDamageRange(BattleSystem *battleSystem, BattleContext *ctx, int damage)
 }
 
 static const u8 sCritChance[] = {
-    16, 8, 4, 3, 2
+    16, 8, 4, 3, 2,
+#ifdef PLATFORM_PC
+    1, // moves that are always critical
+#endif
 };
 
 u32 TryCriticalHit(BattleSystem *battleSystem, BattleContext *ctx, int battlerIdAttacker, int battlerIdTarget, int critCnt, u32 sideCondition) {
@@ -6030,6 +6127,11 @@ u32 TryCriticalHit(BattleSystem *battleSystem, BattleContext *ctx, int battlerId
         critUp = 4;
     }
 
+#ifdef PLATFORM_PC
+    if (PcMoves_AlwaysCritical(ctx, battlerIdAttacker, battlerIdTarget)) {
+        critUp = 5;
+    }
+#endif
     if ((BattleSystem_Random(battleSystem) % sCritChance[critUp]) == 0) {
         if (!CheckBattlerAbilityIfNotIgnored(ctx, battlerIdAttacker, battlerIdTarget, ABILITY_BATTLE_ARMOR) && !CheckBattlerAbilityIfNotIgnored(ctx, battlerIdAttacker, battlerIdTarget, ABILITY_SHELL_ARMOR) && !(sideCondition & SIDE_CONDITION_LUCKY_CHANT) && !(moveEffect & MOVE_EFFECT_FLAG_LUCKY_CHANT)) {
             ret = 2;
@@ -6490,6 +6592,11 @@ static int GetMoveStatusChangeScript(BattleContext *ctx, int statChangeType, u32
         ctx->battlerIdStatChange = BATTLER_PLAYER;
     }
 
+#ifdef PLATFORM_PC
+    if ((flag & 0x7FFFFF) >= NELEMS(sMoveStatusChangeScripts)) {
+        return pc_expansion_side_effect(flag & 0x7FFFFF);
+    }
+#endif
     GF_ASSERT(NELEMS(sMoveStatusChangeScripts) > (flag & (0x7FFFFF)));
 
     return sMoveStatusChangeScripts[flag & (0x7FFFFF)];
@@ -6530,6 +6637,11 @@ static int ApplyTypeMultiplier(BattleContext *ctx, int battlerId, int typeEffect
 }
 
 static int CheckChargeMoveHitTurn(BattleContext *ctx, int moveNo) {
+#ifdef PLATFORM_PC
+    if (PcMoves_IsCharged(ctx->trainerAIData.moveData[moveNo].effect)) {
+        return ctx->battleStatus & BATTLE_STATUS_CHARGE_MOVE_HIT;
+    }
+#endif
     switch (ctx->trainerAIData.moveData[moveNo].effect) {
     case MOVE_EFFECT_BIDE:
     case MOVE_EFFECT_CHARGE_TURN_HIGH_CRIT:

@@ -1,6 +1,9 @@
 #include "dex_mon_measures.h"
 
 #include "global.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_dex.h"
+#endif
 
 #include "constants/pokemon.h"
 
@@ -17,6 +20,15 @@ static void ZknNarc_LoadYPosM(NARC *narc, s16 **pPlayerYPos, s16 **pMonYPos, enu
 static void ZknNarc_LoadYPosF(NARC *narc, s16 **pPlayerYPos, s16 **pMonYPos, enum HeapID heapID);
 static void ZknNarc_LoadScaleM(NARC *narc, s16 **pPlayerScale, s16 **pMonScale, enum HeapID heapID);
 static void ZknNarc_LoadScaleF(NARC *narc, s16 **pPlayerScale, s16 **pMonScale, enum HeapID heapID);
+
+static void *ZknNarc_Load(NARC *narc, int member, enum HeapID heapID) {
+    void *ret = GfGfxLoader_LoadFromOpenNarc(narc, member, FALSE, heapID, FALSE);
+#ifdef PLATFORM_PC
+    u32 size = NARC_GetMemberSize(narc, member);
+    ret = PcDex_Extend(ret, member, &size, heapID);
+#endif
+    return ret;
+}
 
 static NarcId sDataNarcId = NARC_application_zukanlist_zkn_data_zukan_data;
 static int sWeightMsgBank = NARC_msg_msg_0812_bin;
@@ -87,31 +99,31 @@ u32 PokedexData_GetWeight(struct PokedexData *zkn, int species) {
 }
 
 static u32 *ZknNarc_LoadHeight(NARC *narc, enum HeapID heapID) {
-    return GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_height, FALSE, heapID, FALSE);
+    return ZknNarc_Load(narc, NARC_zukan_data_mon_stats_height, heapID);
 }
 
 static u32 *ZknNarc_LoadWeight(NARC *narc, enum HeapID heapID) {
-    return GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_weight, FALSE, heapID, FALSE);
+    return ZknNarc_Load(narc, NARC_zukan_data_mon_stats_weight, heapID);
 }
 
 static void ZknNarc_LoadYPosM(NARC *narc, s16 **pPlayerYPos, s16 **pMonYPos, enum HeapID heapID) {
-    *pPlayerYPos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_ypos_m, FALSE, heapID, FALSE);
-    *pMonYPos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_ypos_m, FALSE, heapID, FALSE);
+    *pPlayerYPos = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_player_ypos_m, heapID);
+    *pMonYPos = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_mon_ypos_m, heapID);
 }
 
 static void ZknNarc_LoadYPosF(NARC *narc, s16 **pPlayerYPos, s16 **pMonYPos, enum HeapID heapID) {
-    *pPlayerYPos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_ypos_f, FALSE, heapID, FALSE);
-    *pMonYPos = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_ypos_f, FALSE, heapID, FALSE);
+    *pPlayerYPos = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_player_ypos_f, heapID);
+    *pMonYPos = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_mon_ypos_f, heapID);
 }
 
 static void ZknNarc_LoadScaleM(NARC *narc, s16 **pPlayerScale, s16 **pMonScale, enum HeapID heapID) {
-    *pPlayerScale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_scale_m, FALSE, heapID, FALSE);
-    *pMonScale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_scale_m, FALSE, heapID, FALSE);
+    *pPlayerScale = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_player_scale_m, heapID);
+    *pMonScale = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_mon_scale_m, heapID);
 }
 
 static void ZknNarc_LoadScaleF(NARC *narc, s16 **pPlayerScale, s16 **pMonScale, enum HeapID heapID) {
-    *pPlayerScale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_player_scale_f, FALSE, heapID, FALSE);
-    *pMonScale = GfGfxLoader_LoadFromOpenNarc(narc, NARC_zukan_data_mon_stats_mon_scale_f, FALSE, heapID, FALSE);
+    *pPlayerScale = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_player_scale_f, heapID);
+    *pMonScale = ZknNarc_Load(narc, NARC_zukan_data_mon_stats_mon_scale_f, heapID);
 }
 
 void SetDexBanksByGiratinaForm(int form) {

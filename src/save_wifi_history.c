@@ -79,11 +79,21 @@ void WiFiHistory_SetNonJapaneseFlag(SaveWiFiHistory *wifiHistory, int flag) {
     SaveSubstruct_UpdateCRC(SAVE_WIFI_HISTORY);
 }
 
+#ifdef PLATFORM_PC
+u8 *WiFiHistory_PcSpace(SaveWiFiHistory *wifiHistory) {
+    return &wifiHistory->seenLocations[(SAVE_WIFI_HISTORY_COUNTRY_PC - 1) * SAVE_WIFI_HISTORY_REGION_WIDTH];
+}
+#endif
+
 void WiFiHistory_UpgradeAllLocationsState(SaveWiFiHistory *wifiHistory) {
     int i;
     int j;
     u8 byte;
+#ifdef PLATFORM_PC
+    for (i = 0; i < (SAVE_WIFI_HISTORY_COUNTRY_PC - 1) * SAVE_WIFI_HISTORY_REGION_WIDTH; ++i) {
+#else
     for (i = 0; i < SAVE_WIFI_HISTORY_COUNTRY_MAX * SAVE_WIFI_HISTORY_REGION_WIDTH; ++i) {
+#endif
         byte = wifiHistory->seenLocations[i];
         for (j = 0; j < 8; j += 2) {
             if (((byte >> j) & SAVE_WIFI_HISTORY_STATE_MASK) == SAVE_WIFI_HISTORY_STATE_NEW) {

@@ -23,6 +23,9 @@
 #include "heap.h"
 #include "mail.h"
 #include "message_format.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_evolutions.h"
+#endif
 #include "msgdata.h"
 #include "options.h"
 #include "overlay_manager.h"
@@ -851,6 +854,9 @@ static void EvolutionScene_Run(EvolutionTaskData *data) {
     case EVO_STATE_EVOLVE:
         if (!IsCryPlaying() && PokepicAnimManager_GetAnimState(data->pokepicAnimManager, 0) == TRUE && !Pokepic_IsAnimFinished(data->newPokepic)) {
             SetMonData(data->mon, MON_DATA_SPECIES, &data->newSpecies);
+#ifdef PLATFORM_PC
+            PcEvolution_SetForm(data->mon, data->species, data->form, data->newSpecies);
+#endif
             UpdateMonAbility(data->mon);
             CalcMonLevelAndStats(data->mon);
             BufferBoxMonNickname(data->msgFormat, 0, Mon_GetBoxMon(data->mon));
@@ -1288,6 +1294,9 @@ static void EvolutionScene_CreatePokepics(EvolutionTaskData *data) {
     newMon = AllocMonZeroed(data->heapId);
     CopyPokemonToPokemon(data->mon, newMon);
     SetMonData(newMon, MON_DATA_SPECIES, &data->newSpecies);
+#ifdef PLATFORM_PC
+    PcEvolution_SetForm(newMon, data->species, data->form, data->newSpecies);
+#endif
     CalcMonLevelAndStats(newMon);
     GetPokemonSpriteCharAndPlttNarcIds(&template, newMon, MON_PIC_FACING_FRONT);
     Heap_Free(newMon);

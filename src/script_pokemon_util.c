@@ -4,6 +4,11 @@
 
 #include "constants/battle.h"
 #include "constants/items.h"
+#ifdef PLATFORM_PC
+#include "bag.h"
+#include "item.h"
+#include "save_arrays.h"
+#endif
 
 #include "get_egg.h"
 #include "party.h"
@@ -88,6 +93,25 @@ int GetIdxOfFirstPartyMonWithMove(Party *party, u16 move) {
     }
     return 0xFF;
 }
+
+#ifdef PLATFORM_PC
+// The Pokemon that uses a field move: one that knows it or, once its HM (or the
+// TM of Flash) is in the bag, the first of the party. 0xFF: nobody.
+int Party_GetFieldMoveUser(SaveData *saveData, u16 move) {
+    Party *party = SaveArray_Party_Get(saveData);
+    int i = GetIdxOfFirstPartyMonWithMove(party, move);
+    if (i != 0xFF || !Bag_HasFieldMoveMachine(Save_Bag_Get(saveData), move)) {
+        return i;
+    }
+    for (i = 0; i < Party_GetCount(party); i++) {
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        if (!GetMonData(mon, MON_DATA_IS_EGG, NULL) && GetMonData(mon, MON_DATA_HP, NULL) != 0) {
+            return i;
+        }
+    }
+    return 0xFF;
+}
+#endif
 
 int CountAlivePokemon(Party *party) {
     int i;

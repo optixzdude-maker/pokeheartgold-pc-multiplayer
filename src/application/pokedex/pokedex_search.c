@@ -7,6 +7,9 @@
 #include "heap.h"
 #include "pokedex.h"
 #include "pokedex_util.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/new_dex.h"
+#endif
 
 // Runs a Pokedex search: starts from the seen species of the Johto or national order and narrows the list
 // criterion by criterion; stops early when a criterion leaves nothing. The result goes to searchResults.
@@ -19,13 +22,13 @@ BOOL PokedexApp_RunSearch(PokedexAppData *pokedexApp, u8 natDexFlag, u32 order, 
     u32 count2;
 
     MI_CpuClear32(&pokedexApp->searchResults, sizeof(PokedexSearchResults));
-    buf1 = Heap_AllocAtEnd(HEAP_ID_POKEDEX_APP, NATIONAL_DEX_COUNT * sizeof(u16));
+    buf1 = Heap_AllocAtEnd(HEAP_ID_POKEDEX_APP, DEX_LIST_MAX * sizeof(u16));
     GF_ASSERT(buf1 != NULL);
-    memset(buf1, 0, NATIONAL_DEX_COUNT * sizeof(u16));
+    memset(buf1, 0, DEX_LIST_MAX * sizeof(u16));
     count1 = 0;
-    buf2 = Heap_AllocAtEnd(HEAP_ID_POKEDEX_APP, NATIONAL_DEX_COUNT * sizeof(u16));
+    buf2 = Heap_AllocAtEnd(HEAP_ID_POKEDEX_APP, DEX_LIST_MAX * sizeof(u16));
     GF_ASSERT(buf2 != NULL);
-    memset(buf2, 0, NATIONAL_DEX_COUNT * sizeof(u16));
+    memset(buf2, 0, DEX_LIST_MAX * sizeof(u16));
     count2 = 0;
     if (natDexFlag == 0) {
         list = PokedexApp_LoadSortData(DEX_SORT_FILE(NARC_zukan_data_sort_order_dex_order_johto), &listCount);
@@ -108,6 +111,9 @@ u16 *PokedexApp_LoadSortData(u32 index, u32 *count) {
 
     GF_ASSERT(index < 82);
     ret = GfGfxLoader_LoadFromNarc_GetSizeOut(GetPokedexDataNarcID(), index + NARC_zukan_data_sort_order_dex_order_national, FALSE, HEAP_ID_POKEDEX_APP, FALSE, &size);
+#ifdef PLATFORM_PC
+    ret = PcDex_Extend(ret, index + NARC_zukan_data_sort_order_dex_order_national, &size, HEAP_ID_POKEDEX_APP);
+#endif
     *count = size / 2;
     return ret;
 }
@@ -328,6 +334,10 @@ void PokedexApp_FilterByBodyType(u32 bodyType, u16 *dst, u32 *dstCount, const u1
     Heap_Free(matches);
 }
 
+static u32 PokedexApp_AreaMask(PokedexAppData *pokedexApp, u16 species) {
+    return species > SPECIES_ARCEUS ? 1 << DEX_SEARCH_AREA_UNKNOWN : pokedexApp->speciesAreaMasks[species];
+}
+
 // speciesAreaMasks holds a DEX_SEARCH_AREA_* bit mask per species.
 void PokedexApp_FilterByArea(PokedexAppData *pokedexApp, u32 areaMask, u16 *dst, u32 *count, const u16 *src, u32 srcCount, const Pokedex *pokedex) {
     if (areaMask & (1 << DEX_SEARCH_AREA_ALL)) {
@@ -338,7 +348,7 @@ void PokedexApp_FilterByArea(PokedexAppData *pokedexApp, u32 areaMask, u16 *dst,
     if (areaMask == ((1 << DEX_SEARCH_AREA_JOHTO) | (1 << DEX_SEARCH_AREA_KANTO))) {
         u32 i;
         for (i = 0; i < srcCount; i++) {
-            if ((areaMask & pokedexApp->speciesAreaMasks[src[i]]) && !(pokedexApp->speciesAreaMasks[src[i]] & (1 << DEX_SEARCH_AREA_UNKNOWN)) && Pokedex_CheckMonSeenFlag(pokedex, src[i])) {
+            if ((areaMask & PokedexApp_AreaMask(pokedexApp, src[i])) && !(PokedexApp_AreaMask(pokedexApp, src[i]) & (1 << DEX_SEARCH_AREA_UNKNOWN)) && Pokedex_CheckMonSeenFlag(pokedex, src[i])) {
                 dst[*count] = src[i];
                 (*count)++;
             }
@@ -346,7 +356,7 @@ void PokedexApp_FilterByArea(PokedexAppData *pokedexApp, u32 areaMask, u16 *dst,
     } else {
         u32 i;
         for (i = 0; i < srcCount; i++) {
-            if ((pokedexApp->speciesAreaMasks[src[i]] & areaMask) && Pokedex_CheckMonSeenFlag(pokedex, src[i])) {
+            if ((PokedexApp_AreaMask(pokedexApp, src[i]) & areaMask) && Pokedex_CheckMonSeenFlag(pokedex, src[i])) {
                 dst[*count] = src[i];
                 (*count)++;
             }

@@ -11,13 +11,20 @@
 #endif
 
 void LoadMoveTbl(MoveTbl *dest) {
-    ReadFromNarcMemberByIdPair(dest, NARC_poketool_waza_waza_tbl, 0, 0, (NUM_MOVES + 1) * sizeof(MoveTbl));
 #ifdef PLATFORM_PC
+    MI_CpuFill8(dest, 0, (NUM_MOVES + 1) * sizeof(MoveTbl));
+    ReadFromNarcMemberByIdPair(dest, NARC_poketool_waza_waza_tbl, 0, 0, (MOVE_SHADOW_FORCE + 1) * sizeof(MoveTbl));
     for (int i = 0; i <= NUM_MOVES; i++) {
+        const void *own = i > MOVE_SHADOW_FORCE ? pc_expansion_member(NARC_poketool_waza_waza_tbl, i, NULL) : NULL;
+        if (own != NULL) {
+            MI_CpuCopy8(own, &dest[i], sizeof(MoveTbl));
+        }
         if (pc_expansion_fairy_move(i)) {
             dest[i].type = TYPE_MYSTERY;
         }
     }
+#else
+    ReadFromNarcMemberByIdPair(dest, NARC_poketool_waza_waza_tbl, 0, 0, (NUM_MOVES + 1) * sizeof(MoveTbl));
 #endif
 }
 
@@ -68,6 +75,11 @@ u32 GetMoveTblAttr(MoveTbl *moveTbl, MoveAttr attr) {
 }
 
 void LoadMoveEntry(u16 moveId, MoveTbl *moveTbl) {
+#ifdef PLATFORM_PC
+    if (moveId > MOVE_SHADOW_FORCE && pc_expansion_member(NARC_poketool_waza_waza_tbl, moveId, NULL) == NULL) {
+        moveId = MOVE_NONE; // a move of a pack that is not there
+    }
+#endif
     ReadWholeNarcMemberByIdPair(moveTbl, NARC_poketool_waza_waza_tbl, moveId);
 #ifdef PLATFORM_PC
     if (pc_expansion_fairy_move(moveId)) {

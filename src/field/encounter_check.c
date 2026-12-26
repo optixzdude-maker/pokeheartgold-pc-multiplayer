@@ -1,6 +1,7 @@
 #include "field/encounter_check.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/expansion.h"
+#define PC_LEGENDARY_CHANCE 50 // one encounter in so many
 struct FieldSystem *pc_test_field_system(void); // field_system.c: the running one
 #endif
 
@@ -894,6 +895,25 @@ static void generateWildNonShinyAndAddToParty(u16 species, u8 level, int battler
     Heap_Free(wildMon);
 }
 
+#ifdef PLATFORM_PC
+// A legendary Pokemon of the pack lives on one map each. It shows itself once in a while to who has eight
+// badges, the strongest to who has sixteen, until it is caught.
+static int NewLegendaryPokemon(int map, int *level) {
+    int badges = PlayerProfile_CountBadges(Save_PlayerData_GetProfile(SaveData_Get()));
+    int species, itsLevel;
+    if (LCRandom() % PC_LEGENDARY_CHANCE != 0) {
+        return 0;
+    }
+    for (int i = 0; pc_expansion_legend(map, i, &species, &itsLevel); i++) {
+        if (badges >= (itsLevel > 50 ? 16 : 8) && !Pokedex_CheckMonCaughtFlag(Save_Pokedex_Get(SaveData_Get()), species)) {
+            *level = itsLevel;
+            return species;
+        }
+    }
+    return 0;
+}
+#endif
+
 static BOOL FieldSystem_GenerateRegularEncounter(Pokemon *leadMon, int rodType, EncounterGenState *encounterGen, EncounterSlot *encSlots, u8 encType, int battler, BattleSetup *battleSetup) {
     u8 slot = 0;
     u8 level = 0;
@@ -944,14 +964,33 @@ static BOOL FieldSystem_GenerateRegularEncounter(Pokemon *leadMon, int rodType, 
         return FALSE;
     }
 #ifdef PLATFORM_PC
+    int newForm = 0;
     if (encType != ENCOUNTER_TYPE_ROCK_SMASH && pc_expansion_id() != 0) {
-        int newSpecies = pc_expansion_wild(pc_test_field_system()->location->mapId, level, encType == ENCOUNTER_TYPE_SURFING || encType == ENCOUNTER_TYPE_FISHING, LCRandom());
+        int map = pc_test_field_system()->location->mapId, newLevel = level;
+        int newSpecies = NewLegendaryPokemon(map, &newLevel);
+        if (newSpecies == 0) {
+            newSpecies = pc_expansion_wild(map, level, encType == ENCOUNTER_TYPE_SURFING || encType == ENCOUNTER_TYPE_FISHING, LCRandom(), &newForm);
+        }
         if (newSpecies != 0) {
             encSlots[slot].species = newSpecies;
+            level = newLevel;
         }
     }
 #endif
     generateWildNonShinyAndAddToParty(encSlots[slot].species, level, battler, FALSE, encounterGen, leadMon, battleSetup);
+#ifdef PLATFORM_PC
+    if (newForm != 0) {
+        Pokemon *mon = Party_GetMonByIndex(battleSetup->party[battler], Party_GetCount(battleSetup->party[battler]) - 1);
+        SetMonData(mon, MON_DATA_FORM, &newForm);
+        UpdateMonAbility(mon);
+        for (int i = 0; i < MAX_MON_MOVES; i++) {
+            int none = 0;
+            SetMonData(mon, MON_DATA_MOVE1 + i, &none);
+        }
+        InitBoxMonMoveset(Mon_GetBoxMon(mon));
+        CalcMonLevelAndStats(mon);
+    }
+#endif
     return TRUE;
 }
 

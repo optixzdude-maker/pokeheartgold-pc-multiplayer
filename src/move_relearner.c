@@ -24,14 +24,14 @@ u16 *MoveRelearner_GetEligibleLevelUpMoves(Pokemon *mon, enum HeapID heapID) {
         moves[i] = GetMonData(mon, MON_DATA_MOVE1 + i, NULL);
     }
 
-    u16 *tableFromFile = Heap_Alloc(heapID, LEVEL_UP_LEARNSET_MAX * 2);
+    LevelUpMove *tableFromFile = Heap_Alloc(heapID, LEVEL_UP_LEARNSET_MAX * sizeof(LevelUpMove));
     u16 *returnTable = Heap_Alloc(heapID, LEVEL_UP_LEARNSET_MAX * 2);
 
     LoadLevelUpLearnset_HandleAlternateForm(species, form, tableFromFile);
 
     for (u8 i = 0, j, k = 0; i < LEVEL_UP_LEARNSET_MAX; i++) {
         if (tableFromFile[i] == LEVEL_UP_LEARNSET_END) {
-            returnTable[k] = LEVEL_UP_LEARNSET_END;
+            returnTable[k] = (u16)LEVEL_UP_LEARNSET_END;
             break;
         } else if (LEVEL_UP_LEARNSET_LVL(tableFromFile[i]) > level) {
             continue;
@@ -60,5 +60,5 @@ u16 *MoveRelearner_GetEligibleLevelUpMoves(Pokemon *mon, enum HeapID heapID) {
 }
 
 BOOL MoveRelearner_IsValidMove(const u16 *ptr) {
-    return *ptr != LEVEL_UP_LEARNSET_END;
+    return *ptr != (u16)LEVEL_UP_LEARNSET_END;
 }

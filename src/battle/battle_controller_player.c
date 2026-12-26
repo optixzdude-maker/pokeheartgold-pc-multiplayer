@@ -3,7 +3,9 @@
 #include "global.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/mega.h"
+#include "platform_pc/expansion.h"
 #include "platform_pc/new_abilities.h"
+#include "platform_pc/new_moves.h"
 #endif
 
 #include "constants/abilities.h"
@@ -460,7 +462,7 @@ static void BattleControllerPlayer_SelectionScreenInput(BattleSystem *battleSyst
                 ctx->selectionState[battlerId] = SSI_STATE_SELECT_COMMAND_INIT;
             } else if (BattleBuffer_GetNext(ctx, battlerId)) {
 #ifdef PLATFORM_PC
-                ctx->battleBuffer[battlerId][0] = PcMega_TakeChoice(ctx, battlerId, ctx->battleBuffer[battlerId][0]);
+                ctx->battleBuffer[battlerId][0] = PcMega_TakeChoice(battleSystem, ctx, battlerId, ctx->battleBuffer[battlerId][0]);
 #endif
                 if ((ctx->battleBuffer[battlerId][0] - 1) == BATTLE_INPUT_RUN) {
                     ctx->playerActions[battlerId].command = CONTROLLER_COMMAND_RUN_INPUT;
@@ -863,6 +865,11 @@ static void BattleControllerPlayer_UpdateFieldCondition(BattleSystem *battleSyst
         if (BattleControllerPlayer_CheckBattleOver(battleSystem, ctx) == TRUE) {
             return;
         }
+#ifdef PLATFORM_PC
+        if (pc_expansion_id() != 0 && PcMoves_TurnEnd(battleSystem, ctx)) {
+            return;
+        }
+#endif
 
         switch (ctx->stateFieldConditionUpdate) {
         case UFC_STATE_REFLECT:
@@ -1699,6 +1706,10 @@ static void BattleControllerPlayer_TurnEnd(BattleSystem *battleSystem, BattleCon
 
     ctx->totalTurns++;
     ctx->meFirstTotal++;
+#ifdef PLATFORM_PC
+    ctx->turnEndIndex = 0;
+    ctx->loweredStat = 0;
+#endif
 
     BattleContext_Init(ctx);
     BattleContext_ResetTurnData(battleSystem, ctx);
@@ -2522,6 +2533,11 @@ static BOOL BattleSystem_CheckMoveHit(BattleSystem *battleSystem, BattleContext 
         if ((ctx->fieldCondition & FIELD_CONDITION_SUN_ALL) && ctx->trainerAIData.moveData[move].effect == MOVE_EFFECT_THUNDER) {
             hitChance = 50;
         }
+#ifdef PLATFORM_PC
+        if ((ctx->fieldCondition & FIELD_CONDITION_SUN_ALL) && move == MOVE_HURRICANE) {
+            hitChance = 50;
+        }
+#endif
     }
 
     hitChance *= sHitChanceTable[var][0];
@@ -2545,6 +2561,14 @@ static BOOL BattleSystem_CheckMoveHit(BattleSystem *battleSystem, BattleContext 
         }
     }
 
+#ifdef PLATFORM_PC
+    if (PcAbility_Of(ctx, battlerIdAttacker) == ABILITY_VICTORY_STAR) {
+        hitChance = hitChance * 110 / 100;
+    }
+    if (moveCategory == CATEGORY_STATUS && CheckBattlerAbilityIfNotIgnored(ctx, battlerIdAttacker, battlerIdTarget, ABILITY_WONDER_SKIN) == TRUE) {
+        hitChance = hitChance > 50 ? 50 : hitChance;
+    }
+#endif
     if (GetBattlerAbility(ctx, battlerIdAttacker) == ABILITY_HUSTLE && (moveCategory == CATEGORY_PHYSICAL)) {
         hitChance = hitChance * 80 / 100;
     }
@@ -2614,6 +2638,11 @@ static BOOL BattleSystem_CheckMoveEffect(BattleSystem *battleSystem, BattleConte
         if (ctx->fieldCondition & FIELD_CONDITION_RAIN_ALL && ctx->trainerAIData.moveData[move].effect == MOVE_EFFECT_THUNDER) {
             ctx->moveStatusFlag &= ~MOVE_STATUS_MISSED;
         }
+#ifdef PLATFORM_PC
+        if (ctx->fieldCondition & FIELD_CONDITION_RAIN_ALL && PcMoves_HitsInRain(ctx->trainerAIData.moveData[move].effect)) {
+            ctx->moveStatusFlag &= ~MOVE_STATUS_MISSED;
+        }
+#endif
         if (ctx->fieldCondition & FIELD_CONDITION_HAIL_ALL && ctx->trainerAIData.moveData[move].effect == MOVE_EFFECT_BLIZZARD) {
             ctx->moveStatusFlag &= ~MOVE_STATUS_MISSED;
         }
@@ -2692,6 +2721,9 @@ static void BattleControllerPlayer_TryMove(BattleSystem *battleSystem, BattleCon
     switch (ctx->tryMoveState) {
     case 0:
 #ifdef PLATFORM_PC
+        if (PcMoves_Type(ctx, ctx->battlerIdAttacker, ctx->moveNoCur) != 0) {
+            ctx->moveType = PcMoves_Type(ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
+        }
         if (PcAbility_MoveType(ctx, ctx->battlerIdAttacker, ctx->moveNoCur) != 0) {
             ctx->moveType = PcAbility_MoveType(ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
         }
@@ -2741,6 +2773,15 @@ static void BattleControllerPlayer_TryMove(BattleSystem *battleSystem, BattleCon
             return;
         }
         ctx->tryMoveState++;
+#ifdef PLATFORM_PC
+        if (pc_expansion_id() != 0 && !(ctx->moveStatusFlag & MOVE_STATUS_FAIL)) {
+            if (PcMoves_Fails(battleSystem, ctx)) {
+                ctx->moveStatusFlag |= MOVE_STATUS_FAILED;
+            } else if (PcAbility_BeforeMove(battleSystem, ctx)) {
+                return;
+            }
+        }
+#endif
         // fallthrough
     case 5:
         if (!(ctx->moveCheckSkipFlags & (1 << 7)) && BattleControllerPlayer_CheckMagicCoat(battleSystem, ctx) == TRUE) {
@@ -2852,6 +2893,15 @@ static void BattleControllerPlayer_HpCalc(BattleSystem *battleSystem, BattleCont
     int item;
     int itemMod;
 
+#ifdef PLATFORM_PC
+    if (ctx->moveStatusFlag & MOVE_STATUS_ONE_HIT_KO) {
+        ctx->damage = -(s32)ctx->battleMons[ctx->battlerIdTarget].maxHp;
+    }
+    if (PcAbility_TakeHit(battleSystem, ctx)) {
+        ctx->moveStatusFlag &= ~MOVE_STATUS_ONE_HIT_KO;
+        return;
+    }
+#endif
     if (ctx->moveStatusFlag & MOVE_STATUS_ONE_HIT_KO) { // TODO: MOVE_STATUS_OHKO
         ctx->damage = ctx->battleMons[ctx->battlerIdTarget].maxHp * -1;
     }

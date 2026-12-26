@@ -1648,6 +1648,19 @@ static u8 PartyMenu_SetContextMenuItems_Field(PartyMenu *partyMenu, u8 *buf) {
                     ++fieldMoveIndex;
                 }
             }
+#ifdef PLATFORM_PC
+            // Fly and Flash start from here only: offered by everyone who does not
+            // know them once their machine is in the bag.
+            static const u16 anyone[] = { MOVE_FLY, MOVE_FLASH };
+            for (i = 0; i < NELEMS(anyone) && fieldMoveIndex < MAX_MON_MOVES; ++i) {
+                if (!MonHasMove(pokemon, anyone[i]) && Bag_HasFieldMoveMachine(Save_Bag_Get(partyMenu->args->fieldSystem->saveData), anyone[i])) {
+                    buf[count] = MoveId_GetFieldEffectId(anyone[i]);
+                    ++count;
+                    PartyMenu_ContextMenuAddFieldMove(partyMenu, anyone[i], fieldMoveIndex);
+                    ++fieldMoveIndex;
+                }
+            }
+#endif
         } else {
             buf[count] = PARTY_MON_CONTEXT_MENU_SWITCH;
             ++count;
