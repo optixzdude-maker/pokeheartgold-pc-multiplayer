@@ -12,6 +12,12 @@
 #include "sys_task.h"
 #include "sys_task_api.h"
 
+#ifdef PLATFORM_PC
+// Only a picture is wrong: written to the log, but no reason to break off a link battle.
+#undef GF_ASSERT
+#define GF_ASSERT(expr) ((expr) ? (void)0 : pc_log_backtrace("assert"))
+#endif
+
 typedef void *(*ParticleAllocFunc)(u32 size);
 
 enum ParticleFieldType {

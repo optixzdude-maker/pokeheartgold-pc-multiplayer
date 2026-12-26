@@ -148,10 +148,10 @@ int main(int argc, char **argv) {
     }
     static char save_path[1024];
     pc_install_save_path(save, save_path, sizeof save_path);
+    pc_expansion_load();   /* before the variables are saved for a soft reset */
     if (!pc_nitro_init(data, lang, save_path)) {
         pc_fatal("Nitro layer init failed (see log above)");
     }
-    pc_expansion_load();
     /* trainers have new Pokemon or not: the same for both players */
     mp_client_set_pack(pc_expansion_id() + (pc_expansion_id() != 0 && pc_new_pokemon() == 0));
     load_mod_patch(mod_patch, lang);

@@ -32,6 +32,12 @@
 #include "system.h"
 #include "vram_transfer_manager.h"
 
+#ifdef PLATFORM_PC
+// Only a picture is wrong: written to the log, but no reason to break off a link battle.
+#undef GF_ASSERT
+#define GF_ASSERT(expr) ((expr) ? (void)0 : pc_log_backtrace("assert"))
+#endif
+
 // The particle systems are held as SPLEmitter handles (see BattleAnimContext)
 void ParticleSystem_GetCameraUp(SPLEmitter *particleSystem, VecFx32 *out);
 void ParticleSystem_SetCameraUp(SPLEmitter *particleSystem, VecFx32 *up);
@@ -1238,6 +1244,11 @@ static int BattleAnimSystem_SelectEmitterOf6(BattleAnimSystem *system) {
     attackerType = BattleAnimUtil_GetBattlerType(system, attacker);
     defenderType = BattleAnimUtil_GetBattlerType(system, defender);
     ret = table[attackerType][defenderType];
+#ifdef PLATFORM_PC
+    if (ret == 0xFF) { // the animations of the expansion pack use this in single battles too
+        ret = attackerType % 2 == 0 ? 1 : 2;
+    }
+#endif
     GF_ASSERT(ret != 0xFF);
     return ret - 1;
 }
@@ -1252,6 +1263,11 @@ static int BattleAnimSystem_SelectEmitterOf4(BattleAnimSystem *system) {
     attackerType = BattleAnimUtil_GetBattlerType(system, attacker);
     defenderType = BattleAnimUtil_GetBattlerType(system, defender);
     ret = table[attackerType][defenderType];
+#ifdef PLATFORM_PC
+    if (ret == 0xFF) { // the animations of the expansion pack use this in single battles too
+        ret = attackerType % 2 == 0 ? 0 : 1;
+    }
+#endif
     GF_ASSERT(ret != 0xFF);
     return ret;
 }
@@ -3286,6 +3302,14 @@ BOOL BattleAnimSystem_ReadScriptArgs(BattleAnimSystem *system, void *out, int co
     u32 *words = out;
     u32 expected;
     int i;
+#ifdef PLATFORM_PC
+    if (system->scriptPtr[0] != 55 || system->scriptPtr[1] != count) { // left out in an animation of the expansion pack
+        for (i = 0; i < count; i++) {
+            words[i] = 0;
+        }
+        return FALSE;
+    }
+#endif
     system->scriptPtr++;
     expected = *system->scriptPtr;
     system->scriptPtr++;

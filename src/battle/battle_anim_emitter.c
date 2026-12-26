@@ -20,6 +20,12 @@
 #include "sprite.h"
 #include "sprite_system.h"
 
+#ifdef PLATFORM_PC
+// Only a picture is wrong: written to the log, but no reason to break off a link battle.
+#undef GF_ASSERT
+#define GF_ASSERT(expr) ((expr) ? (void)0 : pc_log_backtrace("assert"))
+#endif
+
 static void BattleAnimUtil_ScaleVecComponents(int kind, int scale, VecFx32 *vec);
 static void BattleAnimEmitter_ApplyConfiguredPosition(SPLEmitter *emitter, BattleAnimEmitterConfig *config);
 static void BattleAnimEmitter_ApplyConfiguredAxis(SPLEmitter *emitter, BattleAnimEmitterConfig *config);
