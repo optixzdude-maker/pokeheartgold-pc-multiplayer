@@ -135,11 +135,11 @@ fullscreen; close the window to quit. Soft reset: L+R+Start+Select.
 
 At the bottom right, with the mouse:
 
-- **Settings**: volume, dialogue speed (`Fast` by default; `Original` follows
-  TEXT SPEED in the game's options), Exp. All, full screen.
+- **Settings**: volume, sound, dialogue speed (**Fast** by default; **Normal** follows
+  TEXT SPEED in the game's options), Exp. All, visible wild Pokemon, full screen.
 - **Controls**: two pages, **Keyboard** and **Controller**. Click a line, then press
   the new key, or the new button on the gamepad (Esc cancels). One already in use
-  changes places with the old one. **Reset all** brings the defaults back.
+  changes places with the old one. **Reset** brings the defaults back.
 - **Online**: name, server, password, who is online.
 
 **Exp. All** (on by default): each Pokemon that fought gets all the Exp. Points,
@@ -152,6 +152,18 @@ Flash are in the menu of every Pokemon in the team.
 Choices are kept in `config.ini`, where everything else can be set too. With the
 other screen layouts (F9) there is no room for this area: F6 shows it over the
 top screen.
+
+The area, the Online tab and the messages look like the game's options screen and
+use its font, read from your ROM.
+
+### New Pokemon (expansion pack)
+
+Generations 5 to 9 and Mega Evolution need the file `expansion.pak` next to the
+game. Double-click **`get-expansion.bat`** (Linux: `./get-expansion.sh`, needs
+Python 3.11 or later) and wait: it downloads the pictures, sounds and data from
+the project hg-engine, makes the file (54 MB) and deletes the rest. Everybody gets
+the same file, as playing together needs. Then start the game again; the Settings
+tab says whether the pack is installed. Free to use with credit, never for money.
 
 ### Limitations
 

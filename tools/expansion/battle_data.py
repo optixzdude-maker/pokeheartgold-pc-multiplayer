@@ -132,6 +132,11 @@ TERRAIN_COLOR = {"GRASSY": "8, 31, 8", "MISTY": "31, 16, 31", "ELECTRIC": "31, 3
 SAME_EFFECT = {319: 164}
 
 
+def clang(cc, kind):
+    """The command: clang, or the one inside of zig (kind: cc or clang)."""
+    return [cc, kind] if pathlib.Path(cc).stem == "zig" else [cc]
+
+
 class Scripts:
     """Assembles battle scripts with clang."""
 
@@ -176,7 +181,7 @@ class Scripts:
             text = '#include "constants/battle_constants.h"\n#include "own.h"\n.include "battle_commands.inc"\n.data\n_000:\n' + own + "\n"
         name.write_text(text)
         obj = name.with_suffix(".o")
-        r = subprocess.run([self.cc, "-target", "armv5te-none-eabi", "-c", "-x", "assembler-with-cpp", f"-I{self.dir}", f"-I{self.dir}/asm/include",
+        r = subprocess.run([*clang(self.cc, "clang"), "-target", "armv5te-none-eabi", "-c", "-x", "assembler-with-cpp", f"-I{self.dir}", f"-I{self.dir}/asm/include",
                             f"-I{self.hge}/include", f"-I{self.hge}", "-o", str(obj), str(name)], cwd=self.dir, capture_output=True, text=True)
         if r.returncode:
             return path, None, r.stderr[:300]
@@ -217,8 +222,7 @@ class Animations:
             p = hge / "armips/include" / f
             if p.exists():
                 self.scan(p.read_text(errors="replace"))
-        import glob
-        for f in glob.glob(str(hge / "include/constants/*.h")):
+        for f in sorted((hge / "include/constants").glob("*.h")):
             for n, v in re.findall(r"(?m)^#define\s+(\w+)\s+\(?\s*(\d+|0x[0-9A-Fa-f]+)\s*\)?\s*(?://.*)?$", open(f, errors="replace").read()):
                 self.names.setdefault(n, int(v, 0))
 

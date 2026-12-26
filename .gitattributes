@@ -25,3 +25,4 @@ Makefile text eol=lf
 *.narc binary diff=hex
 *.csv text eol=lf
 *.py text eol=lf
+*.bat text eol=crlf

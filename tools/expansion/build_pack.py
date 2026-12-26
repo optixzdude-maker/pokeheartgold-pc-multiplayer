@@ -2,7 +2,8 @@
 """Builds expansion.pak: the Pokemon of generations 5 and 6 and the Mega
 Evolutions, from a checkout of hg-engine (https://github.com/BluRosie/hg-engine).
 
-Usage: build_pack.py HG_ENGINE_DIR OUT.pak [--cc clang]
+Usage: build_pack.py HG_ENGINE_DIR OUT.pak [--cc clang]   (or the path of zig)
+Players run get_pack.py, which finds everything by itself.
 
 Nothing of hg-engine is kept in this repository; its terms are in its README:
 free to reuse with credit, never for money. The numbers of species, items,
@@ -112,11 +113,20 @@ def c_values(hge, cc, header, names):
     return {l.split()[0]: int(l.split()[1]) for l in run_c(hge, cc, code + "return 0;}").decode().splitlines()}
 
 
+# there, the output would be changed as text
+WINDOWS = """
+#ifdef _WIN32
+int _setmode(int, int);
+__attribute__((constructor)) static void binary(void) { _setmode(1, 0x8000); }
+#endif
+"""
+
+
 def run_c(hge, cc, code):
     with tempfile.TemporaryDirectory() as t:
-        src, exe = pathlib.Path(t) / "x.c", pathlib.Path(t) / "x"
-        src.write_text(code)
-        r = subprocess.run([cc, "-w", "-O0", "-fms-extensions", f"-I{hge}", f"-I{hge}/include", f"-I{hge}/data", "-o", str(exe), str(src)],
+        src, exe = pathlib.Path(t) / "x.c", pathlib.Path(t) / "x.exe"
+        src.write_text(code + WINDOWS)
+        r = subprocess.run([*battle_data.clang(cc, "cc"), *(["-mno-ms-bitfields"] if sys.platform == "win32" else []), "-w", "-O0", "-fms-extensions", f"-I{hge}", f"-I{hge}/include", f"-I{hge}/data", "-o", str(exe), str(src)],
                            capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stderr[:3000])
@@ -155,7 +165,8 @@ int main(void) {{ for (unsigned i = 0; i < sizeof {symbol}; i++) putchar(((const
 class Charmap:
     def __init__(self):
         self.map = {}
-        for line in (ROOT / "charmap.txt").read_text(encoding="utf-8").splitlines():
+        here = pathlib.Path(__file__).resolve().parent / "charmap.txt"   # in the download of the game
+        for line in (here if here.exists() else ROOT / "charmap.txt").read_text(encoding="utf-8").splitlines():
             m = re.match(r"\s*([0-9A-Fa-f]{4})=(.)$", line.split("//")[0] if not line.strip().startswith("/") else "")
             if m:
                 self.map.setdefault(m[2], int(m[1], 16))
@@ -728,5 +739,5 @@ def main():
 if __name__ == "__main__":
     EXP = b""
     if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
-        EXP = raw_table(pathlib.Path(sys.argv[1]).resolve(), "clang", "BaseExperienceTable", "BaseExperienceTable")
+        EXP = raw_table(pathlib.Path(sys.argv[1]).resolve(), sys.argv[sys.argv.index("--cc") + 1] if "--cc" in sys.argv else "clang", "BaseExperienceTable", "BaseExperienceTable")
     main()

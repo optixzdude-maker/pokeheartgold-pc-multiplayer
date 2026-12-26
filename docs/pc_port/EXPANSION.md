@@ -161,12 +161,23 @@ Zone, Bug-Catching Contest, fishing, Headbutt and Rock Smash are as they were.
 | Terapagos | Route 2 | 65 |
 | Pecharunt | Route 3 | 65 |
 
-## Building the file
+## Getting the file
+
+Players: `get-expansion.bat` (Windows) or `get-expansion.sh` (Linux) in the
+download of the game. They run `tools/expansion/get_pack.py`: hg-engine, always at
+the same commit, a portable Python and compiler in a temporary folder, then
+`build_pack.py`. The result must have the SHA-256 written in `get_pack.py`, so that
+everybody has the same file. The workflow `expansion-pack.yml` checks this on
+Windows and Linux, without keeping the file.
+
+By hand, with clang and Pillow (`pip install pillow`):
 
     git clone https://github.com/BluRosie/hg-engine
     python3 tools/expansion/build_pack.py hg-engine expansion.pak
 
-It needs clang and Pillow (`pip install pillow`). The pictures, sounds and data
-come from hg-engine by BluRosie and its contributors (their list: CREDITS.md of
-that repository). It may be reused with credit and **never for money**. The file
-is not part of this repository or its downloads.
+After a change of the builder, put the new SHA-256 in `get_pack.py`.
+
+The pictures, sounds and data come from hg-engine by BluRosie and its
+contributors (their list: CREDITS.md of that repository). It may be reused with
+credit and **never for money**. The file is not part of this repository or its
+downloads: it holds pictures and sounds of the Pokemon games.

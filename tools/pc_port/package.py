@@ -21,7 +21,7 @@ import sys
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-FORBIDDEN = (".nds", ".sav", ".narc", ".bin")   # never ship ROM data or saves
+FORBIDDEN = (".nds", ".sav", ".narc", ".bin", ".pak")   # never ship ROM data or saves
 
 
 def main():
@@ -69,6 +69,15 @@ def main():
 
     shutil.copy2(ROOT / "docs" / "pc_port" / "README_PC.md", folder / "README.txt")
     shutil.copy2(ROOT / "docs" / "pc_port" / "MULTIPLAYER.md", folder / "MULTIPLAYER.txt")
+    # what makes expansion.pak on the player's computer
+    pack = ROOT / "tools" / "expansion"
+    script = folder / ("get-expansion.bat" if os.name == "nt" else "get-expansion.sh")
+    shutil.copy2(pack / script.name, script)
+    script.chmod(0o755)
+    (folder / "expansion").mkdir()
+    for f in ("get_pack.py", "build_pack.py", "battle_data.py", "requirements.txt"):
+        shutil.copy2(pack / f, folder / "expansion" / f)
+    shutil.copy2(ROOT / "charmap.txt", folder / "expansion" / "charmap.txt")
     (folder / mods).mkdir()
     (folder / mods / "LISEZMOI-README.txt").write_text(
         "Fichiers de mod : meme chemin que dans la ROM (ex. a/0/1/2). Voir README.txt.\n"

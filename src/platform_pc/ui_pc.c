@@ -9,13 +9,14 @@
 #include <string.h>
 
 enum { TAB_SETTINGS, TAB_CONTROLS, TAB_ONLINE, TAB_COUNT };
-static const char *const k_tabs[TAB_COUNT] = { "Settings", "Controls", "Online" };
-#define TAB_H 20
+static const char *const k_tabs[TAB_COUNT] = { "SETTINGS", "CONTROLS", "ONLINE" };
+#define TAB_H 21
 
 static int  s_tab;
 static bool s_open;         /* over the top screen */
 static bool s_pressed;      /* the left button went down in the area */
 static bool s_on_slider;
+static int  s_mouse_x = -1, s_mouse_y = -1;   /* in the area, or -1 */
 
 /* -------------------------------------------------------------- drawing */
 
@@ -31,40 +32,155 @@ void ui_fill(uint32_t *fb, int x0, int y0, int w, int h, uint32_t c) {
     }
 }
 
-void ui_print(uint32_t *fb, int x, int y, const char *s, size_t n, uint32_t c) {
-    for (size_t i = 0; i < n && s[i] != '\0'; i++, x += UI_GLYPH) {
-        const uint8_t *g = k_mp_font[s[i] >= 0x20 && s[i] <= 0x7E ? s[i] - 0x20 : '?' - 0x20];
-        for (int row = 0; row < UI_GLYPH; row++) {
-            for (int col = 0; col < UI_GLYPH; col++) {
-                if (g[row] >> col & 1) {
-                    ui_fill(fb, x + col, y + row, 1, 1, c);
-                }
+/* The font of the game's menus, member 0 of a/0/1/6: glyphs of 2x2 tiles with
+ * 2 bits per pixel (1: ink, 2: shadow), then their widths. */
+static const uint8_t *game_font(uint32_t *widths, uint32_t *count) {
+    static uint8_t *s_font;
+    static uint32_t s_size, s_header[3];
+    static bool s_tried;
+    if (!s_tried && pc_fs_root_count() > 0) {
+        PcNarc narc;
+        s_tried = true;
+        if (pc_narc_open(&narc, "a/0/1/6")) {
+            s_font = pc_narc_load_member(&narc, 0, &s_size);
+            pc_narc_close(&narc);
+        }
+        if (s_font != NULL) {
+            memcpy(s_header, s_font, s_size < sizeof s_header ? 0 : sizeof s_header);
+            if (s_header[0] < 16 || s_size < s_header[0] || s_header[2] > (s_size - s_header[0]) / 65
+                || s_header[1] > s_size - s_header[2]) {
+                pc_os_free(s_font);
+                s_font = NULL;
             }
         }
     }
+    if (s_font == NULL) {
+        return NULL;
+    }
+    *widths = s_header[1];
+    *count = s_header[2];
+    return s_font;
 }
 
-void ui_box(uint32_t *fb, int x, int y, int w, int h) {
-    ui_fill(fb, x, y, w, h, UI_EDGE);
-    ui_fill(fb, x + 1, y + 1, w - 2, h - 2, UI_BOX);
+/* ASCII to the glyphs of the game (charmap.txt, less 1). */
+static uint32_t glyph_of(char c) {
+    static const char signs[] = " !?,./'\"()+-*#=&~:;@%$_";
+    static const uint16_t codes[] = { 0x1DE, 0x1AB, 0x1AC, 0x1AD, 0x1AE, 0x1B1, 0x1B3, 0x1B4, 0x1B9, 0x1BA, 0x1BD, 0x1BE,
+        0x1BF, 0x1C0, 0x1C1, 0x1C2, 0x1C3, 0x1C4, 0x1C5, 0x1D0, 0x1D2, 0x1A8, 0x1E9 };
+    _Static_assert(sizeof signs - 1 == sizeof codes / sizeof codes[0], "one code per character");
+    if (c >= 'A' && c <= 'Z') return 0x12A + (uint32_t)(c - 'A');
+    if (c >= 'a' && c <= 'z') return 0x144 + (uint32_t)(c - 'a');
+    if (c >= '0' && c <= '9') return 0x120 + (uint32_t)(c - '0');
+    const char *p = c != '\0' ? strchr(signs, c) : NULL;
+    return (p != NULL ? codes[p - signs] : 0x1AC) - 1u;
 }
 
-void ui_button(uint32_t *fb, const UiRect *r, const char *label, bool lit) {
-    ui_fill(fb, r->x, r->y, r->w, r->h, lit ? UI_TITLE : UI_FIELD);
-    ui_print(fb, r->x + (r->w - (int)strlen(label) * UI_GLYPH) / 2, r->y + (r->h - UI_GLYPH + 1) / 2, label, 99,
-             lit ? UI_BOX : UI_TEXT);
+static void dot(uint32_t *fb, int x, int y, uint32_t c) {
+    if (x >= 0 && y >= 0 && x < PC_SCREEN_W && y < PC_SCREEN_H) {
+        fb[y * PC_SCREEN_W + x] = c;
+    }
+}
+
+/* Draws when fb is not NULL. Without the game's font, the one of the port. */
+static int put_text(uint32_t *fb, int x, int y, const char *s, size_t n, uint32_t c) {
+    uint32_t widths = 0, count = 0;
+    const uint8_t *font = game_font(&widths, &count);
+    for (size_t i = 0; i < n && s[i] != '\0'; i++) {
+        uint32_t g = glyph_of(s[i]);
+        if (font == NULL || g >= count) {
+            const uint8_t *rows = k_mp_font[s[i] >= 0x20 && s[i] <= 0x7E ? s[i] - 0x20 : '?' - 0x20];
+            for (int k = 0; fb != NULL && k < 64; k++) {
+                if (rows[k / 8] >> k % 8 & 1) dot(fb, x + k % 8, y + 4 + k / 8, c);
+            }
+            x += 8;
+            continue;
+        }
+        const uint8_t *tiles = font + 16 + g * 64;
+        for (int k = 0; fb != NULL && k < 256; k++) {
+            int px = k % 16, py = k / 16;
+            const uint8_t *row = tiles + (py / 8 * 2 + px / 8) * 16 + py % 8 * 2;
+            int v = (row[0] | row[1] << 8) >> (14 - px % 8 * 2) & 3;
+            if (v == 1 || v == 2) dot(fb, x + px, y + py, v == 1 ? c : UI_SHADOW);
+        }
+        x += font[widths + g];
+    }
+    return x;
+}
+
+int ui_print(uint32_t *fb, int x, int y, const char *s, size_t n, uint32_t c) {
+    return put_text(fb, x, y, s, n, c);
+}
+
+int ui_text_width(const char *s, size_t n) {
+    return put_text(NULL, 0, 0, s, n, 0);
+}
+
+bool ui_hover(int x, int y, int w, int h) {
+    const UiRect r = { x, y, w, h };
+    return ui_inside(&r, s_mouse_x, s_mouse_y);
+}
+
+void ui_red_frame(uint32_t *fb, int x, int y, int w, int h) {
+    ui_fill(fb, x + 1, y, w - 2, 3, UI_RED);
+    ui_fill(fb, x + 1, y + h - 3, w - 2, 3, UI_RED);
+    ui_fill(fb, x, y + 1, 3, h - 2, UI_RED);
+    ui_fill(fb, x + w - 3, y + 1, 3, h - 2, UI_RED);
+}
+
+void ui_row(uint32_t *fb, int x, int y, int w, int h, int n, bool split) {
+    const uint32_t light = UI_RGB(74, 165, 239), middle = UI_RGB(57, 148, 214), dark = UI_RGB(49, 123, 181);
+    ui_fill(fb, x, y, w, h, UI_LINE);
+    ui_fill(fb, x + 1, y + 1, w - 2, h - 1, n % 2 == 0 ? (split ? light : middle) : (split ? middle : dark));
+    if (split) {
+        ui_fill(fb, x + 1, y + 1, UI_LABEL - x - 1, h - 1, n % 2 == 0 ? middle : dark);
+        ui_fill(fb, UI_LABEL - 2, y + 1, 2, h - 1, n % 2 == 0 ? UI_RGB(66, 156, 231) : UI_RGB(57, 132, 198));
+    }
+}
+
+void ui_button(uint32_t *fb, const UiRect *r, const char *label, UiButton style) {
+    static const uint32_t k_shades[3][3] = {   /* upper half, middle, lower half */
+        { UI_RGB(132, 173, 189), UI_RGB(115, 156, 165), UI_RGB(99, 132, 140) },
+        { UI_WHITE, UI_WHITE, UI_WHITE },
+        { UI_RGB(33, 123, 231), UI_RGB(24, 90, 214), UI_RGB(24, 66, 189) },
+    };
+    const uint32_t *shade = k_shades[style];
+    uint32_t edge = style == UI_BUTTON_BLUE ? UI_RGB(57, 57, 57) : UI_LINE;
+    int x = r->x, y = r->y, w = r->w, h = r->h, half = (h - 4) / 2;
+    ui_fill(fb, x + 1, y, w - 2, h, edge);
+    ui_fill(fb, x, y + 1, w, h - 2, edge);
+    ui_fill(fb, x + 2, y + 2, w - 4, half - 1, shade[0]);
+    ui_fill(fb, x + 2, y + 1 + half, w - 4, 2, shade[1]);
+    ui_fill(fb, x + 2, y + 3 + half, w - 4, h - 5 - half, shade[2]);
+    for (int i = 0; i < 4; i++) {   /* rounded inside too */
+        dot(fb, i % 2 ? x + w - 3 : x + 2, i / 2 ? y + h - 3 : y + 2, style == UI_BUTTON_CHOSEN ? UI_SHADOW : shade[1]);
+    }
+    if (style == UI_BUTTON_CHOSEN) {   /* the arrow of the chosen button */
+        int cy = y + h / 2;
+        for (int i = 0; i < 6; i++) ui_fill(fb, x - 6 + i, cy - 7 + i, 1, 13 - 2 * i, UI_LINE);
+        for (int i = 0; i < 5; i++) ui_fill(fb, x - 5 + i, cy - 5 + i, 1, 9 - 2 * i, UI_WHITE);
+    } else if (ui_hover(x, y, w, h)) {
+        ui_fill(fb, x + 2, y + 2, w - 4, 1, UI_WHITE);
+    }
+    ui_print(fb, x + (w - ui_text_width(label, 99) + 1) / 2, y + (h - 16) / 2, label, 99,
+             style == UI_BUTTON_CHOSEN ? UI_INK : UI_WHITE);
 }
 
 /* ------------------------------------------------------------- settings */
 
-static const UiRect k_slider = { 12, 44, 168, 16 };
-static const UiRect k_mute = { 192, 42, 54, 20 };
-static const UiRect k_speed[3] = { { 12, 84, 74, 20 }, { 91, 84, 74, 20 }, { 170, 84, 74, 20 } };
-static const char *const k_speed_names[3] = { "Original", "Fast", "Instant" };
+enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_WILD, ROW_FULL, ROW_COUNT };
+static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "VISIBLE WILDS", "FULL SCREEN" };
+#define ROW_Y(n) (UI_TOP + (n) * UI_ROW)
+static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 4, 106, 17 };
+static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 3, 44, 20 }, { 162, ROW_Y(ROW_SPEED) + 3, 31, 20 },
+                                   { 200, ROW_Y(ROW_SPEED) + 3, 51, 20 } };
+static const char *const k_speed_names[3] = { "NORMAL", "FAST", "INSTANT" };
 static const char *const k_speed_values[3] = { "original", "fast", "instant" };
-static const UiRect k_exp[2] = { { 134, 110, 52, 18 }, { 192, 110, 52, 18 } };
-static const UiRect k_wild[2] = { { 134, 132, 52, 18 }, { 192, 132, 52, 18 } };
-static const UiRect k_full[2] = { { 134, 154, 52, 18 }, { 192, 154, 52, 18 } };
+/* ON and OFF of a row */
+static const UiRect k_switch[2] = { { 112, 3, 38, 20 }, { 160, 3, 38, 20 } };
+
+static bool on_switch(int row, int i, int x, int y) {
+    return ui_inside(&k_switch[i], x, y - ROW_Y(row));
+}
 
 static void save_volume(int volume) {
     char text[8];
@@ -85,16 +201,28 @@ static void click_settings(int x, int y) {
     if (ui_inside(&k_slider, x, y)) {
         s_on_slider = true;
         drag_volume(x);
-    } else if (ui_inside(&k_mute, x, y)) {
-        pc_audio_set_muted(!pc_audio_muted());
     }
     for (int i = 0; i < 3; i++) {
         if (ui_inside(&k_speed[i], x, y)) pc_config_set("options", "text_speed", k_speed_values[i]);
     }
     for (int i = 0; i < 2; i++) {
-        if (ui_inside(&k_exp[i], x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
-        if (ui_inside(&k_wild[i], x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
-        if (ui_inside(&k_full[i], x, y) && pc_gfx_fullscreen() != (i == 0)) pc_gfx_toggle_fullscreen();
+        if (on_switch(ROW_SOUND, i, x, y)) pc_audio_set_muted(i == 1);
+        if (on_switch(ROW_EXP, i, x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
+        if (on_switch(ROW_WILD, i, x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
+        if (on_switch(ROW_FULL, i, x, y) && pc_gfx_fullscreen() != (i == 0)) pc_gfx_toggle_fullscreen();
+    }
+}
+
+static bool s_pack;
+
+void ui_set_pack(bool installed) {
+    s_pack = installed;
+}
+
+static void draw_switch(uint32_t *fb, int row, bool on) {
+    for (int i = 1; i >= 0; i--) {
+        const UiRect r = { k_switch[i].x, ROW_Y(row) + k_switch[i].y, k_switch[i].w, k_switch[i].h };
+        ui_button(fb, &r, i == 0 ? "ON" : "OFF", on == (i == 0) ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
 }
 
@@ -102,25 +230,28 @@ static void draw_settings(uint32_t *fb) {
     const PcConfig *cfg = pc_config();
     char text[24];
     int volume = s_volume >= 0 ? s_volume : cfg->volume;
-    bool muted = pc_audio_muted();
-    snprintf(text, sizeof text, "Volume  %d%%", volume);
-    ui_print(fb, 12, 30, text, 99, UI_TEXT);
-    int knob = k_slider.x + volume * (k_slider.w - 1) / 100;
-    ui_fill(fb, k_slider.x, k_slider.y + 5, k_slider.w, 6, UI_FIELD);
-    ui_fill(fb, k_slider.x, k_slider.y + 5, knob - k_slider.x, 6, muted ? UI_DIM : UI_TITLE);
-    ui_fill(fb, knob - 3, k_slider.y, 7, k_slider.h, UI_TEXT);
-    ui_button(fb, &k_mute, muted ? "Muted" : "Mute", muted);
-    ui_print(fb, 12, 71, "Dialogue speed", 99, UI_TEXT);
-    for (int i = 0; i < 3; i++) {
-        ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i);
+    for (int i = 0; i < ROW_COUNT; i++) {
+        ui_row(fb, 3, ROW_Y(i), 250, UI_ROW, i, true);
+        ui_print(fb, 12, ROW_Y(i) + 5, k_rows[i], 99, UI_WHITE);
     }
-    ui_print(fb, 12, 115, "Exp. All", 99, UI_TEXT);
-    ui_print(fb, 12, 137, "Visible wilds", 99, UI_TEXT);
-    ui_print(fb, 12, 159, "Full screen", 99, UI_TEXT);
-    for (int i = 0; i < 2; i++) {
-        ui_button(fb, &k_exp[i], i == 0 ? "On" : "Off", cfg->expAll == (i == 0));
-        ui_button(fb, &k_wild[i], i == 0 ? "On" : "Off", cfg->visibleEncounters == (i == 0));
-        ui_button(fb, &k_full[i], i == 0 ? "On" : "Off", pc_gfx_fullscreen() == (i == 0));
+    int knob = k_slider.x + volume * (k_slider.w - 1) / 100, y = k_slider.y;
+    ui_fill(fb, k_slider.x - 2, y + 4, k_slider.w + 4, 9, UI_LINE);
+    ui_fill(fb, k_slider.x, y + 6, k_slider.w, 5, UI_RGB(99, 132, 140));
+    ui_fill(fb, k_slider.x, y + 6, knob - k_slider.x, 5, pc_audio_muted() ? UI_SHADOW : UI_WHITE);
+    const UiRect grip = { knob - 5, y, 11, 17 };
+    ui_button(fb, &grip, "", UI_BUTTON_GREY);
+    snprintf(text, sizeof text, "%d", volume);
+    ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 5, text, 99, UI_WHITE);
+    for (int i = 0; i < 3; i++) {
+        ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
+    }
+    draw_switch(fb, ROW_SOUND, !pc_audio_muted());
+    draw_switch(fb, ROW_EXP, cfg->expAll);
+    draw_switch(fb, ROW_WILD, cfg->visibleEncounters);
+    draw_switch(fb, ROW_FULL, pc_gfx_fullscreen());
+    ui_print(fb, 8, 173, s_pack ? "Expansion pack: installed" : "New Pokemon: run get-expansion", 99, UI_WHITE);
+    for (int i = 0; i < ROW_COUNT; i++) {
+        if (ui_hover(0, ROW_Y(i), PC_SCREEN_W, UI_ROW)) ui_red_frame(fb, 0, ROW_Y(i) - 2, PC_SCREEN_W, UI_ROW + 4);
     }
 }
 
@@ -136,25 +267,28 @@ static void key_name(int32_t key, char *out, size_t n) {
     for (size_t i = 0; i < SDL_arraysize(shorter); i++) {
         if (strcmp(name, shorter[i][0]) == 0) name = shorter[i][1];
     }
-    snprintf(out, n, "%.6s", name);
+    snprintf(out, n, "%.7s", name);
+    for (; *out != '\0'; out++) {
+        if (*out >= 'a' && *out <= 'z') *out -= 'a' - 'A';
+    }
 }
 
 typedef struct { const char *label; bool hotkey; int index; } Control;
 static const Control k_controls[2][12] = {
     { { "A", false, 0 }, { "B", false, 1 }, { "X", false, 10 }, { "Y", false, 11 }, { "L", false, 9 }, { "R", false, 8 },
-      { "Start", false, 3 }, { "Select", false, 2 }, { "Up", false, 6 }, { "Down", false, 7 }, { "Left", false, 5 },
-      { "Right", false, 4 } },
-    { { "Speed up", true, PC_HOTKEY_FAST_FORWARD }, { "Stay fast", true, PC_HOTKEY_FAST_FORWARD_TOGGLE },
-      { "Mute", true, PC_HOTKEY_MUTE }, { "Online", true, PC_HOTKEY_MULTIPLAYER }, { "Filter", true, PC_HOTKEY_FILTER },
-      { "Screens", true, PC_HOTKEY_SWAP_SCREENS }, { "Full", true, PC_HOTKEY_FULLSCREEN },
-      { "Picture", true, PC_HOTKEY_SCREENSHOT } },
+      { "START", false, 3 }, { "SELECT", false, 2 }, { "UP", false, 6 }, { "DOWN", false, 7 }, { "LEFT", false, 5 },
+      { "RIGHT", false, 4 } },
+    { { "SPEED UP", true, PC_HOTKEY_FAST_FORWARD }, { "STAY FAST", true, PC_HOTKEY_FAST_FORWARD_TOGGLE },
+      { "MUTE", true, PC_HOTKEY_MUTE }, { "ONLINE", true, PC_HOTKEY_MULTIPLAYER }, { "FILTER", true, PC_HOTKEY_FILTER },
+      { "SWAP SCREENS", true, PC_HOTKEY_SWAP_SCREENS }, { "FULL SCREEN", true, PC_HOTKEY_FULLSCREEN },
+      { "PICTURE", true, PC_HOTKEY_SCREENSHOT } },
 };
 static const int k_control_count[2] = { 12, 8 };
-static const UiRect k_columns[2] = { { 8, 42, 116, 12 * 12 }, { 128, 42, 122, 8 * 12 } };
-static const UiRect k_pages[2] = { { 8, 23, 116, 15 }, { 128, 23, 122, 15 } };
-static const char *const k_page_names[2] = { "Keyboard", "Controller" };
+static const UiRect k_columns[2] = { { 3, UI_TOP, 122, 12 * 12 }, { 128, UI_TOP, 125, 8 * 12 } };
+static const UiRect k_pages[2] = { { 8, 171, 72, 20 }, { 88, 171, 84, 20 } };
+static const char *const k_page_names[2] = { "KEYBOARD", "CONTROLLER" };
 static int s_page;   /* 1: the buttons of a gamepad */
-static const UiRect k_reset = { 132, 168, 112, 18 };
+static const UiRect k_reset = { 188, 171, 60, 20 };
 static const Control *s_waiting;   /* the next key pressed is for this one */
 static bool s_refused;
 
@@ -215,52 +349,64 @@ static bool control_event(const SDL_Event *ev) {
 }
 
 static const char *pad_button_name(int button) {
-    static const char *const names[] = { "A", "B", "X", "Y", "Back", "Guide", "Start", "L3", "R3", "LB", "RB",
-                                         "Up", "Down", "Left", "Right" };
+    static const char *const names[] = { "A", "B", "X", "Y", "BACK", "GUIDE", "START", "L3", "R3", "LB", "RB",
+                                         "UP", "DOWN", "LEFT", "RIGHT" };
     return button == PC_PAD_TRIGGER_LEFT ? "LT" : button == PC_PAD_TRIGGER_RIGHT ? "RT"
-         : button >= 0 && button < (int)SDL_arraysize(names) ? names[button] : button >= 0 ? "Extra" : "-";
+         : button >= 0 && button < (int)SDL_arraysize(names) ? names[button] : button >= 0 ? "EXTRA" : "-";
 }
 
 static void draw_controls(uint32_t *fb) {
     const PcConfig *cfg = pc_config();
     char name[8];
-    for (int i = 0; i < 2; i++) ui_button(fb, &k_pages[i], k_page_names[i], s_page == i);
-    if (s_page == 1) {
-        const char *pad = pc_input_pad_name();
-        if (pad != NULL) {
-            ui_print(fb, 132, 46, "Connected:", 99, UI_DIM);
-            for (int i = 0; i < 3 && i * 14 < (int)strlen(pad); i++) ui_print(fb, 132, 58 + i * 10, pad + i * 14, 14, UI_TEXT);
-        } else {
-            ui_print(fb, 132, 46, "No controller", 99, UI_TITLE);
-            ui_print(fb, 132, 58, "found. Plug it", 99, UI_DIM);
-            ui_print(fb, 132, 68, "in and it will", 99, UI_DIM);
-            ui_print(fb, 132, 78, "show up here.", 99, UI_DIM);
+    int columns = s_page == 0 ? 2 : 1;
+    ui_row(fb, 128, UI_TOP, 125, 144, 0, false);   /* free part of the right column */
+    for (int c = 0; c < columns; c++) {
+        const UiRect *r = &k_columns[c];
+        ui_row(fb, r->x, r->y, r->w, r->h, 0, false);
+        for (int i = 0; i < k_control_count[c]; i += 2) {
+            ui_fill(fb, r->x + 1, r->y + i * 12 + (i == 0), r->w - 2, 12 - (i == 0), UI_RGB(49, 123, 181));
         }
-        ui_print(fb, 132, 106, "The left stick", 99, UI_DIM);
-        ui_print(fb, 132, 116, "also moves you.", 99, UI_DIM);
     }
-    for (int c = 0; c < (s_page == 0 ? 2 : 1); c++) {
+    for (int c = 0; c < columns; c++) {   /* below the texts: the lines are narrow */
+        const UiRect *r = &k_columns[c];
+        for (int i = 0; i < k_control_count[c]; i++) {
+            if (&k_controls[c][i] == s_waiting || (s_waiting == NULL && ui_hover(r->x, r->y + i * 12, r->w, 12))) {
+                ui_red_frame(fb, r->x - 2, r->y + i * 12 - 3, r->w + 4, 18);
+            }
+        }
+    }
+    for (int c = 0; c < columns; c++) {
+        const UiRect *r = &k_columns[c];
         for (int i = 0; i < k_control_count[c]; i++) {
             const Control *k = &k_controls[c][i];
-            int y = 44 + i * 12;
+            int y = r->y + i * 12 - 2;
             if (k == s_waiting) {
-                ui_fill(fb, k_columns[c].x, y - 2, k_columns[c].w, 12, UI_FIELD);
                 snprintf(name, sizeof name, "?");
             } else if (s_page == 1) {
                 snprintf(name, sizeof name, "%s", pad_button_name(cfg->pad[k->index][0]));
             } else {
                 key_name(k->hotkey ? cfg->hotkeys[k->index][0] : cfg->keys[k->index][0], name, sizeof name);
             }
-            ui_print(fb, k_columns[c].x + 4, y, k->label, 99, UI_DIM);
-            ui_print(fb, c == 0 ? 68 : 208, y, name, c == 0 ? 6 : 5, k == s_waiting ? UI_TITLE : UI_TEXT);
+            ui_print(fb, r->x + 5, y, k->label, 99, UI_WHITE);
+            ui_print(fb, r->x + r->w - 5 - ui_text_width(name, 99), y, name, 99, UI_WHITE);
         }
     }
-    if (s_waiting != NULL) {
-        ui_print(fb, 132, 154, s_refused ? "Another key" : s_page == 1 ? "Press a button" : "Press a key", 99, UI_TITLE);
-    } else {
-        ui_print(fb, 132, 154, "Click to edit", 99, UI_DIM);
+    if (s_page == 1) {
+        const char *pad = pc_input_pad_name();
+        ui_print(fb, 134, 28, pad != NULL ? "CONNECTED:" : "NO CONTROLLER", 99, UI_WHITE);
+        if (pad != NULL) {
+            for (int i = 0; i < 3 && i * 16 < (int)strlen(pad); i++) ui_print(fb, 134, 44 + i * 14, pad + i * 16, 16, UI_WHITE);
+        } else {
+            ui_print(fb, 134, 44, "Plug it in and it", 99, UI_WHITE);
+            ui_print(fb, 134, 58, "will show up here.", 99, UI_WHITE);
+        }
+        ui_print(fb, 134, 92, "The left stick also", 99, UI_WHITE);
+        ui_print(fb, 134, 106, "moves you.", 99, UI_WHITE);
     }
-    ui_button(fb, &k_reset, "Reset all", false);
+    ui_print(fb, 134, 126, s_waiting == NULL ? "Click a line to" : s_refused ? "That key is taken:" : s_page == 1 ? "Press a button" : "Press a key", 99, UI_WHITE);
+    ui_print(fb, 134, 140, s_waiting == NULL ? "change it." : s_refused ? "press another one." : "(Esc: stop).", 99, UI_WHITE);
+    for (int i = 0; i < 2; i++) ui_button(fb, &k_pages[i], k_page_names[i], s_page == i ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
+    ui_button(fb, &k_reset, "RESET", UI_BUTTON_BLUE);
 }
 
 /* ----------------------------------------------------------------- area */
@@ -334,6 +480,9 @@ bool ui_event(const SDL_Event *ev) {
         press(x, y);
         return true;
     case SDL_MOUSEMOTION:
+        if (!shown() || !pc_gfx_window_to_ui(ev->motion.x, ev->motion.y, &s_mouse_x, &s_mouse_y)) {
+            s_mouse_x = s_mouse_y = -1;
+        }
         if (s_on_slider) {
             pc_gfx_window_to_ui(ev->motion.x, ev->motion.y, &x, &y);   /* also outside of the area */
             drag_volume(x);
@@ -364,6 +513,7 @@ static void test_clicks(void) {
         if (n < 3 || frame > s_frame) {
             break;
         }
+        s_mouse_x = x, s_mouse_y = y;
         press(x, y);
         if (n == 4 && s_on_slider) {
             drag_volume(x2);
@@ -376,20 +526,37 @@ static void test_clicks(void) {
     }
 }
 
+/* Test hook: PHG_DUMP_UI=N saves the area to ui.png at the N-th drawing. */
+static void dump_area(const uint32_t *fb) {
+    static long s_at = -1, s_count;
+    if (s_at == -1) {
+        const char *e = getenv("PHG_DUMP_UI");
+        s_at = e != NULL ? strtol(e, NULL, 10) : 0;
+    }
+    if (s_at > 0 && ++s_count == s_at) {
+        pc_write_png("ui.png", fb, PC_SCREEN_W, PC_SCREEN_H);
+    }
+}
+
 void ui_draw(uint32_t *fb) {
     test_clicks();
-    ui_fill(fb, 0, 0, PC_SCREEN_W, PC_SCREEN_H, UI_BOX);
+    ui_fill(fb, 0, 0, PC_SCREEN_W, TAB_H, UI_RGB(231, 239, 239));
+    ui_fill(fb, 0, TAB_H, PC_SCREEN_W, UI_TOP + 6 * UI_ROW + 3 - TAB_H, UI_PANEL);
+    ui_fill(fb, 0, UI_TOP + 6 * UI_ROW + 3, PC_SCREEN_W, PC_SCREEN_H, UI_STRIP);
     for (int i = 0; i < TAB_COUNT; i++) {
         int x0 = (i * PC_SCREEN_W + TAB_COUNT - 1) / TAB_COUNT, x1 = ((i + 1) * PC_SCREEN_W + TAB_COUNT - 1) / TAB_COUNT;
-        if (i != s_tab) {
-            ui_fill(fb, x0, 0, x1 - x0, TAB_H, UI_FIELD);
+        int y0 = i == s_tab ? 1 : 4;
+        uint32_t c = i == s_tab ? UI_PANEL : ui_hover(x0, 0, x1 - x0, TAB_H) ? UI_RGB(132, 157, 173) : UI_STRIP;
+        for (int k = 0; k < 4; k++) {   /* cut corner, as the title of the options screen */
+            ui_fill(fb, x0 + (i > 0), y0 + k, x1 - x0 - 4 + k - (i > 0), 1, c);
         }
-        ui_print(fb, x0 + (x1 - x0 - (int)strlen(k_tabs[i]) * UI_GLYPH) / 2, 7, k_tabs[i], 99,
-                 i == s_tab ? UI_TITLE : UI_DIM);
+        ui_fill(fb, x0 + (i > 0), y0 + 4, x1 - x0 - 1 - (i > 0), TAB_H - y0 - 4 + (i == s_tab), c);
+        ui_print(fb, x0 + (x1 - x0 - ui_text_width(k_tabs[i], 99)) / 2, i == s_tab ? 4 : 5, k_tabs[i], 99, UI_WHITE);
     }
     switch (s_tab) {
     case TAB_SETTINGS: draw_settings(fb); break;
     case TAB_CONTROLS: draw_controls(fb); break;
     default:           mp_ui_draw_tab(fb); break;
     }
+    dump_area(fb);
 }

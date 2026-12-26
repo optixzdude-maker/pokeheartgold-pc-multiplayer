@@ -1,0 +1,36 @@
+# Checks that players can make expansion.pak with the script of the download,
+# and that everybody gets the same file. The pack itself is never uploaded.
+name: Expansion pack
+
+on:
+  push:
+    paths: ['tools/expansion/**', 'charmap.txt', '.github/workflows/expansion-pack.yml']
+  workflow_dispatch:
+
+jobs:
+  make:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, script: get-expansion.bat }
+          - { os: ubuntu-latest, script: get-expansion.sh }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: A folder like the download, with a space in its name
+        shell: bash
+        run: |
+          mkdir -p "my game/expansion"
+          cp tools/expansion/${{ matrix.script }} "my game/"
+          cp tools/expansion/{get_pack,build_pack,battle_data}.py tools/expansion/requirements.txt charmap.txt "my game/expansion/"
+      - name: Make the pack (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call "my game\get-expansion.bat"
+      - name: Make the pack (Linux)
+        if: runner.os == 'Linux'
+        run: '"./my game/get-expansion.sh"'
+      - name: It is there
+        shell: bash
+        run: test -s "my game/expansion.pak"

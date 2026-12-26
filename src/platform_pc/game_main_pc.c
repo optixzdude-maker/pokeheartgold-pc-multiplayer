@@ -41,6 +41,7 @@ void Mart_PcRegisterModTables(void);   /* scrcmd_mart.c */
 /* Level-2 mods: a missing patch file is the normal case (no mod). */
 void pc_expansion_load(void);   /* expansion.c */
 unsigned pc_expansion_id(void);
+void ui_set_pack(bool installed);   /* ui_pc.h */
 int pc_new_pokemon(void);              /* config_pc.c */
 void mp_client_set_pack(unsigned id);   /* mp/mp_client.c */
 
@@ -153,6 +154,7 @@ int main(int argc, char **argv) {
         pc_fatal("Nitro layer init failed (see log above)");
     }
     /* trainers have new Pokemon or not: the same for both players */
+    ui_set_pack(pc_expansion_id() != 0);
     mp_client_set_pack(pc_expansion_id() + (pc_expansion_id() != 0 && pc_new_pokemon() == 0));
     load_mod_patch(mod_patch, lang);
     pc_mp_start(mp_address, mp_password, mp_name);
