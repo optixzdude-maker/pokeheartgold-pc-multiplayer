@@ -37,6 +37,9 @@ struct FieldSystem *pc_test_field_system(void); // field_system.c: the running o
 #include "safari_zone_encounters.h"
 #include "swarm.h"
 #include "wild_encounter.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/overworld_wild.h"
+#endif
 
 #define ENCOUNTER_TYPE_LAND       0
 #define ENCOUNTER_TYPE_SURFING    1
@@ -289,6 +292,12 @@ BOOL FieldSystem_PerformLandOrSurfEncounterCheck(FieldSystem *fieldSystem) {
         return FALSE;
     }
 
+#ifdef PLATFORM_PC
+    if (PcWild_IsActive(fieldSystem)) { // those are seen on the map
+        return FALSE;
+    }
+#endif
+
     SaveVarsFlags *saveVarsFlags = Save_VarsFlags_Get(fieldSystem->saveData);
     BOOL safariFlag = Save_VarsFlags_CheckSafariSysFlag(saveVarsFlags);
     BOOL bugContestFlag = Save_VarsFlags_CheckBugContestFlag(saveVarsFlags);
@@ -350,6 +359,72 @@ BOOL FieldSystem_PerformLandOrSurfEncounterCheck(FieldSystem *fieldSystem) {
     }
     return ret;
 }
+
+#ifdef PLATFORM_PC
+// For the wild Pokemon on the map (platform_pc/overworld_wild.c): as above, without the roaming ones.
+BOOL PcEncounter_Make(FieldSystem *fieldSystem, int x, int z, Pokemon *out) {
+    EncounterSlot encSlots[NUM_ENCOUNTERS_LAND];
+    EncounterGenState encounterGen;
+    BattleSetup *battleSetup;
+    u8 encounterType;
+    Party *party = SaveArray_Party_Get(fieldSystem->saveData);
+    u8 encounterRate = FieldSystem_GetTileEncounterTypeAndRate(fieldSystem, GetMetatileBehavior(fieldSystem, x, z), &encounterType);
+    BOOL found;
+
+    if (encounterRate == 0 || Party_GetCount(party) == 0) {
+        return FALSE;
+    }
+    EncounterData *encData = MapEvents_GetLoadedEncTable(fieldSystem);
+    Pokemon *leadMon = Party_GetMonByIndex(party, 0);
+    EncounterGenState_Init(fieldSystem, leadMon, encData, &encounterGen);
+    if (!RoamerSave_RepelNotInUse(Save_Roamers_Get(fieldSystem->saveData))) {
+        encounterGen.isRepel = TRUE;
+        encounterGen.level = GetMonData(GetFirstAliveMonInParty_CrashIfNone(party), MON_DATA_LEVEL, NULL);
+    }
+    encounterRate = ApplyAbilityEffectToEncounterRate(FALSE, encounterRate, &encounterGen, LocalFieldData_GetWeatherType(Save_LocalFieldData_Get(fieldSystem->saveData)), leadMon);
+    ApplyFluteEffectToEncounterRate(fieldSystem, &encounterRate);
+    ApplyLeadMonHeldItemEffectToEncounterRate(leadMon, &encounterRate);
+    int chance = encounterRate * 4 + 20; // caves have a low rate
+    if (GetRadioMusicPlayingSeq() == RADIO_MUSIC_SEQ_MARCH) {
+        chance *= 2;
+    } else if (GetRadioMusicPlayingSeq() == RADIO_MUSIC_SEQ_LULLABY) {
+        chance /= 2;
+    }
+    if ((int)LCRandRange(100) >= chance) {
+        return FALSE;
+    }
+    battleSetup = BattleSetup_New(HEAP_ID_FIELD2, BATTLE_TYPE_NONE);
+    BattleSetup_InitFromFieldSystem(battleSetup, fieldSystem);
+    if (encounterType == ENCOUNTER_TYPE_LAND) {
+        EncSlotArray_Init_Land(encData, encSlots);
+        EncSlots_Update_LandSwarm(fieldSystem, encData, &encSlots[0], &encSlots[1]);
+        EncSlotArray_Update_HoennSinnohSounds(fieldSystem, encData, encSlots);
+        found = FieldSystem_GenerateLandRegularEncounter(fieldSystem, leadMon, battleSetup, encData, encSlots, &encounterGen);
+    } else {
+        for (int i = 0; i < NUM_ENCOUNTERS_SURF; ++i) {
+            encSlots[i].species = encData->surfSlots[i].species;
+            encSlots[i].maxLevel = encData->surfSlots[i].level_max;
+            encSlots[i].minLevel = encData->surfSlots[i].level_min;
+        }
+        EncSlots_Update_SurfingSwarm(fieldSystem, encData, encSlots);
+        found = FieldSystem_GenerateSurfingEncounter(fieldSystem, leadMon, battleSetup, encSlots, &encounterGen, FALSE);
+    }
+    if (found) {
+        CopyPokemonToPokemon(Party_GetMonByIndex(battleSetup->party[BATTLER_ENEMY], 0), out);
+    }
+    BattleSetup_Delete(battleSetup);
+    return found;
+}
+
+void PcEncounter_Start(FieldSystem *fieldSystem, Pokemon *mon) {
+    BattleSetup *battleSetup = BattleSetup_New(HEAP_ID_FIELD2, BATTLE_TYPE_NONE);
+    BattleSetup_InitFromFieldSystem(battleSetup, fieldSystem);
+    Party_AddMon(battleSetup->party[BATTLER_ENEMY], mon);
+    FieldSystem_StartWildEncounter(fieldSystem, battleSetup);
+    fieldSystem->encounterInhibitSteps = 0;
+    fieldSystem->reverseTurnFrameSteps = 0;
+}
+#endif
 
 BOOL FieldSystem_PerformFishEncounterCheck(FieldSystem *fieldSystem, u8 rodType, BattleSetup **pBattleSetup) {
     EncounterSlot encSlots[NUM_ENCOUNTERS_LAND];

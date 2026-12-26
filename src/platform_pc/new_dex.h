@@ -24,4 +24,9 @@ int PcDex_Number(int species, BOOL national);
  * takes the ROM's, `size` bytes, frees it and gives another. */
 void *PcDex_Extend(void *data, int member, u32 *size, enum HeapID heapID);
 
+/* The areas of the Pokedex, given by a map of each, where the pack puts a species:
+ * added to a list of area numbers that ends with 0. `byPlace`: all maps that have
+ * the name of the area's map belong to it. */
+void PcDex_AddAreas(s32 **areas, s32 *count, int species, const u16 *areaMaps, int areaCount, BOOL byPlace, enum HeapID heapID);
+
 #endif /* PHG_NEW_DEX_H */
