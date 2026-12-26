@@ -32,30 +32,41 @@ Players who are connected need the same `expansion.pak`, or none, and the same
 version of the game. A save with new Pokemon needs the file: without it the game
 says so and stops, the save is not touched.
 
+- **Hidden Abilities**: about 1 in 10 wild Pokemon has its own.
+- **Terastal, Dynamax, Z-Moves**: START in the move menu goes through what is
+  possible now. One power (Mega Evolution counts) per trainer and battle.
+  Terastal needs the Tera Orb and Dynamax the Dynamax Band in the Bag; a Z-Move
+  needs the Z-Crystal of the move's type in the hands of the Pokemon. They are
+  sold with the Mega Stones. Gym Leaders and the like without a Mega Stone
+  Terastallize their last Pokemon from level 30 on.
+- **Evolutions with a condition**: Primeape uses Rage Fist 20 times; Pawmo,
+  Bramblin and Rellor walk 1000 steps as the first of the team; Galarian
+  Farfetch'd lands 3 critical hits in one battle; Sliggoo levels up in the rain
+  (or right after a battle with rain); Milcery levels up holding a sweet;
+  Bisharp beats 3 of its line, or reaches level 52.
+
+## Wild Pokemon on the map
+
+They walk about in the grass, in caves and on the water; touching one starts the
+battle with it. Random encounters are off then. Players on the same map see the
+same ones; who touches one fights alone and it is gone for the others. This works
+without `expansion.pak` too. `config.ini`, `[options]`, `visible_encounters = 0`
+or **Visible wilds** in the Settings area brings the original way back. Safari
+Zone, Bug-Catching Contest, fishing, Headbutt and Rock Smash are as they were.
+
 ## Simplified
 
-- Evolutions that depend on something this game has not got go by level, stone or
-  friendship: Bisharp, Bramblin, Charjabug (Thunderstone), Galarian Farfetch'd,
-  Gimmighoul, Milcery, Pawmo, Primeape, Rellor, Sliggoo and the like. Pokemon that
-  evolve by trade still do.
-- Parental Bond is one stronger hit. Desolate Land and Primordial Sea are the
-  ordinary sun and rain.
+- Dynamax halves the damage taken instead of doubling the HP; no Gigantamax.
+- Charjabug (Thunderstone), Gimmighoul (level) and Galarian Yamask (level) evolve
+  in a simpler way. Pokemon that evolve by trade still do.
+- Parental Bond is one stronger hit. Revival Blessing takes the first one that
+  fainted. Teatime is for berries that restore HP. Commander only raises stats.
 - Terrain has its effects, the picture of the battlefield does not change.
-- Moves that protect the whole team protect the user only; Spiky Shield and the
-  like do not hurt who touches them.
-- The numbers in the Pokedex go on after the last older one; the area page says
-  "unknown" for new Pokemon.
+- The numbers in the Pokedex go on after the last older one.
 
 ## Not there
 
-- Abilities without an effect: Illusion, Dancer, Receiver, Gulp Missile,
-  Commander, Opportunist, Cud Chew, Cheek Pouch, Ripen, Magician, Pickpocket,
-  Wimp Out, Emergency Exit, Aroma Veil, Corrosion, Quick Draw, Curious Medicine,
-  Mimicry, Battle Bond, Power Construct, RKS System, Tera Shift, Poison
-  Puppeteer, Mycelium Might. Hidden Abilities.
-- Moves that always fail: Magic Room, Trick-or-Treat, Forest's Curse, Ion Deluge,
-  Powder, Revival Blessing. Some others do only the main part of what they should.
-- Terastal, Dynamax, Z-Moves, Mega Stones as gifts in the story.
+- Ally Switch always fails. Ball Fetch does nothing.
 
 ## Where the legendary ones are
 
