@@ -13,6 +13,7 @@ are looked up before the archives of the ROM.
 import argparse
 import contextlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -22,7 +23,7 @@ import sys
 import tempfile
 import wave
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import battle_data
 
@@ -305,6 +306,39 @@ def item_icon(path):
     return ncgr(bytes(out), 0x0101, 4, 4, 0x10, 0)
 
 
+TYPE_COLOURS = {"Normal": 0xB8B0A0, "Fire": 0xF07030, "Water": 0x5088F0, "Electric": 0xF8D030, "Grass": 0x60C048, "Ice": 0x88D8E0, "Fighting": 0xC84030,
+                "Poison": 0xA848B0, "Ground": 0xD8B058, "Flying": 0xA8A0F8, "Psychic": 0xF86090, "Bug": 0xA8B828, "Rock": 0xA89040, "Ghost": 0x705898,
+                "Dragon": 0x7040F0, "Dark": 0x605048, "Steel": 0xA8A8C8, "Fairy": 0xF0A0C0}
+
+
+def own_icon(kind, colour=0xF04880):
+    """hg-engine has question marks for these: a crystal, a band, an orb."""
+    im = Image.new("P", (32, 32), 0)
+    c = [colour >> 16, colour >> 8 & 255, colour & 255]
+    light, dark = [(x + 255) // 2 for x in c], [x * 5 // 8 for x in c]
+    im.putpalette([0, 255, 0] + [40, 40, 56] + c + light + dark + [255, 255, 255] + [88, 88, 104] + [152, 152, 168])
+    d = ImageDraw.Draw(im)
+    if kind == "z":
+        d.polygon([(16, 4), (24, 10), (24, 22), (16, 28), (8, 22), (8, 10)], 2, 1)
+        d.polygon([(16, 5), (23, 10), (16, 14), (9, 10)], 3)
+        d.polygon([(23, 11), (23, 21), (16, 27), (16, 15)], 4)
+        d.line([(13, 14), (18, 14), (13, 20), (18, 20)], 5)
+    elif kind == "band":
+        d.ellipse((5, 9, 27, 26), 6, 1)
+        d.ellipse((9, 11, 23, 21), 0, 1)
+        d.ellipse((10, 16, 22, 28), 7, 1)
+        d.polygon([(16, 17), (18, 21), (21, 22), (18, 24), (16, 27), (14, 24), (11, 22), (14, 21)], 2)
+    else:
+        d.ellipse((5, 5, 27, 27), 6, 1)
+        d.ellipse((8, 8, 24, 24), 2, 1)
+        d.polygon([(16, 9), (22, 14), (16, 23), (10, 14)], 3)
+        d.polygon([(16, 14), (22, 14), (16, 23)], 5)
+        d.line([(10, 14), (16, 14), (16, 23)], 4)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out
+
+
 def model_builder(hge):
     """hg-engine's own tool for the walking sprites, with its converter replaced by ours."""
     spec = importlib.util.spec_from_file_location("btx", hge / "tools/overworld-btx.py")
@@ -425,6 +459,10 @@ def main():
     folder = {}
     for s, d in re.findall(r"pokemonpic/(\d+)-03\.NCGR: data/graphics/sprites/(\S+?)/male/front\.png", (hge / "data/graphics/pokegra.mk").read_text()):
         folder[int(s)] = hge / "data/graphics/sprites" / d
+
+    # hg-engine has no pictures of the other creams, but of the sweets: with each sweet its own form
+    for i, sweet in enumerate(("love", "berry", "clover", "flower", "star", "ribbon")):
+        folder[species["SPECIES_ALCREMIE_RUBY_CREAM"] + i] = hge / "data/graphics/sprites" / f"alcremie_{sweet}_sweet"
 
     def drawn(s):
         return s in folder and any(usable(folder[s] / x / "front.png") for x in ("male", "female"))
@@ -621,7 +659,7 @@ def main():
     # powers.c: what a trainer needs for the other powers
     kinds.update({FIRST_Z_CRYSTAL + i: "z" for i in range(18)})
     kinds.update({DYNAMAX_BAND: "band", TERA_ORB: "orb"})
-    price = {"mega": 9800, "z": 5000, "band": 10000, "orb": 10000}
+    price = {"mega": 9800, "z": 5000, "band": 9800, "orb": 9800}        # the shop has room for four digits
     for i, kind in sorted(kinds.items()):
         old = {HELD_RED_ORB: RED_ORB, HELD_BLUE_ORB: BLUE_ORB}.get(i, i)
         label = names_of_items[old]
@@ -649,7 +687,11 @@ def main():
         png = hge / "data/graphics/item" / f"{key}.png"
         if not png.exists() and m:
             png = hge / "data/graphics/item" / f"{m[1]}.png"
-        if png.exists():
+        if kind in ("z", "band", "orb"):
+            png = own_icon(kind, TYPE_COLOURS[Z_TYPES[i - FIRST_Z_CRYSTAL]]) if kind == "z" else own_icon(kind, 0xE83060 if kind == "band" else 0x48A8E8)
+        elif not png.exists():
+            png = None
+        if png:
             pack.add(ITEM_ICON, OFFSET + 2 * i, item_icon(png))
             pack.add(ITEM_ICON, OFFSET + 2 * i + 1, palette(png))
         elif old != i:

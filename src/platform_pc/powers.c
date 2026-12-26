@@ -35,6 +35,7 @@
 
 /* tools/expansion/build_pack.py; three of each: ours, a wild one, the foe's */
 #define MESSAGE_FORM_CHANGE 721
+#define MESSAGE_WHAT_WILL_DO 921 /* the command menu */
 #define MESSAGE_TERASTAL    3003 /* for each type */
 #define MESSAGE_DYNAMAX     3057
 #define MESSAGE_DYNAMAX_END 3060
@@ -163,7 +164,7 @@ static void Show(BattleSystem *battleSystem, int battlerId) {
         return;
     }
     if (s_seen.kind[battlerId] == PC_POWER_TERASTAL) {
-        Pokepic_StartPaletteFade(pokepic, 6, 6, 0, sTypeColors[s_seen.type[battlerId]]);
+        Pokepic_StartPaletteFade(pokepic, 8, 8, 0, sTypeColors[s_seen.type[battlerId]]);
     } else if (s_seen.kind[battlerId] == PC_POWER_DYNAMAX) {
         Pokepic_SetAttr(pokepic, POKEPIC_AFFINEW, 256 * 3 / 2);
         Pokepic_SetAttr(pokepic, POKEPIC_AFFINEH, 256 * 3 / 2);
@@ -193,6 +194,10 @@ void PcPowers_OnMessage(BattleSystem *battleSystem, const BattleMessage *msg) {
         return;
     }
     PcEvolution_OnMessage(battleSystem, msg);
+    if (id == MESSAGE_WHAT_WILL_DO) {
+        PcPowers_ShowAll(battleSystem);
+        return;
+    }
     if (id < MESSAGE_TERASTAL || id >= MESSAGE_Z_MOVE + 3 || battlerId >= BATTLER_MAX) {
         return;
     }
