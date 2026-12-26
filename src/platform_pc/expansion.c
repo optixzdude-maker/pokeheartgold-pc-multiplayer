@@ -211,7 +211,7 @@ BOOL pc_expansion_is_mega(int species, int form) {
 }
 
 BOOL pc_expansion_battle_form(int species, int form) {
-    return form == 1 && (species == 731 || species == 828 || species == 925);
+    return (form == 1 && (species == 731 || species == 796 || species == 828 || species == 925 || species == 927 || species == 1014)) || (species == 824 && form >= 7);
 }
 
 BOOL pc_expansion_is_primal(int species, int form) {

@@ -33,16 +33,28 @@ FOE, SELF, ON_HIT = "MOVE_SIDE_EFFECT_TO_DEFENDER", "MOVE_SIDE_EFFECT_TO_ATTACKE
 P = "MOVE_SUBSCRIPT_PTR_"
 
 # subscripts of ours; they follow hg-engine's in the list of side effects
-OWN_POINTERS = ["OWN_FORCE_SWITCH", "OWN_RECOIL_HALF_HP", "OWN_MEAN_LOOK_IF_ALIVE"]
+
 OWN_SUBSCRIPTS = {
     "OWN_FORCE_SWITCH": "CompareMonDataToValue OPCODE_EQU, BATTLER_CATEGORY_DEFENDER, BMON_DATA_HP, 0, _x\n"
                         "GoToSubscript BATTLE_SUBSCRIPT_FORCE_TARGET_TO_SWITCH_OR_FLEE\n_x:\nEnd",
     "OWN_RECOIL_HALF_HP": "GoToSubscript BATTLE_SUBSCRIPT_RECOIL_HALF_MAX_HP",
     "OWN_MEAN_LOOK_IF_ALIVE": "CompareMonDataToValue OPCODE_EQU, BATTLER_CATEGORY_DEFENDER, BMON_DATA_HP, 0, _x\n"
                               "GoToSubscript BATTLE_SUBSCRIPT_MEAN_LOOK\n_x:\nEnd",
+    # the user goes back after the effect; hg-engine does the end of these in its own code
+    "OWN_PARTING_SHOT": "Call BATTLE_SUBSCRIPT_ATK_SP_ATK_DOWN\n"
+                        "UpdateVarFromVar OPCODE_SET, BSCRIPT_VAR_MSG_BATTLER_TEMP, BSCRIPT_VAR_BATTLER_ATTACKER\n"
+                        "GoToSubscript BATTLE_SUBSCRIPT_HANDLE_PARTING_SHOT",
+    "OWN_SHED_TAIL": lambda hge: shed_tail(hge),
+    "OWN_CHILLY_RECEPTION": "UpdateVarFromVar OPCODE_SET, BSCRIPT_VAR_MSG_BATTLER_TEMP, BSCRIPT_VAR_BATTLER_ATTACKER\n"
+                            "GoToSubscript BATTLE_SUBSCRIPT_HANDLE_PARTING_SHOT",
+    # these four are run by src/platform_pc/new_abilities.c, by number: OWN_SUBSCRIPT + place in this list
+    "OWN_CURSED_BODY": "PrintMessage 1339, TAG_NICKNAME_MOVE, BATTLER_CATEGORY_ATTACKER, BATTLER_CATEGORY_ATTACKER\nWait\nWaitButtonABTime 30\nEnd",
+    "OWN_TOXIC_DEBRIS": "PrintMessage 1063, TAG_NONE_SIDE, BATTLER_CATEGORY_ATTACKER\nWait\nWaitButtonABTime 30\nEnd",
+    "OWN_SWAP_ABILITIES": "PrintMessage 559, TAG_NICKNAME, BATTLER_CATEGORY_DEFENDER\nWait\nWaitButtonABTime 30\nEnd",
+    "OWN_STRONG_WINDS": "PrintMessage 1449, TAG_NONE\nWait\nWaitButtonABTime 30\nEnd",
 }
 OWN_EFFECTS = {
-    304: FAIL, 307: HIT, 308: HIT, 374: FAIL, 375: FAIL, 391: FAIL, 392: HIT, 398: FAIL, 407: FAIL,
+    307: HIT, 308: HIT, 374: FAIL, 375: FAIL, 391: FAIL, 392: HIT, 398: FAIL, 407: FAIL,
     337: direct(f"{FOE}|{P}SP_ATTACK_DOWN_2_STAGES"),
     351: indirect(f"{ON_HIT}|OWN_MEAN_LOOK_IF_ALIVE"), 352: indirect(f"{ON_HIT}|OWN_MEAN_LOOK_IF_ALIVE"),
     353: "UpdateVar OPCODE_FLAG_ON, BSCRIPT_VAR_SIDE_CONDITION_TARGET, SIDE_CONDITION_STEALTH_ROCKS\n" + HIT,
@@ -63,13 +75,33 @@ OWN_EFFECTS = {
     403: indirect(f"{ON_HIT}|OWN_RECOIL_HALF_HP"), 408: indirect(f"{ON_HIT}|OWN_RECOIL_HALF_HP"),
     409: direct(f"{FOE}|MOVE_SIDE_EFFECT_CHECK_HP|{P}MEAN_LOOK"),
     410: indirect(f"{FOE}|{P}SPEED_DOWN_1_STAGE"),
+    304: direct(f"{ON_HIT}|OWN_SHED_TAIL"),
+    389: direct(f"{FOE}|OWN_PARTING_SHOT"),
+    422: "PrintAttackMessage\nWait\nWaitButtonABTime 30\nPlayMoveAnimation BATTLER_CATEGORY_ATTACKER\nWait\n"
+         "Call BATTLE_SUBSCRIPT_HANDLE_HAIL_TEMPORARY\n" + direct(f"{SELF}|OWN_CHILLY_RECEPTION"),
     420: direct(f"{FOE}|{P}SP_ATTACK_DOWN_1_STAGE"), 421: direct(f"{SELF}|{P}SP_DEFENSE_UP_1_STAGE"),
 }
+SHED_TAIL_END = """
+    UpdateVarFromVar OPCODE_SET, BSCRIPT_VAR_BATTLER_SWITCH, BSCRIPT_VAR_BATTLER_ATTACKER
+    TryRestoreStatusOnSwitch BATTLER_CATEGORY_ATTACKER, _111
+    UpdateMonData OPCODE_SET, BATTLER_CATEGORY_ATTACKER, BMON_DATA_STATUS, STATUS_NONE
+
+_111:
+    DeletePokemon BATTLER_CATEGORY_ATTACKER
+    Wait
+    HealthbarSlideOut BATTLER_CATEGORY_ATTACKER
+    Wait
+    UpdateVar OPCODE_FLAG_ON, BSCRIPT_VAR_BATTLE_STATUS_2, BATTLE_STATUS2_UTURN
+    UpdateVar OPCODE_FLAG_OFF, BSCRIPT_VAR_BATTLE_STATUS, BATTLE_STATUS_SYNCRONIZE
+    UpdateVar OPCODE_SET, BSCRIPT_VAR_SIDE_EFFECT_MON_SELF_TURN_STATUS_FLAGS, SELF_TURN_FLAG_CLEAR
+    GoToSubscript BATTLE_SUBSCRIPT_SHOW_PARTY_LIST
+
+"""
 # what is said while a move is charged; the game's own scripts start the charge like this
 CHARGE_MESSAGE = {318: 1436, 324: 1477, 325: 1477, 363: 1533, 364: 1536}
 # moves hg-engine has without an effect, with the nearest one
 NEAREST_EFFECT = {"ROTOTILLER": 295, "FLOWER_SHIELD": 11, "MAGNETIC_FLUX": 206, "GEAR_UP": 295, "FLORAL_HEALING": 379, "TAR_SHOT": 20, "NO_RETREAT": 344,
-                  "JUNGLE_HEALING": 383, "LUNAR_BLESSING": 383, "CHILLY_RECEPTION": 164, "DRAGON_CHEER": 47, "EERIE_IMPULSE": 337, "CONFIDE": 420, "AROMATIC_MIST": 421, "HYPERSPACE_HOLE": 0, "EXTREME_EVOBOOST": 344}
+                  "JUNGLE_HEALING": 383, "LUNAR_BLESSING": 383, "CHILLY_RECEPTION": 422, "DRAGON_CHEER": 47, "EERIE_IMPULSE": 337, "CONFIDE": 420, "AROMATIC_MIST": 421, "HYPERSPACE_HOLE": 0, "EXTREME_EVOBOOST": 344}
 # the colour of the field when a terrain starts (its picture is not changed)
 TERRAIN_COLOR = {"GRASSY": "8, 31, 8", "MISTY": "31, 16, 31", "ELECTRIC": "31, 31, 8", "PSYCHIC": "20, 8, 31"}
 # whole effects that the game already has under another number
@@ -108,6 +140,8 @@ class Scripts:
         if own is None:
             text = (self.hge / path).read_text(errors="replace")
             m = re.search(r"effect_script_0(\d+)", path)
+            if "subscript_0469_" in path:             # hg-engine asks for the next one in its own code
+                text = re.sub(r"(SELF_TURN_FLAG_CLEAR\n)", r"\1    GoToSubscript BATTLE_SUBSCRIPT_SHOW_PARTY_LIST\n", text)
             if m and int(m[1]) in CHARGE_MESSAGE:
                 text = re.sub(r"(?=    UpdateVar OPCODE_FLAG_ON, BSCRIPT_VAR_BATTLE_STATUS, BATTLE_STATUS_CHARGE_TURN)",
                               f"    BufferMessage {CHARGE_MESSAGE[int(m[1])]}, TAG_NICKNAME, BATTLER_CATEGORY_ATTACKER\n"
@@ -120,11 +154,22 @@ class Scripts:
                             f"-I{self.hge}/include", f"-I{self.hge}", "-o", str(obj), str(name)], cwd=self.dir, capture_output=True, text=True)
         if r.returncode:
             return path, None, r.stderr[:300]
-        return path, data_section(obj.read_bytes()), None
+        elf = obj.read_bytes()
+        table, count = struct.unpack_from("<I", elf, 32)[0], struct.unpack_from("<H", elf, 48)[0]
+        if any(struct.unpack_from("<I", elf, table + 40 * i + 4)[0] in (4, 9) for i in range(count)):
+            return path, None, "a name that is not known"
+        return path, data_section(elf), None
 
     def all(self, jobs):
         with concurrent.futures.ThreadPoolExecutor() as pool:
             return list(pool.map(self.assemble, jobs))
+
+
+def shed_tail(hge):
+    """hg-engine's script, with the end that Baton Pass has in the game."""
+    text = next((hge / "data/battle_scripts/subscripts").glob("subscript_0355_*.s")).read_text()
+    text = text[text.index("_000:") + 5:]
+    return text[:text.index("_111:")] + SHED_TAIL_END + text[text.index("_137:"):]
 
 
 def data_section(elf):
@@ -284,6 +329,7 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
     keys = [int(x) for x in pointers(hge, cc, run_c, [k for k, _ in subs])]
     vals = [int(x) for x in pointers(hge, cc, run_c, [v for _, v in subs])]
     side = {k: v for k, v in zip(keys, vals) if k >= FIRST_POINTER}
+    OWN_POINTERS = list(OWN_SUBSCRIPTS)
     first_own = max(side) + 1
     s = Scripts(hge, cc)
     (s.dir / "own.h").write_text("".join(f"#define {n} {first_own + i}\n" for i, n in enumerate(OWN_POINTERS)))
@@ -305,7 +351,7 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
         jobs.append((f"own effect {n}", text))
         where[f"own effect {n}"] = a["EFFECT_SCRIPT"], n
     for i, n in enumerate(OWN_POINTERS):
-        jobs.append((n, OWN_SUBSCRIPTS[n]))
+        jobs.append((n, OWN_SUBSCRIPTS[n](hge) if callable(OWN_SUBSCRIPTS[n]) else OWN_SUBSCRIPTS[n]))
         where[n] = a["SUBSCRIPT"], OWN_SUBSCRIPT + i
     missing = set()
     for path, data, error in s.all(jobs):

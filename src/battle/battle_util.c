@@ -2737,6 +2737,9 @@ int GetBattlerAbility(BattleContext *ctx, int battlerId) {
         return ABILITY_NONE;
     } else {
 #ifdef PLATFORM_PC
+        if (PcAbility_IsGassed(ctx, battlerId)) {
+            return ABILITY_NONE;
+        }
         return PcAbility_Alias(ctx->battleMons[battlerId].ability);
 #endif
         return ctx->battleMons[battlerId].ability;
@@ -4630,6 +4633,11 @@ u16 GetBattlerHeldItem(BattleContext *ctx, int battlerId) {
     if (ctx->battleMons[battlerId].moveEffectData.embargoFlag) {
         return ITEM_NONE;
     }
+#ifdef PLATFORM_PC
+    if (ctx->battleMons[battlerId].item >= FIRST_BERRY_IDX && ctx->battleMons[battlerId].item <= LAST_BERRY_IDX && PcAbility_IsUnnerved(ctx, battlerId)) {
+        return ITEM_NONE;
+    }
+#endif
     return ctx->battleMons[battlerId].item;
 }
 

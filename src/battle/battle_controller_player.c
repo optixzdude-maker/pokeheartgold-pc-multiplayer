@@ -2617,6 +2617,10 @@ static BOOL BattleSystem_CheckMoveEffect(BattleSystem *battleSystem, BattleConte
     }
 
     if (ctx->turnData[battlerIdTarget].protectFlag
+#ifdef PLATFORM_PC
+        && !((PcAbility_Of(ctx, battlerIdAttacker) == ABILITY_UNSEEN_FIST || PcAbility_Of(ctx, battlerIdAttacker) == ABILITY_PIERCING_DRILL)
+            && ctx->trainerAIData.moveData[move].flags & 1)
+#endif
         && ctx->trainerAIData.moveData[move].flags & (1 << 1)
         && (move != MOVE_CURSE || CurseUserIsGhost(ctx, move, battlerIdAttacker) == TRUE)
         && (!BattleCtx_IsIdenticalToCurrentMove(ctx, move) || ctx->battleStatus & BATTLE_STATUS_CHARGE_MOVE_HIT)) {
@@ -3382,6 +3386,11 @@ static void BattleControllerPlayer_UpdateMoveHistory(BattleSystem *battleSystem,
     u8 item = GetBattlerHeldItemEffect(ctx, ctx->battlerIdAttacker);
     if (ctx->battleStatus & BATTLE_STATUS_CHARGE_TURN || ctx->battleStatus2 & BATTLE_STATUS2_DISPLAY_ATTACK_MESSAGE) {
         if (item == HOLD_EFFECT_CHOICE_ATK || item == HOLD_EFFECT_CHOICE_SPEED || item == HOLD_EFFECT_CHOICE_SPATK) {
+#ifdef PLATFORM_PC
+            if (pc_expansion_id() != 0 && ctx->battleStatus2 & BATTLE_STATUS2_UTURN) {
+                // another one stands there now, which did not use the move
+            } else
+#endif
             if (!(ctx->moveNoTemp == MOVE_STRUGGLE || (ctx->moveNoTemp == MOVE_U_TURN && ctx->battleStatus2 & BATTLE_STATUS2_UTURN) || (ctx->moveNoTemp == MOVE_BATON_PASS && ctx->battleStatus2 & BATTLE_STATUS2_MOVE_SUCCEEDED))) {
                 ctx->battleMons[ctx->battlerIdAttacker].moveEffectData.moveNoChoice = ctx->moveNoTemp;
             }

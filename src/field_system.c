@@ -101,6 +101,7 @@ void pc_test_set_party_level(int level, BOOL almostNext) {
         if (forced != NULL && atoi(forced) > 0) {
             species = (u32)atoi(forced);
             SetMonData(mon, MON_DATA_SPECIES, &species);
+            UpdateMonAbility(mon);
         }
         // PHG_TEST_HELD_ITEM=N: held by all of them
         const char *held = getenv("PHG_TEST_HELD_ITEM");

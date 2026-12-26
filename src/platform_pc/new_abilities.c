@@ -44,9 +44,23 @@
 #define SUBSCRIPT_DEF_ABSORB    378
 #define SUBSCRIPT_NO_EFFECT     413 /* "It doesn't affect ...", by an ability */
 
-#define SPECIES_AEGISLASH 731
-#define SPECIES_MIMIKYU   828
-#define SPECIES_EISCUE    925
+#define SUBSCRIPT_ANGER_SHELL   451
+#define SUBSCRIPT_HOSPITALITY   501
+#define SUBSCRIPT_PERISH_BODY   514
+/* OWN_SUBSCRIPTS in tools/expansion/battle_data.py */
+#define SUBSCRIPT_CURSED_BODY   906
+#define SUBSCRIPT_TOXIC_DEBRIS  907
+#define SUBSCRIPT_SWAP          908
+#define SUBSCRIPT_STRONG_WINDS  909
+
+#define SPECIES_AEGISLASH  731
+#define SPECIES_WISHIWASHI 796
+#define SPECIES_MINIOR     824
+#define SPECIES_MIMIKYU    828
+#define SPECIES_EISCUE     925
+#define SPECIES_MORPEKO    927
+#define SPECIES_PALAFIN    1014
+#define MINIOR_CORE        7
 
 static BOOL In(const u16 *moves, int moveNo) {
     for (; *moves != 0; moves++) {
@@ -65,6 +79,7 @@ int PcAbility_Alias(int ability) {
     case ABILITY_TERAVOLT:
         return ABILITY_MOLD_BREAKER;
     case ABILITY_FULL_METAL_BODY:
+    case ABILITY_MIRROR_ARMOR:
         return ABILITY_CLEAR_BODY;
     case ABILITY_PRISM_ARMOR:
         return ABILITY_SOLID_ROCK;
@@ -87,12 +102,51 @@ int PcAbility_Alias(int ability) {
     return ability;
 }
 
+BOOL PcAbility_IsGassed(BattleContext *ctx, int battlerId) {
+    int ability = ctx->battleMons[battlerId].ability;
+    if (pc_expansion_id() == 0) {
+        return FALSE;
+    }
+    switch (ability) {
+    case ABILITY_NEUTRALIZING_GAS:
+    case ABILITY_MULTITYPE:
+    case ABILITY_STANCE_CHANGE:
+    case ABILITY_DISGUISE:
+    case ABILITY_ICE_FACE:
+    case ABILITY_SCHOOLING:
+    case ABILITY_SHIELDS_DOWN:
+    case ABILITY_ZERO_TO_HERO:
+    case ABILITY_COMATOSE:
+        return FALSE;
+    }
+    for (int i = 0; i < BATTLER_MAX; i++) {
+        if (ctx->battleMons[i].ability == ABILITY_NEUTRALIZING_GAS && ctx->battleMons[i].hp != 0
+            && !(ctx->battleMons[i].moveEffectFlags & MOVE_EFFECT_FLAG_ABILITY_SUPPRESSED)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+BOOL PcAbility_IsUnnerved(BattleContext *ctx, int battlerId) {
+    if (pc_expansion_id() == 0) {
+        return FALSE;
+    }
+    for (int i = (battlerId + 1) & 1; i < BATTLER_MAX; i += 2) {
+        int ability = PcAbility_Of(ctx, i);
+        if (ctx->battleMons[i].hp != 0 && (ability == ABILITY_UNNERVE || ability == ABILITY_AS_ONE_GLASTRIER || ability == ABILITY_AS_ONE_SPECTRIER)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 int PcAbility_Of(BattleContext *ctx, int battlerId) {
     const BattleMon *mon = &ctx->battleMons[battlerId];
     if ((mon->moveEffectFlags & MOVE_EFFECT_FLAG_ABILITY_SUPPRESSED) && mon->ability != ABILITY_MULTITYPE) {
         return ABILITY_NONE;
     }
-    return mon->ability;
+    return PcAbility_IsGassed(ctx, battlerId) ? ABILITY_NONE : mon->ability;
 }
 
 /* of the target, unless the attacker looks past it */
@@ -272,6 +326,9 @@ void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attack
         percent = 100 + 10 * (n < 5 ? n : 5);
         break;
     }
+    case ABILITY_STAKEOUT: // the target has just come in
+        percent = ctx->totalTurns > 0 && (int)ctx->battleMons[target].moveEffectData.fakeOutCount == (int)ctx->totalTurns + 1 ? 200 : 100;
+        break;
     case ABILITY_DEFEATIST:
         if (mon->hp <= (s32)mon->maxHp / 2) {
             *d->atk /= 2;
@@ -355,6 +412,14 @@ int PcAbility_FinalDamage(BattleSystem *battleSystem, BattleContext *ctx, int at
     }
     if (HasAlly(battleSystem, ctx, target, ABILITY_FRIEND_GUARD)) {
         damage = DamageDivide(damage * 3, 4);
+    }
+    if (PcAbility_Of(ctx, attacker) == ABILITY_INFILTRATOR && !(moveStatus & MOVE_STATUS_CRITICAL_HIT)
+        && (ctx->fieldSideConditionFlags[BattleSystem_GetFieldSide(battleSystem, target)] & (special ? SIDE_CONDITION_LIGHT_SCREEN : SIDE_CONDITION_REFLECT))) {
+        damage *= 2;
+    }
+    if ((moveType == TYPE_ELECTRIC || moveType == TYPE_ICE || moveType == TYPE_ROCK) && (mon->type1 == TYPE_FLYING || mon->type2 == TYPE_FLYING)
+        && OnField(battleSystem, ctx, ABILITY_DELTA_STREAM)) {
+        damage = DamageDivide(damage, 2);
     }
     if ((moveStatus & MOVE_STATUS_SUPER_EFFECTIVE)) {
         if (PcAbility_Of(ctx, attacker) == ABILITY_NEUROFORCE) {
@@ -461,6 +526,27 @@ static int Surge(BattleContext *ctx, int battlerId, int terrain) {
     return SUBSCRIPT_TERRAIN_START;
 }
 
+/* those that change with their HP */
+static int FormNow(const BattleMon *mon) {
+    switch (mon->species) {
+    case SPECIES_WISHIWASHI:
+        return mon->level >= 20 && mon->hp > (s32)mon->maxHp / 4;
+    case SPECIES_MINIOR:
+        return mon->form != 0 && mon->form != MINIOR_CORE ? mon->form : mon->hp > (s32)mon->maxHp / 2 ? 0 : MINIOR_CORE;
+    }
+    return mon->form;
+}
+
+static int ChangeForm(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int form) {
+    if (ctx->battleMons[battlerId].form == form) {
+        return 0;
+    }
+    PcMega_ChangeForm(battleSystem, ctx, battlerId, form);
+    ctx->later[battlerId].entryDone = TRUE;
+    ctx->battlerIdTemp = battlerId;
+    return BATTLE_SUBSCRIPT_FORM_CHANGE;
+}
+
 static int Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
     BattleMon *mon = &ctx->battleMons[battlerId];
 
@@ -471,6 +557,41 @@ static int Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) 
         return SUBSCRIPT_PRIMAL;
     }
     switch (PcAbility_Of(ctx, battlerId)) {
+    case ABILITY_SCHOOLING:
+    case ABILITY_SHIELDS_DOWN:
+        return ChangeForm(battleSystem, ctx, battlerId, FormNow(mon));
+    case ABILITY_HEAVY_METAL:
+        mon->weight *= 2;
+        return 0;
+    case ABILITY_LIGHT_METAL:
+        mon->weight /= 2;
+        return 0;
+    case ABILITY_DELTA_STREAM:
+        ctx->battlerIdTemp = battlerId;
+        return SUBSCRIPT_STRONG_WINDS;
+    case ABILITY_SUPERSWEET_SYRUP:
+        for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+            if (ctx->battleMons[i].hp != 0 && BattleSystem_GetFieldSide(battleSystem, i) != BattleSystem_GetFieldSide(battleSystem, battlerId)
+                && ctx->battleMons[i].statChanges[STAT_EVASION] > 0) {
+                ctx->statChangeParam = DOWN_1(STAT_EVASION);
+                ctx->statChangeType = 1;
+                ctx->battlerIdStatChange = i;
+                return BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE;
+            }
+        }
+        return 0;
+    case ABILITY_HOSPITALITY:
+        for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+            const BattleMon *ally = &ctx->battleMons[i];
+            if (i != battlerId && BattleSystem_GetFieldSide(battleSystem, i) == BattleSystem_GetFieldSide(battleSystem, battlerId) && ally->hp != 0
+                && ally->hp < (s32)ally->maxHp) {
+                ctx->battlerIdStatChange = i;
+                ctx->battlerIdTemp = battlerId;
+                ctx->hpCalc = DamageDivide(ally->maxHp, 4);
+                return SUBSCRIPT_HOSPITALITY;
+            }
+        }
+        return 0;
     case ABILITY_INTREPID_SWORD:
         return StatChange(ctx, battlerId, UP_1(STAT_ATK));
     case ABILITY_DAUNTLESS_SHIELD:
@@ -558,7 +679,37 @@ static int HitTarget(BattleSystem *battleSystem, BattleContext *ctx, int attacke
                 return SUBSCRIPT_MUMMY;
             }
             return 0;
+        case ABILITY_WANDERING_SPIRIT:
+            if (user->ability != ability && user->ability != ABILITY_MULTITYPE && user->ability != ABILITY_WONDER_GUARD && user->ability != ABILITY_STANCE_CHANGE
+                && user->ability != ABILITY_DISGUISE) {
+                mon->ability = user->ability;
+                user->ability = ability;
+                return SUBSCRIPT_SWAP;
+            }
+            return 0;
+        case ABILITY_PERISH_BODY:
+            return !(user->moveEffectFlags & MOVE_EFFECT_FLAG_PERISH_SONG) ? SUBSCRIPT_PERISH_BODY : 0;
         }
+    }
+    if (ability == ABILITY_CURSED_BODY && user->hp != 0 && user->moveEffectData.disabledMove == 0 && ctx->moveNoCur != MOVE_STRUGGLE
+        && BattleMon_GetMoveIndex(user, ctx->moveNoCur) != MAX_MON_MOVES && BattleSystem_Random(battleSystem) % 10 < 3) {
+        user->moveEffectData.disabledMove = ctx->moveNoCur;
+        user->moveEffectData.disabledTurns = 4;
+        return SUBSCRIPT_CURSED_BODY;
+    }
+    if (ability == ABILITY_TOXIC_DEBRIS && physical) {
+        int side = BattleSystem_GetFieldSide(battleSystem, attacker);
+        if (ctx->fieldSideConditionData[side].toxicSpikesLayers < 2) {
+            ctx->fieldSideConditionFlags[side] |= SIDE_CONDITION_TOXIC_SPIKES;
+            ctx->fieldSideConditionData[side].toxicSpikesLayers++;
+            return SUBSCRIPT_TOXIC_DEBRIS;
+        }
+    }
+    if (ability == ABILITY_COTTON_DOWN && user->hp != 0 && user->statChanges[STAT_SPEED] > 0) {
+        ctx->statChangeParam = DOWN_1(STAT_SPEED);
+        ctx->statChangeType = 1;
+        ctx->battlerIdStatChange = attacker;
+        return BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE;
     }
     if (ability == ABILITY_INNARDS_OUT && mon->hp == 0 && user->hp != 0 && GetBattlerAbility(ctx, attacker) != ABILITY_MAGIC_GUARD) {
         ctx->hpCalc = ctx->turnData[target].lastDamageTaken;
@@ -591,6 +742,13 @@ static int HitTarget(BattleSystem *battleSystem, BattleContext *ctx, int attacke
     case ABILITY_BERSERK:
         if (mon->hp <= (s32)mon->maxHp / 2 && mon->hp - ctx->turnData[target].lastDamageTaken > (s32)mon->maxHp / 2) {
             return StatChange(ctx, target, UP_1(STAT_SPATK));
+        }
+        break;
+    case ABILITY_ANGER_SHELL:
+        if (mon->hp <= (s32)mon->maxHp / 2 && mon->hp - ctx->turnData[target].lastDamageTaken > (s32)mon->maxHp / 2) {
+            ctx->battlerIdTemp = ctx->battlerIdStatChange = target;
+            ctx->statChangeType = 1;
+            return SUBSCRIPT_ANGER_SHELL;
         }
         break;
     case ABILITY_ELECTROMORPHOSIS:
@@ -707,6 +865,11 @@ BOOL PcAbility_TurnEnd(BattleSystem *battleSystem, BattleContext *ctx, int battl
         *script = SUBSCRIPT_MOODY;
         return TRUE;
     }
+    case ABILITY_SCHOOLING:
+    case ABILITY_SHIELDS_DOWN:
+    case ABILITY_HUNGER_SWITCH:
+        *script = ChangeForm(battleSystem, ctx, battlerId, mon->species == SPECIES_MORPEKO ? !mon->form : FormNow(mon));
+        return *script != 0;
     case ABILITY_HEALER:
         for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
             u32 status = ctx->battleMons[i].status;
@@ -731,6 +894,10 @@ int PcAbility_StatChange(BattleSystem *battleSystem, BattleContext *ctx, int sta
 
     if (its == ABILITY_CONTRARY) {
         change = -change;
+    }
+    if (its == ABILITY_GUARD_DOG && foe && stat == STAT_ATK && change < 0 && GetBattlerAbility(ctx, ctx->battlerIdAttacker) == ABILITY_INTIMIDATE
+        && ctx->statChangeType == BY_ABILITY) {
+        change = 1;
     }
     if (change < 0 && foe && ctx->battleMons[battlerId].statChanges[stat] > 0 && !(ctx->battleMons[battlerId].status2 & STATUS2_SUBSTITUTE)) {
         ctx->loweredStat = battlerId + 1;
@@ -796,6 +963,9 @@ BOOL PcAbility_TakeHit(BattleSystem *battleSystem, BattleContext *ctx) {
 
 void PcAbility_SwitchOut(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
     BattleMon *mon = &ctx->battleMons[battlerId];
+    if (mon->hp != 0 && mon->species == SPECIES_PALAFIN && mon->form == 0 && PcAbility_Of(ctx, battlerId) == ABILITY_ZERO_TO_HERO) {
+        PcMega_ChangeForm(battleSystem, ctx, battlerId, 1); /* until the battle ends */
+    }
     if (mon->hp != 0 && PcAbility_Of(ctx, battlerId) == ABILITY_REGENERATOR) {
         mon->hp += mon->maxHp / 3;
         mon->hp = mon->hp > (s32)mon->maxHp ? (s32)mon->maxHp : mon->hp;

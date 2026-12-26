@@ -14,6 +14,10 @@ int PcAbility_MoveType(BattleContext *ctx, int battlerId, int moveNo);
 /* An ability that acts like an older one, as that one. */
 int PcAbility_Alias(int ability);
 /* The ability as it is; GetBattlerAbility gives the older one it acts like. */
+/* Neutralizing Gas is there */
+BOOL PcAbility_IsGassed(BattleContext *ctx, int battlerId);
+/* a foe keeps it from eating berries */
+BOOL PcAbility_IsUnnerved(BattleContext *ctx, int battlerId);
 int PcAbility_Of(BattleContext *ctx, int battlerId);
 /* Changes the numbers of the damage formula. */
 typedef struct {
