@@ -12,7 +12,22 @@
 #include "pokemon.h"
 
 #define MEGA_LEVEL    30 /* below it nobody has a stone */
-#define ONE_IN        4  /* so many Pokemon of ordinary trainers are new ones */
+#define ONE_IN        4  /* so many Pokemon of ordinary trainers are new ones, apart from the first that every one has */
+#define TRAINER_LANCE 675 /* at our side in the hideout with his Dragonite */
+
+/* The important trainers' new Pokemon, chosen by hand. */
+typedef struct {
+    u16 trainer;
+    u8 place;     /* in the team; PARTY_SIZE: one more at its end */
+    u8 level;     /* of one more; the others keep theirs */
+    u16 species;
+    u16 moves[MAX_MON_MOVES];
+} BossMon;
+
+static const BossMon sBossMons[] = {
+#include "boss_teams.inc"
+};
+
 
 int pc_new_pokemon(void); /* config_pc.c */
 
@@ -86,22 +101,61 @@ static int StoneFor(Pokemon *mon, int choice) {
     return found;
 }
 
+/* FALSE: nobody chose anything for this trainer */
+static BOOL ChosenByHand(Party *party, int trainerId) {
+    BOOL found = FALSE;
+    for (unsigned i = 0; i < NELEMS(sBossMons); i++) {
+        const BossMon *b = &sBossMons[i];
+        Pokemon *mon;
+        int place = b->place;
+        if (b->trainer != trainerId) {
+            continue;
+        }
+        found = TRUE;
+        if (!pc_species_exists(b->species)) {
+            continue;
+        }
+        if (place >= Party_GetCount(party)) {
+            Pokemon *first = Party_GetMonByIndex(party, 0), *more;
+            if (Party_GetCount(party) == PARTY_SIZE) {
+                continue;
+            }
+            place = Party_GetCount(party);
+            more = AllocMonZeroed(HEAP_ID_DEFAULT);
+            CreateMon(more, b->species, b->level, GetMonData(first, MON_DATA_HP_IV, NULL), TRUE, (s32)((u32)(trainerId * 6 + place) * 2654435761u), OT_ID_RANDOM_NO_SHINY, 0);
+            Party_AddMon(party, more);
+            Heap_Free(more);
+        }
+        mon = Party_GetMonByIndex(party, place);
+        Replace(mon, b->species, 0);
+        for (int k = 0; k < MAX_MON_MOVES; k++) {
+            MonSetMoveInSlot(mon, b->moves[k], (u8)k);
+        }
+    }
+    return found;
+}
+
 void PcTrainers_Change(Party *party, int trainerId, int trainerClass) {
-    int count = Party_GetCount(party);
-    BOOL boss = PcTrainers_IsBoss(trainerClass);
+    int count = Party_GetCount(party), always;
+    BOOL boss = PcTrainers_IsBoss(trainerClass), chosen, found = FALSE;
 
     if (pc_expansion_id() == 0 || pc_new_pokemon() == 0) {
         return;
     }
-    for (int i = 0; i < count && !boss; i++) {
+    chosen = ChosenByHand(party, trainerId);
+    count = Party_GetCount(party);
+    always = count == 0 ? 0 : (int)(((u32)trainerId * 3266489917u >> 16) % (u32)count);
+    for (int k = 0; k < count && !boss && !chosen && trainerId != TRAINER_LANCE; k++) {
+        int i = (always + k) % count;
         Pokemon *mon = Party_GetMonByIndex(party, i);
         int form, species = GetMonData(mon, MON_DATA_SPECIES, NULL);
-        if (((u32)(trainerId * 6 + i) * 2654435761u >> 16) % ONE_IN != 0 || species > SPECIES_ARCEUS) {
+        if (species > SPECIES_ARCEUS || (found && ((u32)(trainerId * 6 + i) * 2654435761u >> 16) % ONE_IN != 0)) {
             continue;
         }
         species = pc_expansion_for_trainer(trainerId, i, GetMonData(mon, MON_DATA_LEVEL, NULL), species, &form);
         if (species != 0) {
             Replace(mon, species, form);
+            found = TRUE;
         }
     }
     /* the last one that can, the strongest: leaders and the like always, one in four others */

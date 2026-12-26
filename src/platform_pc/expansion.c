@@ -425,18 +425,21 @@ int pc_expansion_for_trainer(int trainer, int slot, int level, int species, int 
     if (n == 0) {
         return 0;
     }
-    /* the first in this trainer's order that is about as strong and of a type of the old one */
+    /* the first in this trainer's order that is about as strong and of a type of the old one;
+       if there is none, less alike, and at last of any type */
     strength = Strength(species, 0);
-    for (int i = 0; i < n; i++) {
-        const WildEntry *e = &w[(h / 100 + (u32)i * 7) % (u32)n];
-        int d;
-        if (e->level > level) {
-            continue;
-        }
-        d = Strength(e->species, e->form) - strength;
-        if (d > -50 && d < 40 && SharesType(e->species, e->form, species)) {
-            *form = e->form;
-            return e->species;
+    for (int pass = 0; pass < 4; pass++) {
+        for (int i = 0; i < n; i++) {
+            const WildEntry *e = &w[(h / 100 + (u32)i * (n % 7 == 0 ? 11 : 7)) % (u32)n];
+            int d;
+            if (e->level > level) {
+                continue;
+            }
+            d = Strength(e->species, e->form) - strength;
+            if (d > (pass == 0 ? -50 : pass == 3 ? -300 : -110) && d < (pass == 0 ? 40 : 60) && (pass >= 2 || SharesType(e->species, e->form, species))) {
+                *form = e->form;
+                return e->species;
+            }
         }
     }
     return 0;
