@@ -213,6 +213,7 @@ add_executable(pokeheartgold
     new_trainers.c
     mega.c
     overworld_wild.c
+    powers.c
     new_abilities.c
     more_moves.c
     ${PHG_GAME_SOURCES}

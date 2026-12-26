@@ -13,6 +13,7 @@ are looked up before the archives of the ROM.
 import argparse
 import contextlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
@@ -22,7 +23,7 @@ import sys
 import tempfile
 import wave
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 import battle_data
 
@@ -40,6 +41,11 @@ BANK_SPECIES, BANK_ABILITY, BANK_ABILITY_TEXT = 237, 720, 722
 BANK_BATTLE, BANK_ITEM_TEXT, BANK_ITEM, BANK_AN_ITEM, BANK_ITEMS = 197, 221, 222, 223, 224
 BANK_DEX, BANK_DEX_NAME, BANK_DEX_KIND = 803, 817, 816
 BANK_DEX_WEIGHT, BANK_DEX_HEIGHT = (812, 813), (814, 815)
+# as in powers.c: the same for each type of a Terastallized Pokemon, and so on
+MESSAGE_TERASTAL, MESSAGE_DYNAMAX, MESSAGE_DYNAMAX_END, MESSAGE_Z_MOVE = 3003, 3057, 3060, 3063
+TYPES = "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fairy Fire Water Grass Electric Psychic Ice Dragon Dark".split()
+Z_TYPES = "Normal Fire Water Electric Grass Ice Fighting Poison Ground Flying Psychic Bug Rock Ghost Dragon Dark Steel Fairy".split()
+FIRST_Z_CRYSTAL, DYNAMAX_BAND, TERA_ORB = 776, 1077, 1833
 MESSAGE_MEGA = 3000                # as in mega.c: ours, a wild one, the foe's
 BATTLE = {"MOVE_SCRIPT": 0, "SUBSCRIPT": 1, "MOVE_DATA": 11, "MOVE_ANIM": 10, "PARTICLES": 29, "EFFECT_SCRIPT": 30, "SUB_ANIM": 61, "TEXT": TEXT,
           "SIDE_EFFECTS": SIDE_EFFECTS, "COMMAND_SIZES": COMMAND_SIZES, "MOVE_KIND": MOVE_KIND, "BANK_USED": 3, "BANK_MOVE_TEXT": 749, "BANK_MOVE": 750, "BANK_MOVE_CAPS": 751,
@@ -300,6 +306,39 @@ def item_icon(path):
     return ncgr(bytes(out), 0x0101, 4, 4, 0x10, 0)
 
 
+TYPE_COLOURS = {"Normal": 0xB8B0A0, "Fire": 0xF07030, "Water": 0x5088F0, "Electric": 0xF8D030, "Grass": 0x60C048, "Ice": 0x88D8E0, "Fighting": 0xC84030,
+                "Poison": 0xA848B0, "Ground": 0xD8B058, "Flying": 0xA8A0F8, "Psychic": 0xF86090, "Bug": 0xA8B828, "Rock": 0xA89040, "Ghost": 0x705898,
+                "Dragon": 0x7040F0, "Dark": 0x605048, "Steel": 0xA8A8C8, "Fairy": 0xF0A0C0}
+
+
+def own_icon(kind, colour=0xF04880):
+    """hg-engine has question marks for these: a crystal, a band, an orb."""
+    im = Image.new("P", (32, 32), 0)
+    c = [colour >> 16, colour >> 8 & 255, colour & 255]
+    light, dark = [(x + 255) // 2 for x in c], [x * 5 // 8 for x in c]
+    im.putpalette([0, 255, 0] + [40, 40, 56] + c + light + dark + [255, 255, 255] + [88, 88, 104] + [152, 152, 168])
+    d = ImageDraw.Draw(im)
+    if kind == "z":
+        d.polygon([(16, 4), (24, 10), (24, 22), (16, 28), (8, 22), (8, 10)], 2, 1)
+        d.polygon([(16, 5), (23, 10), (16, 14), (9, 10)], 3)
+        d.polygon([(23, 11), (23, 21), (16, 27), (16, 15)], 4)
+        d.line([(13, 14), (18, 14), (13, 20), (18, 20)], 5)
+    elif kind == "band":
+        d.ellipse((5, 9, 27, 26), 6, 1)
+        d.ellipse((9, 11, 23, 21), 0, 1)
+        d.ellipse((10, 16, 22, 28), 7, 1)
+        d.polygon([(16, 17), (18, 21), (21, 22), (18, 24), (16, 27), (14, 24), (11, 22), (14, 21)], 2)
+    else:
+        d.ellipse((5, 5, 27, 27), 6, 1)
+        d.ellipse((8, 8, 24, 24), 2, 1)
+        d.polygon([(16, 9), (22, 14), (16, 23), (10, 14)], 3)
+        d.polygon([(16, 14), (22, 14), (16, 23)], 5)
+        d.line([(10, 14), (16, 14), (16, 23)], 4)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out
+
+
 def model_builder(hge):
     """hg-engine's own tool for the walking sprites, with its converter replaced by ours."""
     spec = importlib.util.spec_from_file_location("btx", hge / "tools/overworld-btx.py")
@@ -328,9 +367,11 @@ def model_builder(hge):
 
 
 BY_LEVEL = {4, 8, 9, 10, 11, 12, 13, 14, 23, 24, 27, 28, 29, 32, 34, 35}
-BY_ITEM = {6, 7, 16, 17, 18, 19}
+BY_ITEM = {6, 7, 16, 17, 18, 19, 41}
+COUNT, HOLD, RAIN = 40, 41, 42    # ours, as in new_evolutions.c
+FIRST_SWEET = 1109
 # methods this game has no way to follow: level instead
-AS_LEVEL = {36: 30, 37: 34, 38: 20, 48: 25}
+AS_LEVEL = {37: 34}
 LAST_OLD_MOVE = 467
 
 
@@ -353,14 +394,23 @@ def evolutions(evos, s, name, only_above, moves, simplified):
         t, form = target & 0x7FF, target >> 11
         if method == 0 or not (t <= 493 or FIRST <= t <= LAST) or t < only_above and not (form and s > 507):
             continue
-        if method == 47:                      # a count kept by hg-engine's own saves
-            method, param = (20, moves["MOVE_RAGE_FIST"]) if name == "SPECIES_PRIMEAPE" else (4, 52 if name == "SPECIES_BISHARP" else 40)
-            simplified.add(name)
+        if method == 47:                      # so many uses of a move, so many Bisharp beaten
+            method = COUNT
+            if name == "SPECIES_BISHARP":     # they are rare here: or a level
+                out.append((4, 52, target))
+            elif name not in ("SPECIES_PRIMEAPE", "SPECIES_STANTLER"):      # coins, damage
+                method, param = 4, 40
+                simplified.add(name)
+        elif method == 48:                    # so many steps as the first of the team
+            method, param = COUNT, 1000
+        elif method == 36:                    # critical hits in one battle
+            method = COUNT
+        elif method == 30:                    # in the rain
+            method = RAIN
+        elif 38 <= method <= 46 and name == "SPECIES_MILCERY":
+            continue                          # by turning around: below
         elif method in AS_LEVEL:
             method, param = 4, AS_LEVEL[method]
-            simplified.add(name)
-        elif method == 30:                    # in the rain
-            method = 4
             simplified.add(name)
         elif method == 24 and s > 507:        # in a place this game has not got: as in the newer games, the Thunderstone
             method, param = 7, 83
@@ -370,6 +420,8 @@ def evolutions(evos, s, name, only_above, moves, simplified):
         elif method > 35:
             continue
         out.append((method, param, target))
+    if name == "SPECIES_MILCERY":             # level up with a sweet: each gives another cream
+        out = [(HOLD, FIRST_SWEET + i, (s + 1) | i << 11) for i in range(7)]
     if name == "SPECIES_FRILLISH":            # hg-engine has the females as a form of their own
         out.append((23, 40, (s + 1) | 1 << 11))
     out.sort(key=lambda e: e[0] not in (27, 28, 29, 31))      # the narrower ones first
@@ -407,6 +459,10 @@ def main():
     folder = {}
     for s, d in re.findall(r"pokemonpic/(\d+)-03\.NCGR: data/graphics/sprites/(\S+?)/male/front\.png", (hge / "data/graphics/pokegra.mk").read_text()):
         folder[int(s)] = hge / "data/graphics/sprites" / d
+
+    # hg-engine has no pictures of the other creams, but of the sweets: with each sweet its own form
+    for i, sweet in enumerate(("love", "berry", "clover", "flower", "star", "ribbon")):
+        folder[species["SPECIES_ALCREMIE_RUBY_CREAM"] + i] = hge / "data/graphics/sprites" / f"alcremie_{sweet}_sweet"
 
     def drawn(s):
         return s in folder and any(usable(folder[s] / x / "front.png") for x in ("male", "female"))
@@ -606,12 +662,17 @@ def main():
                 method, param, _ = struct.unpack_from("<3H", d, k * 6)
                 if method in BY_ITEM and param > LAST_ITEM:
                     kinds.setdefault(param, "stone" if method in (7, 16, 17) else "held")
+    # powers.c: what a trainer needs for the other powers
+    kinds.update({FIRST_Z_CRYSTAL + i: "z" for i in range(18)})
+    kinds.update({DYNAMAX_BAND: "band", TERA_ORB: "orb"})
+    kinds.update({904 + i: "memory" for i in range(17)})       # Silvally's, as in more_moves.c
+    price = {"mega": 9800, "z": 5000, "band": 9800, "orb": 9800}        # the shop has room for four digits
     for i, kind in sorted(kinds.items()):
         old = {HELD_RED_ORB: RED_ORB, HELD_BLUE_ORB: BLUE_ORB}.get(i, i)
         label = names_of_items[old]
         who = rows[next(p[0] for p in pairs if p[1] == i)][29] if kind == "mega" else ""
         data = bytearray(itemdata[old * 36:old * 36 + 36])
-        struct.pack_into("<HB", data, 0, 9800 if kind == "mega" else 3000, 0)
+        struct.pack_into("<HB", data, 0, price.get(kind, 3000), 0)
         flags = struct.unpack_from("<H", data, 8)[0]
         struct.pack_into("<H", data, 8, 31 | (0 if kind != "stone" else flags & 0x40) )    # Items pocket, may be held, not usable in battle
         if kind != "stone":
@@ -620,6 +681,10 @@ def main():
         pack.add(TEXT, BANK_ITEM_TEXT << 16 | i, text.encode(
             f"An orb of old power. Have {who}\nhold it, and it will regain its\nprimal form in battle." if old in (RED_ORB, BLUE_ORB) else
             f"A Mega Stone. Have {who}\nhold it, and it will be able to\nMega Evolve in battle." if kind == "mega" else
+            f"A crystal full of Z-Power. Its\nholder can use a {Z_TYPES[i - FIRST_Z_CRYSTAL]} move as a\nZ-Move, once in a battle." if kind == "z" else
+            "A band with a Wishing Star. With it\nin the Bag, a Pokémon can Dynamax\nin battle for three turns." if kind == "band" else
+            f"A disc for Silvally to hold. It gives\nit the type in its name." if kind == "memory" else
+            "An orb full of light. With it in the\nBag, a Pokémon can Terastallize\nin battle." if kind == "orb" else
             "A peculiar item that makes certain\nspecies of Pokémon evolve." if kind == "stone" else
             "An item to be held by a Pokémon.\nSome species evolve with it."))
         pack.add(TEXT, BANK_ITEM << 16 | i, text.encode(label))
@@ -630,7 +695,11 @@ def main():
         png = hge / "data/graphics/item" / f"{key}.png"
         if not png.exists() and m:
             png = hge / "data/graphics/item" / f"{m[1]}.png"
-        if png.exists():
+        if kind in ("z", "band", "orb"):
+            png = own_icon(kind, TYPE_COLOURS[Z_TYPES[i - FIRST_Z_CRYSTAL]]) if kind == "z" else own_icon(kind, 0xE83060 if kind == "band" else 0x48A8E8)
+        elif not png.exists():
+            png = None
+        if png:
             pack.add(ITEM_ICON, OFFSET + 2 * i, item_icon(png))
             pack.add(ITEM_ICON, OFFSET + 2 * i + 1, palette(png))
         elif old != i:
@@ -643,6 +712,11 @@ def main():
     nickname = struct.pack("<5H", 0xFFFE, 0x0101, 2, 0, 0)
     for i, who in enumerate(("", "The wild ", "The foe\u2019s ")):
         pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_MEGA + i, text.encode(who)[:-2] + nickname + text.encode("\nMega Evolved!"))
+        for t, kind in enumerate(TYPES):
+            pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_TERASTAL + t * 3 + i,
+                     text.encode(who)[:-2] + nickname + text.encode(f"\nTerastallized: {kind} type!"))
+        for m, line in ((MESSAGE_DYNAMAX, "\nDynamaxed!"), (MESSAGE_DYNAMAX_END, "\nis back to its normal size."), (MESSAGE_Z_MOVE, "\nis surrounded by its Z-Power!")):
+            pack.add(TEXT, BANK_BATTLE << 16 | m + i, text.encode(who)[:-2] + nickname + text.encode(line))
     print(len(pairs), "Mega Evolutions,", len(kinds), "items")
     if no_picture:
         print("no picture:", " ".join(no_picture))

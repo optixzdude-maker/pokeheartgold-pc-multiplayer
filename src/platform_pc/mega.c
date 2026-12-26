@@ -7,6 +7,8 @@
  */
 #include "mega.h"
 
+#include <stdio.h>
+
 #include "battle/battle_controller.h"
 #include "battle/battle_system.h"
 #include "battle/battle_util.h"
@@ -18,6 +20,7 @@
 #include "expansion.h"
 #include "expansion_ids.h"
 #include "party.h"
+#include "powers.h"
 #include "pokemon.h"
 #include "sound_playback.h"
 #include "system.h"
@@ -29,11 +32,19 @@
 void BattleSystem_PrintPlainMessageNow(BattleSystem *battleSystem, const char *text);
 
 static struct {
-    BOOL offered;
-    BOOL chosen;
-    int battlerId;
+    int offered; /* PC_POWER_ bits */
+    int chosen;  /* PC_POWER_ */
+    int battlerId, monIndex;
     Party *party; /* who already chose it this turn, for the other Pokemon of a double battle */
 } s_menu;
+
+/* START goes through what is offered, then "none" */
+static int NextKind(int kind) {
+    do {
+        kind = (kind + 1) % PC_POWER_COUNT;
+    } while (kind != PC_POWER_NONE && !(s_menu.offered & (1 << kind)));
+    return kind;
+}
 
 static BOOL PartyHasMega(Party *party) {
     int i;
@@ -71,18 +82,33 @@ static int MegaFormOf(Pokemon *mon) {
 }
 
 static void PrintMenu(BattleSystem *battleSystem) {
-    BattleSystem_PrintPlainMessageNow(battleSystem, s_menu.chosen ? "Mega Evolution is ready!\nSTART: not this turn" : "Choose a move.\nSTART: Mega Evolve");
+    char text[96];
+    static const char *const names[] = { "", "Mega Evolve", "Terastallize", "Dynamax", "Z-Move" };
+    int next = NextKind(s_menu.chosen);
+    snprintf(text, sizeof text, "%s\nSTART: %s", PcPowers_MenuText(battleSystem, s_menu.battlerId, s_menu.monIndex, s_menu.chosen),
+        next == PC_POWER_NONE ? "not this turn" : names[next]);
+    BattleSystem_PrintPlainMessageNow(battleSystem, text);
 }
 
 void PcMegaMenu_Open(BattleSystem *battleSystem, int battlerId, int monIndex) {
     Party *party = BattleSystem_GetParty(battleSystem, battlerId);
     BOOL other = s_menu.chosen && s_menu.battlerId != battlerId && s_menu.battlerId < battlerId && s_menu.party == party;
 
-    s_menu.offered = !other && !PartyHasMega(party) && MegaFormOf(BattleSystem_GetPartyMon(battleSystem, battlerId, monIndex)) != 0;
+    PcPowers_ShowAll(battleSystem);
+    s_menu.offered = 0;
     if (!other) {
-        s_menu.chosen = FALSE;
+        s_menu.chosen = PC_POWER_NONE;
         s_menu.battlerId = battlerId;
+        s_menu.monIndex = monIndex;
         s_menu.party = party;
+        if (!PartyHasMega(party)) {
+            for (int kind = PC_POWER_TERASTAL; kind < PC_POWER_COUNT; kind++) {
+                s_menu.offered |= PcPowers_Offered(battleSystem, battlerId, monIndex, kind) << kind;
+            }
+            if (MegaFormOf(BattleSystem_GetPartyMon(battleSystem, battlerId, monIndex)) != 0 && !PcPowers_SeenUsed(battleSystem, battlerId)) {
+                s_menu.offered |= 1 << PC_POWER_MEGA;
+            }
+        }
     }
     if (s_menu.offered) {
         PrintMenu(battleSystem);
@@ -91,7 +117,7 @@ void PcMegaMenu_Open(BattleSystem *battleSystem, int battlerId, int monIndex) {
 
 void PcMegaMenu_Update(BattleSystem *battleSystem) {
     if (s_menu.offered && (gSystem.newKeys & PAD_BUTTON_START)) {
-        s_menu.chosen ^= TRUE;
+        s_menu.chosen = NextKind(s_menu.chosen);
         PlaySE(SEQ_SE_DP_SELECT);
         PrintMenu(battleSystem);
     }
@@ -102,20 +128,26 @@ u32 PcMegaMenu_Answer(int battlerId, u32 input) {
         return input;
     }
     if (input < 1 || input > MAX_MON_MOVES) {
-        s_menu.chosen = FALSE;
+        s_menu.chosen = PC_POWER_NONE;
         return input;
     }
-    return s_menu.chosen ? input | MEGA_CHOICE : input;
+    return s_menu.chosen ? input | ((s_menu.chosen + 3) << 4) : input;
+}
+
+BOOL PcMega_IsComputer(BattleSystem *battleSystem, int battlerId) {
+    return (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TRAINER) && BattleSystem_GetOpponentData(battleSystem, battlerId)->inputMode == INPUT_COMPUTER;
 }
 
 u8 PcMega_TakeChoice(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, u8 input) {
+    int kind = (input >> 4) - 3, move = input & 15;
     ctx->megaChosen &= ~(1 << battlerId);
-    if (input >= MEGA_CHOICE + 1 && input <= MEGA_CHOICE + MAX_MON_MOVES) {
+    ctx->powerChosen[battlerId] = PC_POWER_NONE;
+    if (kind >= PC_POWER_MEGA && kind < PC_POWER_COUNT && move >= 1 && move <= MAX_MON_MOVES) {
         ctx->megaChosen |= 1 << battlerId;
-        return input - MEGA_CHOICE;
+        ctx->powerChosen[battlerId] = kind;
+        return move;
     }
-    if (input >= 1 && input <= MAX_MON_MOVES && (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TRAINER)
-        && BattleSystem_GetOpponentData(battleSystem, battlerId)->inputMode == INPUT_COMPUTER) {
+    if (input >= 1 && input <= MAX_MON_MOVES && PcMega_IsComputer(battleSystem, battlerId)) {
         ctx->megaChosen |= 1 << battlerId; /* Evolve looks whether it can */
     }
     return input;
@@ -162,7 +194,7 @@ static BOOL Evolve(BattleSystem *battleSystem, BattleContext *ctx, int battlerId
     Party *party = BattleSystem_GetParty(battleSystem, battlerId);
     int form, i;
 
-    if (battleMon->hp == 0 || (battleMon->status2 & STATUS2_TRANSFORM) || PartyHasMega(party)) {
+    if (battleMon->hp == 0 || (battleMon->status2 & STATUS2_TRANSFORM) || PartyHasMega(party) || PcPowers_Used(battleSystem, ctx, battlerId)) {
         return FALSE;
     }
     for (i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
@@ -190,6 +222,9 @@ BOOL PcMega_BeforeAction(BattleSystem *battleSystem, BattleContext *ctx) {
     int maxBattlers = BattleSystem_GetMaxBattlers(battleSystem);
     int i, script;
 
+    if (pc_expansion_id() != 0) {
+        PcPowers_Keep(ctx);
+    }
     if (ctx->megaEntry) {
         script = TryAbilityOnEntry(battleSystem, ctx);
         if (script) {
@@ -209,7 +244,9 @@ BOOL PcMega_BeforeAction(BattleSystem *battleSystem, BattleContext *ctx) {
         int battlerId = ctx->executionOrder[i];
         BOOL chosen = (ctx->megaChosen >> battlerId) & 1;
         ctx->megaChosen &= ~(1 << battlerId);
-        if (chosen && ctx->playerActions[battlerId].command == CONTROLLER_COMMAND_FIGHT_INPUT && Evolve(battleSystem, ctx, battlerId)) {
+        chosen = chosen && ctx->playerActions[battlerId].command == CONTROLLER_COMMAND_FIGHT_INPUT;
+        if (chosen && ctx->powerChosen[battlerId] <= PC_POWER_MEGA && Evolve(battleSystem, ctx, battlerId)) {
+            ctx->powerChosen[battlerId] = PC_POWER_NONE;
             RunScript(ctx, BATTLE_SUBSCRIPT_FORM_CHANGE);
             for (i = 0; i < (int)NELEMS(ctx->battleScriptBuffer); i++) {
                 if (ctx->battleScriptBuffer[i] == MESSAGE_FORM_CHANGE) {
@@ -218,6 +255,9 @@ BOOL PcMega_BeforeAction(BattleSystem *battleSystem, BattleContext *ctx) {
                 }
             }
             ctx->megaEntry = TRUE;
+            return TRUE;
+        }
+        if (chosen && ctx->powerChosen[battlerId] != PC_POWER_MEGA && PcPowers_Start(battleSystem, ctx, battlerId)) {
             return TRUE;
         }
     }
@@ -241,6 +281,6 @@ void PcMega_RevertAll(BattleSystem *battleSystem) {
             }
         }
     }
-    s_menu.chosen = FALSE;
-    s_menu.offered = FALSE;
+    s_menu.chosen = PC_POWER_NONE;
+    s_menu.offered = 0;
 }

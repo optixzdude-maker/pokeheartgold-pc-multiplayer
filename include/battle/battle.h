@@ -441,6 +441,15 @@ typedef struct BattleContext {
 #ifdef PLATFORM_PC
     u8 megaChosen; // battlers whose trainer chose to Mega Evolve this turn (platform_pc/mega.c)
     u8 megaDone;
+    /* platform_pc/powers.c */
+    u8 powerChosen[4];  // PC_POWER_ of the turn
+    u8 powerUsed;       // battlers, bits
+    u8 dynamaxTurns[4];
+    u8 teraType[4];     // type + 1 of the one that this battler's trainer Terastallized
+    u8 teraMon[4];      // its place in the party
+    u8 zReady;          // the message of the Z-Move was said
+    u8 maxEffect;       // a Max Move has still to have its other effect
+    u8 powerTurnEnd;
     u8 megaEntry;
     /* moves and abilities of later generations (platform_pc/new_moves.c, new_abilities.c) */
     u8 terrain; // PC_TERRAIN_

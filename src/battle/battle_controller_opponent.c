@@ -18,6 +18,7 @@
 #ifdef PLATFORM_PC
 #include "platform_pc/expansion.h"
 #include "platform_pc/mega.h"
+#include "platform_pc/powers.h"
 #endif
 #include "battle/battle_022378C0.h"
 #include "battle/battle_anim_ball.h"
@@ -1413,6 +1414,7 @@ static void BattleControllerOpponent_PokemonSlideIn(BattleSystem *battleSystem, 
 #ifdef PLATFORM_PC
     // The server does it when it sends the command; both players need to know.
     BattleSystem_FlagMonBattled(battleSystem, opponentData->battlerId, ((BattleControllerPacketPokemonSendOut *)OPPONENT_COMMAND(opponentData))->selectedMonIndex);
+    PcPowers_OnSendOut(opponentData->battlerId, ((BattleControllerPacketPokemonSendOut *)OPPONENT_COMMAND(opponentData))->selectedMonIndex);
 #endif
     OpponentData_PokemonSlideIn(battleSystem, opponentData, OPPONENT_COMMAND(opponentData));
     OpponentData_ClearCommand(opponentData);
@@ -1421,6 +1423,7 @@ static void BattleControllerOpponent_PokemonSlideIn(BattleSystem *battleSystem, 
 static void BattleControllerOpponent_PokemonSendOut(BattleSystem *battleSystem, OpponentData *opponentData) {
 #ifdef PLATFORM_PC
     BattleSystem_FlagMonBattled(battleSystem, opponentData->battlerId, ((BattleControllerPacketPokemonSendOut *)OPPONENT_COMMAND(opponentData))->selectedMonIndex);
+    PcPowers_OnSendOut(opponentData->battlerId, ((BattleControllerPacketPokemonSendOut *)OPPONENT_COMMAND(opponentData))->selectedMonIndex);
 #endif
     OpponentData_PokemonSendOut(battleSystem, opponentData, OPPONENT_COMMAND(opponentData));
     OpponentData_ClearCommand(opponentData);
@@ -1505,6 +1508,10 @@ static void BattleControllerOpponent_DrawYesNoBox(BattleSystem *battleSystem, Op
 }
 
 static void BattleControllerOpponent_PrintAttackMessage(BattleSystem *battleSystem, OpponentData *opponentData) {
+#ifdef PLATFORM_PC
+    PcPowers_OnAttackMessage(battleSystem, opponentData->battlerId, ((BattleControllerPacketAttackMessage *)OPPONENT_COMMAND(opponentData))->selectedMonIndex,
+        ((BattleControllerPacketAttackMessage *)OPPONENT_COMMAND(opponentData))->move);
+#endif
     OpponentData_PrintAttackMessage(battleSystem, opponentData, OPPONENT_COMMAND(opponentData));
     OpponentData_ClearCommand(opponentData);
 }

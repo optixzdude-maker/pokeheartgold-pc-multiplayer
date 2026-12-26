@@ -3,6 +3,7 @@
 #include "platform_pc/expansion.h"
 #include "platform_pc/new_abilities.h"
 #include "platform_pc/more_moves.h"
+#include "platform_pc/powers.h"
 #include "platform_pc/new_moves.h"
 #endif
 
@@ -102,6 +103,9 @@ void BattleSystem_GetBattleMon(BattleSystem *battleSystem, BattleContext *ctx, i
 
     ctx->battleMons[battlerId].type1 = GetMonData(mon, MON_DATA_TYPE_1, NULL);
     ctx->battleMons[battlerId].type2 = GetMonData(mon, MON_DATA_TYPE_2, NULL);
+#ifdef PLATFORM_PC
+    PcPowers_Loaded(battleSystem, ctx, battlerId, selectedMon);
+#endif
 
     ctx->battleMons[battlerId].gender = GetMonGender(mon);
     ctx->battleMons[battlerId].shiny = MonIsShiny(mon);
@@ -2356,6 +2360,11 @@ int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContex
     movePower = ctx->trainerAIData.moveData[moveNo].power;
 
     // STAB
+#ifdef PLATFORM_PC
+    if (PcPowers_SameType(ctx, battlerIdAttacker, moveType) != 0) {
+        damage = damage * PcPowers_SameType(ctx, battlerIdAttacker, moveType) / 100;
+    } else
+#endif
     if (!(ctx->battleStatus & BATTLE_STATUS_IGNORE_TYPE_EFFECTIVENESS) && (GetBattlerVar(ctx, battlerIdAttacker, BMON_DATA_TYPE_1, NULL) == moveType || GetBattlerVar(ctx, battlerIdAttacker, BMON_DATA_TYPE_2, NULL) == moveType
 #ifdef PLATFORM_PC
             || PcMore_ThirdType(ctx, battlerIdAttacker) == moveType
@@ -2449,6 +2458,7 @@ int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContex
 
 #ifdef PLATFORM_PC
     damage = PcAbility_FinalDamage(battleSystem, ctx, battlerIdAttacker, battlerIdTarget, moveNo, moveType, damage, *moveStatusFlag);
+    damage = PcPowers_FinalDamage(ctx, battlerIdTarget, damage);
 #endif
     return damage;
 }
@@ -3844,7 +3854,7 @@ BOOL CheckAbilityEffectOnHit(BattleSystem *battleSystem, BattleContext *ctx, int
     }
 #ifdef PLATFORM_PC
     if (ret == FALSE) {
-        ret = PcAbility_OnHit(battleSystem, ctx, script);
+        ret = PcPowers_OnHit(battleSystem, ctx, script) || PcAbility_OnHit(battleSystem, ctx, script);
     }
 #endif
     return ret;

@@ -31,6 +31,9 @@
 #include "sys_task_api.h"
 #include "system.h"
 #include "vram_transfer_manager.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/powers.h"
+#endif
 
 #ifdef PLATFORM_PC
 // Only a picture is wrong: written to the log, but no reason to break off a link battle.
@@ -725,6 +728,9 @@ BOOL BattleAnimSystem_StartMove(BattleAnimSystem *system, MoveAnimData *animData
             animId = terrainAnims[system->context->terrain];
         }
     }
+#ifdef PLATFORM_PC
+    animId = PcPowers_Animation(animId);
+#endif
     if (animId == MOVE_NONE || animId > NUM_MOVES) {
         animId = MOVE_POUND;
     }
