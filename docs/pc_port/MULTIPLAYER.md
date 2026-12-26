@@ -15,6 +15,9 @@ Two to four players connect to a server, each with their own save and story.
 
 ### Battles between players
 
+In a 2-on-2 battle each player chooses three Pokemon first (fewer if fewer can
+battle).
+
 Teams start in full health and nothing that happens stays: no lost HP, no
 experience, no money. The connection of the DS games (Union Room, Pokemon
 Center) is not needed. If somebody goes offline, the battle ends without a

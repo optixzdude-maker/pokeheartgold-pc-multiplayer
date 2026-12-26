@@ -638,7 +638,7 @@ static BOOL Task_Meeting(TaskManager *taskManager) {
         break;
 
     case M_LINK:
-        if (sSession.activity == MP_COOP) {
+        if (sSession.activity == MP_COOP || sSession.activity == MP_MULTI) {   /* with a partner: three each, the battle has no room for more */
             mp_coop_prepare(taskManager);
         }
         m->step = M_LINKING;
@@ -661,7 +661,7 @@ static BOOL Task_Meeting(TaskManager *taskManager) {
         } else {
             CommState_SetErrorWatch(FALSE, FALSE);   /* see pc_mp_link_lost */
             MapObjectManager_PauseAllMovement(fieldSystem->mapObjectManager);
-            CallTask_LinkBattle(taskManager, sWholeParty, BattleTypeOf(sSession.activity));
+            CallTask_LinkBattle(taskManager, sSession.activity == MP_MULTI ? mp_coop_team() : sWholeParty, BattleTypeOf(sSession.activity));
             m->step = M_FADE;
         }
         break;
@@ -752,6 +752,10 @@ void mp_link_ready(void) {
 
 BOOL mp_link_all_ready(void) {
     return sSession.ready == (1 << sSession.count) - 1;
+}
+
+int mp_link_count(void) {
+    return sSession.count;
 }
 
 int mp_link_aid(void) {

@@ -26,6 +26,10 @@ BOOL PcMore_TurnEnd(BattleSystem *battleSystem, BattleContext *ctx);
 /* The team is protected from this move. */
 BOOL PcMore_Guarded(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target);
 int PcMore_MoveType(BattleContext *ctx, int battlerId, int moveNo);
+/* Changes a stat as soon as a script can run (or PcMore_Pending is asked for it); param as in statChangeParam. */
+void PcMore_StatLater(BattleContext *ctx, int battlerId, int param);
+/* Mirror Armor: this one's stat falls instead. */
+void PcMore_Reflect(BattleContext *ctx, int battlerId, int stat, int change);
 void PcMore_StatRaised(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int stat, int change);
 
 /* ---- called by the engine */

@@ -28,6 +28,10 @@ void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attack
 int PcAbility_FinalDamage(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveNo, int moveType, int damage, u32 moveStatus);
 int PcAbility_Priority(BattleContext *ctx, int battlerId, int moveNo);
 BOOL PcAbility_DoublesSpeed(BattleContext *ctx, int battlerId, int ability, u32 fieldCondition);
+/* Protosynthesis and Quark Drive, if speed is its best */
+int PcAbility_Speed(BattleContext *ctx, int battlerId, int speed);
+/* The move of now touches its target: Long Reach never does. */
+BOOL PcAbility_Touches(BattleContext *ctx);
 /* A move that does nothing to this target: the script that says so, 0: none. */
 int PcAbility_Immunity(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveType);
 int PcAbility_OnEntry(BattleSystem *battleSystem, BattleContext *ctx);
@@ -40,6 +44,10 @@ BOOL PcAbility_BeforeMove(BattleSystem *battleSystem, BattleContext *ctx);
 /* Before damage: Disguise, Ice Face. */
 BOOL PcAbility_TakeHit(BattleSystem *battleSystem, BattleContext *ctx);
 void PcAbility_SwitchOut(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
+/* Flower Veil, its own or its partner's, keeps this one's stats up. */
+BOOL PcAbility_IsVeiled(BattleContext *ctx, int battlerId);
+/* Stalwart, Propeller Tail: nobody can draw its moves. */
+BOOL PcAbility_KeepsTarget(BattleContext *ctx, int battlerId);
 BOOL PcAbility_BlocksStatus(BattleContext *ctx, int battlerId, int status);
 
 #endif /* PHG_NEW_ABILITIES_H */

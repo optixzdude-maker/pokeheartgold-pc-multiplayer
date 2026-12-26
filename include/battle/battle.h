@@ -126,7 +126,11 @@ typedef struct TrainerAIData {
     u8 *unk14;
     u8 moveDamageRolls[4];
     u16 moves[BATTLER_MAX][MOVES_MAX];
+#ifdef PLATFORM_PC
+    u16 abilities[BATTLER_MAX];
+#else
     u8 abilities[BATTLER_MAX];
+#endif
     u16 heldItems[BATTLER_MAX];
     u16 trainerItems[2][4];
     u32 scriptStackPointer[8];

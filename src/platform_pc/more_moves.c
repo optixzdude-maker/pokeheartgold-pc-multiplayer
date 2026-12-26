@@ -573,6 +573,16 @@ void PcMore_StatRaised(BattleSystem *battleSystem, BattleContext *ctx, int battl
     }
 }
 
+void PcMore_StatLater(BattleContext *ctx, int battlerId, int param) {
+    LaterStat(ctx, battlerId, param);
+}
+
+void PcMore_Reflect(BattleContext *ctx, int battlerId, int stat, int change) {
+    if (battlerId < BATTLER_MAX && ctx->battleMons[battlerId].hp != 0) {
+        LaterStat(ctx, battlerId, change <= -2 ? DOWN_2(stat) : DOWN_1(stat));
+    }
+}
+
 /* The place in the party of the one that is shown for `index`: the last that can fight. */
 int PcMore_IllusionOf(BattleSystem *battleSystem, int battlerId, int index) {
     Party *party = BattleSystem_GetParty(battleSystem, battlerId);

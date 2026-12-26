@@ -215,7 +215,7 @@ int PcAbility_MoveType(BattleContext *ctx, int battlerId, int moveNo) {
 }
 
 /* Protosynthesis and Quark Drive: the best stat, 0: not now */
-static int BestStat(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+static int BestStat(BattleContext *ctx, int battlerId) {
     const BattleMon *mon = &ctx->battleMons[battlerId];
     int ability = PcAbility_Of(ctx, battlerId), best = STAT_ATK, value = mon->atk;
     if (!(ability == ABILITY_PROTOSYNTHESIS && (ctx->fieldCondition & FIELD_CONDITION_SUN_ALL))
@@ -346,7 +346,7 @@ void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attack
         }
         break;
     }
-    if (BestStat(battleSystem, ctx, attacker) == (physical ? STAT_ATK : STAT_SPATK)) {
+    if (BestStat(ctx, attacker) == (physical ? STAT_ATK : STAT_SPATK)) {
         percent = percent * 13 / 10;
     }
     if (HasAlly(battleSystem, ctx, attacker, ABILITY_POWER_SPOT) || (!physical && HasAlly(battleSystem, ctx, attacker, ABILITY_BATTERY))) {
@@ -370,10 +370,10 @@ void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attack
     if (its == ABILITY_GRASS_PELT && ctx->terrain == PC_TERRAIN_GRASSY) {
         *d->def = *d->def * 3 / 2;
     }
-    if (BestStat(battleSystem, ctx, target) == STAT_DEF) {
+    if (BestStat(ctx, target) == STAT_DEF) {
         *d->def = *d->def * 13 / 10;
     }
-    if (BestStat(battleSystem, ctx, target) == STAT_SPDEF) {
+    if (BestStat(ctx, target) == STAT_SPDEF) {
         *d->spDef = *d->spDef * 13 / 10;
     }
     if (its != ABILITY_SWORD_OF_RUIN && OnField(battleSystem, ctx, ABILITY_SWORD_OF_RUIN)) {
@@ -466,6 +466,14 @@ BOOL PcAbility_DoublesSpeed(BattleContext *ctx, int battlerId, int ability, u32 
         || (ability == ABILITY_SURGE_SURFER && ctx->terrain == PC_TERRAIN_ELECTRIC);
 }
 
+int PcAbility_Speed(BattleContext *ctx, int battlerId, int speed) {
+    return pc_expansion_id() != 0 && BestStat(ctx, battlerId) == STAT_SPEED ? speed * 3 / 2 : speed;
+}
+
+BOOL PcAbility_Touches(BattleContext *ctx) {
+    return Contact(ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
+}
+
 int PcAbility_Immunity(BattleSystem *battleSystem, BattleContext *ctx, int attacker, int target, int moveType) {
     int moveNo = ctx->moveNoCur, kind = pc_expansion_move_kind(moveNo), its = TargetAbility(ctx, attacker, target);
     const MoveTbl *move = &ctx->trainerAIData.moveData[moveNo];
@@ -487,6 +495,10 @@ int PcAbility_Immunity(BattleSystem *battleSystem, BattleContext *ctx, int attac
         return 0;
     }
     if (PcMore_Guarded(battleSystem, ctx, attacker, target)) {
+        return SUBSCRIPT_NO_EFFECT;
+    }
+    if (!ally && PcAbility_Of(ctx, attacker) == ABILITY_PRANKSTER && move->category == CATEGORY_STATUS && move->range != RANGE_FIELD && move->range != RANGE_OPPONENT_SIDE
+        && (ctx->battleMons[target].type1 == TYPE_DARK || ctx->battleMons[target].type2 == TYPE_DARK)) {
         return SUBSCRIPT_NO_EFFECT;
     }
     switch (its) {
@@ -586,16 +598,14 @@ static int Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) 
         ctx->battlerIdTemp = battlerId;
         return SUBSCRIPT_STRONG_WINDS;
     case ABILITY_SUPERSWEET_SYRUP:
+        ctx->battlerIdAttacker = battlerId;
         for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
             if (ctx->battleMons[i].hp != 0 && BattleSystem_GetFieldSide(battleSystem, i) != BattleSystem_GetFieldSide(battleSystem, battlerId)
                 && ctx->battleMons[i].statChanges[STAT_EVASION] > 0) {
-                ctx->statChangeParam = DOWN_1(STAT_EVASION);
-                ctx->statChangeType = 1;
-                ctx->battlerIdStatChange = i;
-                return BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE;
+                PcMore_StatLater(ctx, i, DOWN_1(STAT_EVASION));
             }
         }
-        return 0;
+        return PcMore_Pending(battleSystem, ctx);
     case ABILITY_HOSPITALITY:
         for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
             const BattleMon *ally = &ctx->battleMons[i];
@@ -726,14 +736,16 @@ static int HitTarget(BattleSystem *battleSystem, BattleContext *ctx, int attacke
             return SUBSCRIPT_TOXIC_DEBRIS;
         }
     }
-    if (ability == ABILITY_COTTON_DOWN && user->hp != 0 && user->statChanges[STAT_SPEED] > 0) {
-        ctx->statChangeParam = DOWN_1(STAT_SPEED);
-        ctx->statChangeType = 1;
-        ctx->battlerIdStatChange = attacker;
-        return BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE;
+    if (ability == ABILITY_COTTON_DOWN) {
+        for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+            if (i != target && ctx->battleMons[i].hp != 0 && ctx->battleMons[i].statChanges[STAT_SPEED] > 0) {
+                PcMore_StatLater(ctx, i, DOWN_1(STAT_SPEED));
+            }
+        }
+        return PcMore_Pending(battleSystem, ctx);
     }
     if (ability == ABILITY_INNARDS_OUT && mon->hp == 0 && user->hp != 0 && GetBattlerAbility(ctx, attacker) != ABILITY_MAGIC_GUARD) {
-        ctx->hpCalc = ctx->turnData[target].lastDamageTaken;
+        ctx->hpCalc = ctx->hitDamage; /* only what it had left */
         ctx->battlerIdTemp = attacker;
         return BATTLE_SUBSCRIPT_AFTERMATH;
     }
@@ -811,6 +823,11 @@ static int HitAttacker(BattleSystem *battleSystem, BattleContext *ctx, int attac
         return 0;
     }
     if (mon->hp == 0 && ctx->battlerIdFainted == target) {
+        for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+            if (i != attacker && ctx->battleMons[i].hp != 0 && PcAbility_Of(ctx, i) == ABILITY_SOUL_HEART) {
+                PcMore_StatLater(ctx, i, UP_1(STAT_SPATK));
+            }
+        }
         switch (PcAbility_Of(ctx, attacker)) {
         case ABILITY_MOXIE:
         case ABILITY_CHILLING_NEIGH:
@@ -927,10 +944,19 @@ int PcAbility_StatChange(BattleSystem *battleSystem, BattleContext *ctx, int sta
         && ctx->statChangeType == BY_ABILITY) {
         change = 1;
     }
+    if (its == ABILITY_MIRROR_ARMOR && foe && change < 0 && !ctx->fieldSideConditionData[BattleSystem_GetFieldSide(battleSystem, battlerId)].mistTurns
+        && !(ctx->battleMons[battlerId].status2 & STATUS2_SUBSTITUTE)) {
+        PcMore_Reflect(ctx, ctx->battlerIdAttacker, stat, change); /* the game's code stops it here, like Clear Body */
+        return change;
+    }
+    if (its == ABILITY_STEAM_ENGINE && change == 2 && ctx->statChangeType == BY_ABILITY) {
+        change = 6; /* no side effect raises a stat that far */
+    }
     if (change > 0) {
         PcMore_StatRaised(battleSystem, ctx, battlerId, stat, change);
     }
-    if (change < 0 && foe && ctx->battleMons[battlerId].statChanges[stat] > 0 && !(ctx->battleMons[battlerId].status2 & STATUS2_SUBSTITUTE)) {
+    if (change < 0 && foe && ctx->battleMons[battlerId].statChanges[stat] > 0 && !PcAbility_IsVeiled(ctx, battlerId)
+        && !ctx->fieldSideConditionData[BattleSystem_GetFieldSide(battleSystem, battlerId)].mistTurns && !(ctx->battleMons[battlerId].status2 & STATUS2_SUBSTITUTE)) {
         ctx->loweredStat = battlerId + 1;
     }
     return change;
@@ -1004,14 +1030,27 @@ void PcAbility_SwitchOut(BattleSystem *battleSystem, BattleContext *ctx, int bat
     }
 }
 
-BOOL PcAbility_BlocksStatus(BattleContext *ctx, int battlerId, int status) {
+/* its own ability or its partner's; there is no third and fourth in a single battle */
+static BOOL TeamHas(BattleContext *ctx, int battlerId, int ability) {
+    return PcAbility_Of(ctx, battlerId) == ability || (ctx->battleMons[battlerId ^ 2].hp != 0 && PcAbility_Of(ctx, battlerId ^ 2) == ability);
+}
+
+BOOL PcAbility_IsVeiled(BattleContext *ctx, int battlerId) {
     const BattleMon *mon = &ctx->battleMons[battlerId];
+    return (mon->type1 == TYPE_GRASS || mon->type2 == TYPE_GRASS) && TeamHas(ctx, battlerId, ABILITY_FLOWER_VEIL);
+}
+
+BOOL PcAbility_KeepsTarget(BattleContext *ctx, int battlerId) {
+    int ability = PcAbility_Of(ctx, battlerId);
+    return ability == ABILITY_STALWART || ability == ABILITY_PROPELLER_TAIL;
+}
+
+BOOL PcAbility_BlocksStatus(BattleContext *ctx, int battlerId, int status) {
     switch (PcAbility_Of(ctx, battlerId)) {
     case ABILITY_PURIFYING_SALT:
     case ABILITY_COMATOSE:
         return TRUE;
-    case ABILITY_FLOWER_VEIL:
-        return mon->type1 == TYPE_GRASS || mon->type2 == TYPE_GRASS;
     }
-    return FALSE;
+    return PcAbility_IsVeiled(ctx, battlerId) || (status == STATUS_SLEEP && TeamHas(ctx, battlerId, ABILITY_SWEET_VEIL))
+        || (status == STATUS_POISON && TeamHas(ctx, battlerId, ABILITY_PASTEL_VEIL));
 }

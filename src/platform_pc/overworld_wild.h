@@ -12,8 +12,9 @@
 #include "field_types_def.h"
 #include "pokemon_types_def.h"
 
-/* On, and not a place with rules of its own (Safari Zone, contest, Pal Park):
- * there are no random encounters while walking then. */
+/* On, not a place with rules of its own (Safari Zone, contest, Pal Park), and
+ * the player not on a bicycle, which hides them. There are no random
+ * encounters while walking then. */
 BOOL PcWild_IsActive(FieldSystem *fieldSystem);
 /* Once per frame while the overworld exists, even behind a menu or a battle. */
 void PcWild_Update(FieldSystem *fieldSystem);

@@ -172,6 +172,9 @@ BOOL PcMoves_Command(BattleSystem *battleSystem, BattleContext *ctx) {
     case 246: /* ChangeExecutionOrderPriority: 1 next, 2 last */
         jump = MoveInOrder(battleSystem, ctx, Battler(ctx, arg[0]), arg[1] != 1) ? -1 : 2;
         break;
+    case 251: /* SwitchInAbilityCheck: leave the loop, PcAbility_OnEntry looks at that by itself */
+        jump = 0;
+        break;
     case 252: { /* TryStickyWeb */
         int bit = 1 << BattleSystem_GetFieldSide(battleSystem, ctx->battlerIdTarget);
         if (ctx->stickyWeb & bit) {

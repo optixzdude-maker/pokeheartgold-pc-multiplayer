@@ -53,6 +53,7 @@ same ones; who touches one fights alone and it is gone for the others. This work
 without `expansion.pak` too. `config.ini`, `[options]`, `visible_encounters = 0`
 or **Visible wilds** in the Settings area brings the original way back. Safari
 Zone, Bug-Catching Contest, fishing, Headbutt and Rock Smash are as they were.
+On the bicycle they are hidden and the random encounters are back until you get off.
 
 ## Simplified
 
@@ -66,7 +67,7 @@ Zone, Bug-Catching Contest, fishing, Headbutt and Rock Smash are as they were.
 
 ## Not there
 
-- Ally Switch always fails. Ball Fetch does nothing.
+- Ally Switch always fails. Ball Fetch, Tera Shell and Teraform Zero do nothing.
 
 ## Where the legendary ones are
 

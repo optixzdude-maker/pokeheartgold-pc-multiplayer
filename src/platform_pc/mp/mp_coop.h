@@ -20,8 +20,10 @@ struct BattleSetup;
 
 /* SetupAndStartTrainerBattle: TRUE when the battle is taken care of here. */
 BOOL pc_mp_coop_offer(TaskManager *taskManager, u32 trainer1, u32 trainer2, u32 followerTrainer, u32 a4, u32 a5, enum HeapID heapID, u32 *winFlag);
-/* Both players choose their team of three and wait for each other. */
+/* All players choose their team of three and wait for each other. */
 void mp_coop_prepare(TaskManager *taskManager);
+/* Those chosen: place in the party + 1, then 0. */
+u8 *mp_coop_team(void);
 /* The party menu is open for that: fainted Pokemon cannot be chosen. */
 BOOL pc_mp_coop_choosing(void);
 /* The invited player's part, once the games are linked. */

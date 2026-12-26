@@ -386,7 +386,7 @@ static BOOL Task_Prepare(TaskManager *taskManager) {
         pc_log("mp: team %d %d %d", sTeam[0], sTeam[1], sTeam[2]);
         mp_link_ready();
         if (!mp_link_all_ready()) {
-            Dialog_Say(fieldSystem, "Waiting for the other player\nto choose...");
+            Dialog_Say(fieldSystem, mp_link_count() > 2 ? "Waiting for the other players\nto choose..." : "Waiting for the other player\nto choose...");
         }
         p->step = P_WAIT;
         break;
@@ -398,6 +398,10 @@ static BOOL Task_Prepare(TaskManager *taskManager) {
         break;
     }
     return FALSE;
+}
+
+u8 *mp_coop_team(void) {
+    return sTeam;
 }
 
 void mp_coop_prepare(TaskManager *taskManager) {

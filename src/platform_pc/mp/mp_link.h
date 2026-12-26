@@ -46,6 +46,7 @@ void        mp_link_start(const u8 *players, int count, const void *extra, int s
 /* In a session, before the games are linked: ready when all have said so. */
 void        mp_link_ready(void);
 BOOL        mp_link_all_ready(void);
+int         mp_link_count(void);           /* players in it */
 int         mp_link_aid(void);             /* ours in the session */
 const void *mp_link_extra(int *size);      /* of the session */
 /* What a wild Pokemon on the map does (overworld_wild.c); no session needed. */

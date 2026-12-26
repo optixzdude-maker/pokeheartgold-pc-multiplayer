@@ -1742,6 +1742,15 @@ BOOL BtlCmd_ChangeStatStage(BattleSystem *battleSystem, BattleContext *ctx) {
                         ctx->buffMsg.param[2] = stat + 1;
                     }
                     blocked = TRUE;
+#ifdef PLATFORM_PC
+                } else if (pc_expansion_id() != 0 && PcAbility_IsVeiled(ctx, ctx->battlerIdStatChange)) {
+                    // "{0}'s {1} prevents stat loss!"
+                    ctx->buffMsg.id = msg_0197_00669;
+                    ctx->buffMsg.tag = TAG_NICKNAME_ABILITY;
+                    ctx->buffMsg.param[0] = CreateNicknameTag(ctx, ctx->battlerIdStatChange);
+                    ctx->buffMsg.param[1] = ABILITY_FLOWER_VEIL;
+                    blocked = TRUE;
+#endif
                 } else if (mon->statChanges[1 + stat] == 0) {
                     ctx->battleStatus |= BATTLE_STATUS_FAIL_STAT_STAGE_CHANGE;
                     if (ctx->statChangeType == 2 || ctx->statChangeType == 3) {
