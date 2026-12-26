@@ -14,6 +14,7 @@
 
 #include "expansion.h"
 #include "mega.h"
+#include "more_moves.h"
 #include "new_moves.h"
 #include "party.h"
 #include "pokemon.h"
@@ -96,6 +97,8 @@ int PcAbility_Alias(int ability) {
         return ABILITY_DROUGHT;
     case ABILITY_PRIMORDIAL_SEA:
         return ABILITY_DRIZZLE;
+    case ABILITY_EELEVATE:
+        return ABILITY_LEVITATE;
     case ABILITY_MINDS_EYE:
         return ABILITY_SCRAPPY;
     }
@@ -151,7 +154,9 @@ int PcAbility_Of(BattleContext *ctx, int battlerId) {
 
 /* of the target, unless the attacker looks past it */
 static int TargetAbility(BattleContext *ctx, int attacker, int target) {
-    return attacker != target && GetBattlerAbility(ctx, attacker) == ABILITY_MOLD_BREAKER ? ABILITY_NONE : PcAbility_Of(ctx, target);
+    BOOL ignores = GetBattlerAbility(ctx, attacker) == ABILITY_MOLD_BREAKER
+        || (PcAbility_Of(ctx, attacker) == ABILITY_MYCELIUM_MIGHT && ctx->trainerAIData.moveData[ctx->moveNoCur].category == CATEGORY_STATUS);
+    return attacker != target && ignores ? ABILITY_NONE : PcAbility_Of(ctx, target);
 }
 
 static BOOL OnField(BattleSystem *battleSystem, BattleContext *ctx, int ability) {
@@ -326,6 +331,11 @@ void PcAbility_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attack
         percent = 100 + 10 * (n < 5 ? n : 5);
         break;
     }
+    case ABILITY_MEGA_SOL:
+        if (!(weather & FIELD_CONDITION_SUN_ALL)) {
+            percent = moveType == TYPE_FIRE ? 150 : moveType == TYPE_WATER ? 50 : 100;
+        }
+        break;
     case ABILITY_STAKEOUT: // the target has just come in
         percent = ctx->totalTurns > 0 && (int)ctx->battleMons[target].moveEffectData.fakeOutCount == (int)ctx->totalTurns + 1 ? 200 : 100;
         break;
@@ -403,6 +413,9 @@ int PcAbility_FinalDamage(BattleSystem *battleSystem, BattleContext *ctx, int at
     case ABILITY_WATER_BUBBLE:
         damage = moveType == TYPE_FIRE ? DamageDivide(damage, 2) : damage;
         break;
+    case ABILITY_AURA_GUARD:
+        damage = Contact(ctx, attacker, moveNo) ? DamageDivide(damage, 2) : damage;
+        break;
     case ABILITY_PURIFYING_SALT:
         damage = moveType == TYPE_GHOST ? DamageDivide(damage, 2) : damage;
         break;
@@ -472,6 +485,9 @@ int PcAbility_Immunity(BattleSystem *battleSystem, BattleContext *ctx, int attac
     }
     if (ctx->battleStatus & BATTLE_STATUS_CHARGE_TURN) {
         return 0;
+    }
+    if (PcMore_Guarded(battleSystem, ctx, attacker, target)) {
+        return SUBSCRIPT_NO_EFFECT;
     }
     switch (its) {
     case ABILITY_SAP_SIPPER:
@@ -635,6 +651,10 @@ int PcAbility_OnEntry(BattleSystem *battleSystem, BattleContext *ctx) {
             return ability == ABILITY_DEFIANT ? SUBSCRIPT_DEFIANT : SUBSCRIPT_COMPETITIVE;
         }
     }
+    script = PcMore_Watch(battleSystem, ctx);
+    if (script != 0) {
+        return script;
+    }
     if (PcMoves_OnEntry(battleSystem, ctx, &script)) {
         return script;
     }
@@ -642,6 +662,7 @@ int PcAbility_OnEntry(BattleSystem *battleSystem, BattleContext *ctx) {
         if (ctx->battleMons[i].hp != 0 && !ctx->later[i].entryDone) {
             ctx->later[i].entryDone = TRUE;
             script = Entry(battleSystem, ctx, i);
+            script = script != 0 ? script : PcMore_Entry(battleSystem, ctx, i);
             if (script != 0) {
                 return script;
             }
@@ -800,6 +821,7 @@ static int HitAttacker(BattleSystem *battleSystem, BattleContext *ctx, int attac
         case ABILITY_SOUL_HEART:
             return StatChange(ctx, attacker, UP_1(STAT_SPATK));
         case ABILITY_BEAST_BOOST:
+        case ABILITY_EELEVATE:
             return StatChange(ctx, attacker, UP_1(HighestStat(user)));
         }
         if (ctx->trainerAIData.moveData[ctx->moveNoCur].effect == 388) { /* Fell Stinger */
@@ -834,10 +856,12 @@ BOOL PcAbility_OnHit(BattleSystem *battleSystem, BattleContext *ctx, int *script
         moveType = GetBattlerAbility(ctx, attacker) == ABILITY_NORMALIZE ? TYPE_NORMAL : ctx->trainerAIData.moveData[ctx->moveNoCur].type;
     }
     if (attacker != target && WasHit(ctx, target)) {
-        *script = HitTarget(battleSystem, ctx, attacker, target, moveType);
+        *script = PcMore_HitTarget(battleSystem, ctx, attacker, target, moveType);
+        *script = *script != 0 ? *script : HitTarget(battleSystem, ctx, attacker, target, moveType);
     }
     if (*script == 0) {
         *script = HitAttacker(battleSystem, ctx, attacker, target);
+        *script = *script != 0 ? *script : PcMore_HitAttacker(battleSystem, ctx, attacker, target);
     }
     return *script != 0;
 }
@@ -884,6 +908,10 @@ BOOL PcAbility_TurnEnd(BattleSystem *battleSystem, BattleContext *ctx, int battl
         }
         break;
     }
+    *script = PcMore_TurnEndAbility(battleSystem, ctx, battlerId);
+    if (*script != 0) {
+        return TRUE;
+    }
     return FALSE;
 }
 
@@ -898,6 +926,9 @@ int PcAbility_StatChange(BattleSystem *battleSystem, BattleContext *ctx, int sta
     if (its == ABILITY_GUARD_DOG && foe && stat == STAT_ATK && change < 0 && GetBattlerAbility(ctx, ctx->battlerIdAttacker) == ABILITY_INTIMIDATE
         && ctx->statChangeType == BY_ABILITY) {
         change = 1;
+    }
+    if (change > 0) {
+        PcMore_StatRaised(battleSystem, ctx, battlerId, stat, change);
     }
     if (change < 0 && foe && ctx->battleMons[battlerId].statChanges[stat] > 0 && !(ctx->battleMons[battlerId].status2 & STATUS2_SUBSTITUTE)) {
         ctx->loweredStat = battlerId + 1;

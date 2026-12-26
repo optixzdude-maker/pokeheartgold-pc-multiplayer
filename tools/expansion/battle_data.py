@@ -34,6 +34,7 @@ P = "MOVE_SUBSCRIPT_PTR_"
 
 # subscripts of ours; they follow hg-engine's in the list of side effects
 
+UPDATE_HP = "UpdateVar OPCODE_FLAG_ON, BSCRIPT_VAR_BATTLE_STATUS, BATTLE_STATUS_NO_BLINK\nCall BATTLE_SUBSCRIPT_UPDATE_HP\nEnd"
 OWN_SUBSCRIPTS = {
     "OWN_FORCE_SWITCH": "CompareMonDataToValue OPCODE_EQU, BATTLER_CATEGORY_DEFENDER, BMON_DATA_HP, 0, _x\n"
                         "GoToSubscript BATTLE_SUBSCRIPT_FORCE_TARGET_TO_SWITCH_OR_FLEE\n_x:\nEnd",
@@ -52,8 +53,21 @@ OWN_SUBSCRIPTS = {
     "OWN_TOXIC_DEBRIS": "PrintMessage 1063, TAG_NONE_SIDE, BATTLER_CATEGORY_ATTACKER\nWait\nWaitButtonABTime 30\nEnd",
     "OWN_SWAP_ABILITIES": "PrintMessage 559, TAG_NICKNAME, BATTLER_CATEGORY_DEFENDER\nWait\nWaitButtonABTime 30\nEnd",
     "OWN_STRONG_WINDS": "PrintMessage 1449, TAG_NONE\nWait\nWaitButtonABTime 30\nEnd",
+    # and these by more_moves.c
+    "OWN_SAY": "PrintBufferedMessage\nWait\nWaitButtonABTime 30\nEnd",
+    "OWN_SAY_HP": "PrintBufferedMessage\nWait\nWaitButtonABTime 30\n" + UPDATE_HP,
+    "OWN_GO_BACK": "GoToSubscript BATTLE_SUBSCRIPT_HANDLE_PARTING_SHOT",
+    "OWN_IMPOSTER": "UpdateVar OPCODE_SET, BSCRIPT_VAR_MSG_MOVE_TEMP, MOVE_TRANSFORM\nPlayMoveAnimationOnMons BATTLER_CATEGORY_MSG_TEMP, BATTLER_CATEGORY_ATTACKER, BATTLER_CATEGORY_DEFENDER\n"
+                    "Wait\nTransform\nPrintMessage 345, TAG_NICKNAME_POKE, BATTLER_CATEGORY_ATTACKER, BATTLER_CATEGORY_DEFENDER\nWait\nWaitButtonABTime 30\nEnd",
+    "OWN_UNMASK": "Call BATTLE_SUBSCRIPT_FORM_CHANGE\nHealthbarSlideIn BATTLER_CATEGORY_MSG_TEMP\nWait\nEnd",
 }
+# a move that src/platform_pc/more_moves.c does: command 1500 jumps if it fails
+OWN_MOVE = ("PrintAttackMessage\nWait\nWaitButtonABTime 30\n.long 1500\n.long (((_fail - .) / 4) - 1)\nPlayMoveAnimation BATTLER_CATEGORY_ATTACKER\nWait\n"
+            "PrintBufferedMessage\nWait\nWaitButtonABTime 30\n")
+OWN_MOVE_FAILS = "\n_fail:\nUpdateVar OPCODE_FLAG_ON, BSCRIPT_VAR_MOVE_STATUS_FLAGS, MOVE_STATUS_FAILED\nEnd"
 OWN_EFFECTS = {
+    430: OWN_MOVE + "End" + OWN_MOVE_FAILS,
+    431: OWN_MOVE + "SetHealthbarStatus BATTLER_CATEGORY_DEFENDER, 0\n" + UPDATE_HP + OWN_MOVE_FAILS,
     307: HIT, 308: HIT, 374: FAIL, 375: FAIL, 391: FAIL, 392: HIT, 398: FAIL, 407: FAIL,
     337: direct(f"{FOE}|{P}SP_ATTACK_DOWN_2_STAGES"),
     351: indirect(f"{ON_HIT}|OWN_MEAN_LOOK_IF_ALIVE"), 352: indirect(f"{ON_HIT}|OWN_MEAN_LOOK_IF_ALIVE"),
@@ -100,7 +114,16 @@ _111:
 # what is said while a move is charged; the game's own scripts start the charge like this
 CHARGE_MESSAGE = {318: 1436, 324: 1477, 325: 1477, 363: 1533, 364: 1536}
 # moves hg-engine has without an effect, with the nearest one
-NEAREST_EFFECT = {"ROTOTILLER": 295, "FLOWER_SHIELD": 11, "MAGNETIC_FLUX": 206, "GEAR_UP": 295, "FLORAL_HEALING": 379, "TAR_SHOT": 20, "NO_RETREAT": 344,
+MORE_MOVES = ("WONDER_ROOM MAGIC_ROOM ION_DELUGE FAIRY_LOCK COURT_CHANGE TRICK_OR_TREAT FORESTS_CURSE REFLECT_TYPE POWDER ELECTRIFY TELEKINESIS TOPSY_TURVY INSTRUCT "
+              "TEATIME CORROSIVE_GAS DOODLE REVIVAL_BLESSING WIDE_GUARD QUICK_GUARD MAT_BLOCK CRAFTY_SHIELD").split()
+# their messages (bank 197, as in more_moves.c): three each, ours, a wild one, the foe's
+MORE_TEXTS = [" changed its type!", "\nwas hurled into the air!", "\nhad its stat changes reversed!", "\nis full of electricity!", "\nis covered in powder!", "\nis back in the fight!",
+              "\nlost its item to the gas!", "\ncopied the Ability!", "\nprotected its team!", "\njoined in the dance!", "\nfollowed the instructions!", "\nwas cured!",
+              "\nchewed its Berry again!", "\nfilled its cheeks!", "\nspat out its catch!", "\nharvested its {}!", "\nshared its {}!", "\nis not what it seemed!",
+              "\nis ready for more!", "\nwas hit by the exploding powder!", "\nlost all its stat changes!", "\nwas hurt!", "\nate its Berry!", "\nstole the {}!"]
+MORE_PLAIN_TEXTS = ["Defense and Sp. Def\nhave changed places!", "The strange room is gone!", "Items cannot do anything now!", "Electricity rains down\non the battlefield!",
+                    "Nobody can leave\nduring the next turn!", "The two sides have\nchanged places!"]
+NEAREST_EFFECT = {"PURIFY": 431, **{n: 430 for n in MORE_MOVES}, "ROTOTILLER": 295, "FLOWER_SHIELD": 11, "MAGNETIC_FLUX": 206, "GEAR_UP": 295, "FLORAL_HEALING": 379, "TAR_SHOT": 20, "NO_RETREAT": 344,
                   "JUNGLE_HEALING": 383, "LUNAR_BLESSING": 383, "CHILLY_RECEPTION": 422, "DRAGON_CHEER": 47, "EERIE_IMPULSE": 337, "CONFIDE": 420, "AROMATIC_MIST": 421, "HYPERSPACE_HOLE": 0, "EXTREME_EVOBOOST": 344}
 # the colour of the field when a terrain starts (its picture is not changed)
 TERRAIN_COLOR = {"GRASSY": "8, 31, 8", "MISTY": "31, 16, 31", "ELECTRIC": "31, 31, 8", "PSYCHIC": "20, 8, 31"}
@@ -337,6 +360,7 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
         side[first_own + i] = OWN_SUBSCRIPT + i
     listing = [side.get(i, 0) for i in range(FIRST_POINTER, max(side) + 1)]
     pack.add(a["SIDE_EFFECTS"], 0, struct.pack(f"<{len(listing)}H", *listing))
+    s.sizes[1500] = 2
     pack.add(a["COMMAND_SIZES"], 0, struct.pack(f"<{max(s.sizes) - 1224}H", *[s.sizes.get(i, 1) for i in range(1225, max(s.sizes) + 1)]))
 
     jobs, where = [], {}
@@ -385,6 +409,7 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
     anims, particles = Animations(hge), hge / "rawdata/move_spa"
     # nobody learns the Z-Moves and Max Moves
     skip = set(re.findall(r"^\s*(MOVE_\w+)", "\n".join(re.search(rf"\b{t}\[\w*\] = \{{(.*?)\}};", calc, re.S)[1] for t in ("ZMoveList", "MaxMoveList")), re.M))
+    skip.discard("MOVE_DYNAMAX_CANNON")     # a real one
     skip = {int(x) for x in run_c(hge, cc, '#include <stdio.h>\n#include "include/config.h"\n#include "include/constants/moves.h"\nint main(void){'
                                   + "".join(f'printf("%d\\n",{n});' for n in skip) + "return 0;}").split()}
     for n in range(LAST_OLD_MOVE + 1, last_move + 1):
@@ -396,6 +421,8 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
             power = 1                       # counted in new_moves.c
         if (a["EFFECT_SCRIPT"], effect) in missing:
             effect, chance = 0, 0
+        if target == 8 | 16:                    # "everyone": the game cannot let the player choose that
+            target = 16
         pack.add(a["MOVE_DATA"], n, struct.pack("<HBBBBBBHbBBBH", effect, split, power, kind, acc, pp, chance, target, priority, flags, 0, 0, 0))
         pack.add(a["MOVE_SCRIPT"], n, go)
         pack.add(a["TEXT"], a["BANK_MOVE"] << 16 | n, encode(name))
@@ -418,6 +445,14 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
                 print("animation left out:", p.name, repr(e)[:100])
     for p in particles.iterdir():
         pack.add(a["PARTICLES"], int(p.name.split("_")[1]), p.read_bytes())
+    nick, thing = struct.pack("<5H", 0xFFFE, 0x0101, 2, 0, 0), struct.pack("<5H", 0xFFFE, 0x0108, 2, 1, 0)
+    for k, words in enumerate(MORE_TEXTS):
+        a1, _, a2 = words.partition("{}")
+        for i, who in enumerate(("", "The wild ", "The foe’s ")):
+            pack.add(a["TEXT"], a["BANK_BATTLE"] << 16 | 3100 + 3 * k + i,
+                     encode(who)[:-2] + nick + encode(a1)[:-2] + (thing + encode(a2) if a2 else b"\xff\xff"))
+    for k, words in enumerate(MORE_PLAIN_TEXTS):
+        pack.add(a["TEXT"], a["BANK_BATTLE"] << 16 | 3180 + k, encode(words))
     lines = (hge / "data/text/197.txt").read_text(encoding="utf-8").splitlines()
     for i in range(1276, len(lines)):
         data = message(lines[i], encode)

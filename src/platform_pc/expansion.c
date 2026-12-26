@@ -31,6 +31,8 @@
 #define X_COMMANDS     0xF010
 #define X_LEGENDS      0xF011
 #define X_MOVE_KIND    0xF012
+#define X_HIDDEN       0xF013
+#define HIDDEN_ONE_IN  10 /* wild Pokemon that have their hidden ability */
 #define PACK_VERSION   2
 #define WILD_PER_MAP   6
 #define FIRST_SIDE_EFFECT 145
@@ -211,7 +213,8 @@ BOOL pc_expansion_is_mega(int species, int form) {
 }
 
 BOOL pc_expansion_battle_form(int species, int form) {
-    return (form == 1 && (species == 731 || species == 796 || species == 828 || species == 925 || species == 927 || species == 1014)) || (species == 824 && form >= 7);
+    return (form == 1 && (species == 731 || species == 796 || species == 828 || species == 925 || species == 927 || species == 1014 || species == 895)) || (species == 824 && form >= 7)
+        || (species == 895 && form == 2) || (species == 768 && form == 4) || (species == 1074 && form >= 1);
 }
 
 BOOL pc_expansion_is_primal(int species, int form) {
@@ -256,7 +259,24 @@ int pc_expansion_ability(int species, int low) {
             return p[i];
         }
     }
+    if (pc_expansion_hidden(species) > 255 && (pc_expansion_hidden(species) & 255) == low) {
+        return pc_expansion_hidden(species);
+    }
     return low;
+}
+
+int pc_expansion_hidden(int resolvedSpecies) {
+    u32 size = 0;
+    const u16 *p = s_count == 0 ? NULL : Find(X_HIDDEN, 0, &size);
+    return resolvedSpecies > 0 && (u32)resolvedSpecies < size / 2 ? p[resolvedSpecies] : 0;
+}
+
+void pc_expansion_hide_ability(Pokemon *mon, u32 random) {
+    u8 bit = 1;
+    if (random % HIDDEN_ONE_IN == 0 && pc_expansion_hidden(pc_expansion_form(GetMonData(mon, MON_DATA_SPECIES, NULL), GetMonData(mon, MON_DATA_FORM, NULL))) != 0) {
+        SetMonData(mon, MON_DATA_UNUSED_113, &bit);
+        UpdateMonAbility(mon);
+    }
 }
 
 int pc_expansion_side_effect(int index) {

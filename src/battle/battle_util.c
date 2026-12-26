@@ -2,6 +2,7 @@
 #ifdef PLATFORM_PC
 #include "platform_pc/expansion.h"
 #include "platform_pc/new_abilities.h"
+#include "platform_pc/more_moves.h"
 #include "platform_pc/new_moves.h"
 #endif
 
@@ -335,6 +336,12 @@ int GetBattlerVar(BattleContext *ctx, int battlerId, u32 id, void *data) {
         return mon->ability;
     case BMON_DATA_TYPE_1:
     case BMON_DATA_TYPE_2:
+#ifdef PLATFORM_PC
+        if (ctx->poisonAnyone == battlerId + 1) { // Corrosion
+            int type = Battler_GetType(ctx, battlerId, id);
+            return type == TYPE_POISON || type == TYPE_STEEL ? TYPE_NORMAL : type;
+        }
+#endif
         return Battler_GetType(ctx, battlerId, id);
     case BMON_DATA_GENDER:
         return mon->gender;
@@ -1200,6 +1207,18 @@ u8 CheckSortSpeed(BattleSystem *battleSystem, BattleContext *ctx, int battlerId1
 #ifdef PLATFORM_PC
         movePriority1 += PcAbility_Priority(ctx, battlerId1, moveNo1);
         movePriority2 += PcAbility_Priority(ctx, battlerId2, moveNo2);
+        if (PcAbility_Of(ctx, battlerId1) == ABILITY_QUICK_DRAW && ctx->quickClawRandom[battlerId1] % 10 < 3) {
+            boostedPriority1 = 1;
+        }
+        if (PcAbility_Of(ctx, battlerId2) == ABILITY_QUICK_DRAW && ctx->quickClawRandom[battlerId2] % 10 < 3) {
+            boostedPriority2 = 1;
+        }
+        if (PcAbility_Of(ctx, battlerId1) == ABILITY_MYCELIUM_MIGHT && ctx->trainerAIData.moveData[moveNo1].category == CATEGORY_STATUS) {
+            loweredPriority1 = 1;
+        }
+        if (PcAbility_Of(ctx, battlerId2) == ABILITY_MYCELIUM_MIGHT && ctx->trainerAIData.moveData[moveNo2].category == CATEGORY_STATUS) {
+            loweredPriority2 = 1;
+        }
 #endif
     }
 
@@ -1535,6 +1554,11 @@ void BattleSystem_TryRedirectMoveTarget(BattleSystem *battleSystem, BattleContex
     if (GetBattlerAbility(ctx, battlerIdAttacker) == ABILITY_NORMALIZE || GetBattlerAbility(ctx, battlerIdAttacker) == ABILITY_MOLD_BREAKER) {
         return;
     }
+#ifdef PLATFORM_PC
+    if (PcAbility_Of(ctx, battlerIdAttacker) == ABILITY_STALWART || PcAbility_Of(ctx, battlerIdAttacker) == ABILITY_PROPELLER_TAIL) {
+        return;
+    }
+#endif
 
     side = BattleSystem_GetFieldSide(battleSystem, battlerIdAttacker) ^ 1;
 
@@ -2332,7 +2356,11 @@ int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContex
     movePower = ctx->trainerAIData.moveData[moveNo].power;
 
     // STAB
-    if (!(ctx->battleStatus & BATTLE_STATUS_IGNORE_TYPE_EFFECTIVENESS) && (GetBattlerVar(ctx, battlerIdAttacker, BMON_DATA_TYPE_1, NULL) == moveType || GetBattlerVar(ctx, battlerIdAttacker, BMON_DATA_TYPE_2, NULL) == moveType)) {
+    if (!(ctx->battleStatus & BATTLE_STATUS_IGNORE_TYPE_EFFECTIVENESS) && (GetBattlerVar(ctx, battlerIdAttacker, BMON_DATA_TYPE_1, NULL) == moveType || GetBattlerVar(ctx, battlerIdAttacker, BMON_DATA_TYPE_2, NULL) == moveType
+#ifdef PLATFORM_PC
+            || PcMore_ThirdType(ctx, battlerIdAttacker) == moveType
+#endif
+        )) {
         if (GetBattlerAbility(ctx, battlerIdAttacker) == ABILITY_ADAPTABILITY) {
             damage *= 2;
         } else {
@@ -2380,6 +2408,14 @@ int BattleSystem_ApplyTypeEffectiveness(BattleSystem *battleSystem, BattleContex
 #ifdef PLATFORM_PC
         if (moveNo == MOVE_FLYING_PRESS && !(*moveStatusFlag & MOVE_STATUS_NO_EFFECT)) {
             damage = ApplySecondType(ctx, battlerIdAttacker, battlerIdTarget, TYPE_FLYING, damage, movePower, moveStatusFlag);
+        }
+        if (PcMore_ThirdType(ctx, battlerIdTarget) >= 0 && PcMore_ThirdType(ctx, battlerIdTarget) != GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_1, NULL)
+            && PcMore_ThirdType(ctx, battlerIdTarget) != GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_2, NULL)) {
+            for (i = 0; sTypeEffectiveness[i][TYPETABLE_ATTACKER] != TYPE_ENDTABLE; i++) {
+                if (sTypeEffectiveness[i][TYPETABLE_ATTACKER] == moveType && sTypeEffectiveness[i][TYPETABLE_DEFENDER] == PcMore_ThirdType(ctx, battlerIdTarget)) {
+                    damage = ApplyTypeMultiplier(ctx, battlerIdAttacker, sTypeEffectiveness[i][TYPETABLE_EFFECT], damage, movePower, moveStatusFlag);
+                }
+            }
         }
         if (moveNo == MOVE_FREEZE_DRY
             && (GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_1, NULL) == TYPE_WATER || GetBattlerVar(ctx, battlerIdTarget, BMON_DATA_TYPE_2, NULL) == TYPE_WATER)) {
@@ -2534,6 +2570,9 @@ u8 GetMonsHitCount(BattleSystem *battleSystem, BattleContext *ctx, u32 flag, int
 }
 
 int CreateNicknameTag(BattleContext *ctx, int battlerId) {
+#ifdef PLATFORM_PC
+    return battlerId | (PcMore_ShownIndex(ctx, battlerId) << 8);
+#endif
     return battlerId | (ctx->selectedMonIndex[battlerId] << 8);
 }
 
@@ -2749,6 +2788,11 @@ int GetBattlerAbility(BattleContext *ctx, int battlerId) {
 BOOL CheckBattlerAbilityIfNotIgnored(BattleContext *ctx, int battlerIdAttacker, int battlerIdTarget, int ability) {
     BOOL ret = FALSE;
 
+#ifdef PLATFORM_PC
+    if (PcAbility_Of(ctx, battlerIdAttacker) == ABILITY_MYCELIUM_MIGHT && ctx->trainerAIData.moveData[ctx->moveNoCur].category == CATEGORY_STATUS) {
+        return FALSE;
+    }
+#endif
     if (GetBattlerAbility(ctx, battlerIdAttacker) != ABILITY_MOLD_BREAKER) {
         if (GetBattlerAbility(ctx, battlerIdTarget) == ability) {
             ret = TRUE;
@@ -4627,6 +4671,11 @@ BOOL TryHeldItemNegativeEffect(BattleSystem *battleSystem, BattleContext *ctx, i
 }
 
 u16 GetBattlerHeldItem(BattleContext *ctx, int battlerId) {
+#ifdef PLATFORM_PC
+    if (ctx->magicRoom) {
+        return ITEM_NONE;
+    }
+#endif
     if (GetBattlerAbility(ctx, battlerId) == ABILITY_KLUTZ) {
         return ITEM_NONE;
     }
@@ -4721,6 +4770,11 @@ int GetHeldItemModifier(BattleContext *ctx, int battlerId, int flag) {
         break;
     }
 
+#ifdef PLATFORM_PC
+    if (itemNo >= FIRST_BERRY_IDX && itemNo <= LAST_BERRY_IDX && pc_expansion_id() != 0 && PcAbility_Of(ctx, battlerId) == ABILITY_RIPEN) {
+        return GetItemVar(ctx, itemNo, ITEM_VAR_MODIFIER) * 2;
+    }
+#endif
     return GetItemVar(ctx, itemNo, ITEM_VAR_MODIFIER);
 }
 

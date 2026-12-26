@@ -63,6 +63,7 @@ static void BattlerSetItem(BattleContext *ctx, u8 battlerId, u16 item);
 #include "platform_pc/expansion.h"
 #include "platform_pc/mp/mp_coop.h"
 #include "platform_pc/new_moves.h"
+#include "platform_pc/more_moves.h"
 void BattleScript_CalcEffortValues(Party *party, int slot, u32 species, u32 form); // also for mp_coop.c
 #else
 static void BattleScript_CalcEffortValues(Party *party, int slot, u32 species, u32 form);
@@ -5540,6 +5541,9 @@ BOOL BtlCmd_RemoveItem(BattleSystem *battleSystem, BattleContext *ctx) {
     int battlerId = BattleSystem_GetBattlerIDBySide(battleSystem, ctx, side);
 
     ctx->recycleItem[battlerId] = ctx->battleMons[battlerId].item;
+#ifdef PLATFORM_PC
+    PcMore_ItemUsed(ctx, battlerId, ctx->battleMons[battlerId].item);
+#endif
 
     ctx->battleMons[battlerId].item = 0;
 
@@ -8036,7 +8040,11 @@ static int GetNicknameMessageNo(BattleSystem *battleSystem, BattleContext *ctx, 
     if (side == BATTLER_CATEGORY_SWITCHED_MON_AFTER) {
         return battlerID | (ctx->switchMonIndex[battlerID] << 8);
     } else {
+#ifdef PLATFORM_PC
+        return battlerID | (PcMore_ShownIndex(ctx, battlerID) << 8);
+#else
         return battlerID | (ctx->selectedMonIndex[battlerID] << 8);
+#endif
     }
 }
 
@@ -8110,7 +8118,11 @@ static int GetStatusMessageNo(BattleContext *ctx, int side) {
 
 static int GetPokemonMessageNo(BattleSystem *battleSystem, BattleContext *ctx, int side) {
     u32 battlerID = BattleSystem_GetBattlerIDBySide(battleSystem, ctx, side);
+#ifdef PLATFORM_PC
+    return battlerID | PcMore_ShownIndex(ctx, battlerID) << 8;
+#else
     return battlerID | ctx->selectedMonIndex[battlerID] << 8;
+#endif
 }
 
 static int GetPoffinMessageNo(BattleContext *ctx, int side) {

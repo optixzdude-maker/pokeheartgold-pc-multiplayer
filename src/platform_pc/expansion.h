@@ -13,6 +13,8 @@
 
 #include "global.h"
 
+#include "pokemon_types_def.h"
+
 #define EXPANSION_FIRST 544
 #define EXPANSION_LAST  1075
 #define EXPANSION_OFFSET     2000   /* icons and models: 2000 + species */
@@ -61,6 +63,10 @@ int pc_expansion_ability(int resolvedSpecies, int low);
 /* ItemData of the pack, NULL: one of the ROM's. */
 const void *pc_expansion_item(int item);
 /* The script of a move's side effect past the ROM's list, 0: none. */
+/* The hidden ability, 0: none. */
+int pc_expansion_hidden(int resolvedSpecies);
+/* One wild Pokemon in ten gets it. */
+void pc_expansion_hide_ability(Pokemon *mon, u32 random);
 int pc_expansion_side_effect(int index);
 /* Words of a script command only hg-engine has. */
 int pc_expansion_command_size(int command);

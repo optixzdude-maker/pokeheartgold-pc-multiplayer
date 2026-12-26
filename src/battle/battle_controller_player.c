@@ -5,6 +5,7 @@
 #include "platform_pc/mega.h"
 #include "platform_pc/expansion.h"
 #include "platform_pc/new_abilities.h"
+#include "platform_pc/more_moves.h"
 #include "platform_pc/new_moves.h"
 #endif
 
@@ -2568,6 +2569,9 @@ static BOOL BattleSystem_CheckMoveHit(BattleSystem *battleSystem, BattleContext 
     if (moveCategory == CATEGORY_STATUS && CheckBattlerAbilityIfNotIgnored(ctx, battlerIdAttacker, battlerIdTarget, ABILITY_WONDER_SKIN) == TRUE) {
         hitChance = hitChance > 50 ? 50 : hitChance;
     }
+    if (ctx->later[battlerIdTarget].telekinesis) {
+        hitChance = 1000;
+    }
 #endif
     if (GetBattlerAbility(ctx, battlerIdAttacker) == ABILITY_HUSTLE && (moveCategory == CATEGORY_PHYSICAL)) {
         hitChance = hitChance * 80 / 100;
@@ -3453,6 +3457,11 @@ static void BattleControllerPlayer_ActionEnd(BattleSystem *battleSystem, BattleC
         }
         BattleControllerPlayer_ResetActionStatus(battleSystem, ctx);
     }
+#ifdef PLATFORM_PC
+    if (PcMore_ExtraMove(battleSystem, ctx)) {
+        return;
+    }
+#endif
 
     ctx->playerActions[ctx->executionOrder[ctx->executionIndex]].command = CONTROLLER_COMMAND_40;
 

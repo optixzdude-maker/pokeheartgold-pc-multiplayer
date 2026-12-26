@@ -24,6 +24,7 @@
 #include "msgdata/msg/msg_0197.h"
 #include "constants/message_tags.h"
 #include "platform_pc/mp/mp_coop.h"
+#include "platform_pc/more_moves.h"
 #endif
 
 static void BattleController_InitBallGaugePacket(BattleSystem *battleSystem, BattleContext *ctx, BattleControllerPacketBallGauge *packet, int command, int battlerId);
@@ -166,6 +167,17 @@ void BattleController_EmitPokemonEncounter(BattleSystem *battleSystem, int battl
         packet.movePP[i] = GetBattlerVar(battleSystem->ctx, battlerId, BMON_DATA_MAX_PP_1 + i, NULL);
     }
     GetBattlerVar(battleSystem->ctx, battlerId, BMON_DATA_NICKNAME, packet.nickname);
+#ifdef PLATFORM_PC
+    Pokemon *shown = PcMore_Shown(battleSystem, battleSystem->ctx, battlerId);
+    if (shown != NULL) { // Illusion
+        packet.species = GetMonData(shown, MON_DATA_SPECIES, NULL);
+        packet.form = GetMonData(shown, MON_DATA_FORM, NULL);
+        packet.gender = GetMonData(shown, MON_DATA_GENDER, NULL);
+        packet.personality = GetMonData(shown, MON_DATA_PERSONALITY, NULL);
+        packet.shiny = MonIsShiny(shown);
+        GetMonData(shown, MON_DATA_NICKNAME, packet.nickname);
+    }
+#endif
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
 
@@ -190,6 +202,17 @@ void BattleController_EmitPokemonSlideIn(BattleSystem *battleSystem, int battler
         packet.movePP[i] = GetBattlerVar(battleSystem->ctx, battlerId, BMON_DATA_MAX_PP_1 + i, NULL);
     }
     GetBattlerVar(battleSystem->ctx, battlerId, BMON_DATA_NICKNAME, packet.nickname);
+#ifdef PLATFORM_PC
+    Pokemon *shown = PcMore_Shown(battleSystem, battleSystem->ctx, battlerId);
+    if (shown != NULL) { // Illusion
+        packet.species = GetMonData(shown, MON_DATA_SPECIES, NULL);
+        packet.form = GetMonData(shown, MON_DATA_FORM, NULL);
+        packet.gender = GetMonData(shown, MON_DATA_GENDER, NULL);
+        packet.personality = GetMonData(shown, MON_DATA_PERSONALITY, NULL);
+        packet.shiny = MonIsShiny(shown);
+        GetMonData(shown, MON_DATA_NICKNAME, packet.nickname);
+    }
+#endif
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
 
@@ -223,6 +246,17 @@ void BattleController_EmitPokemonSendOut(BattleSystem *battleSystem, int battler
         packet.movePP[i] = GetBattlerVar(battleSystem->ctx, battlerId, BMON_DATA_MAX_PP_1 + i, NULL);
     }
     GetBattlerVar(battleSystem->ctx, battlerId, BMON_DATA_NICKNAME, packet.nickname);
+#ifdef PLATFORM_PC
+    Pokemon *shown = PcMore_Shown(battleSystem, battleSystem->ctx, battlerId);
+    if (shown != NULL) { // Illusion
+        packet.species = GetMonData(shown, MON_DATA_SPECIES, NULL);
+        packet.form = GetMonData(shown, MON_DATA_FORM, NULL);
+        packet.gender = GetMonData(shown, MON_DATA_GENDER, NULL);
+        packet.personality = GetMonData(shown, MON_DATA_PERSONALITY, NULL);
+        packet.shiny = MonIsShiny(shown);
+        GetMonData(shown, MON_DATA_NICKNAME, packet.nickname);
+    }
+#endif
     for (int i = 0; i < BATTLER_MAX; i++) {
         packet.allSpecies[i] = battleSystem->ctx->battleMons[i].species;
         packet.allShiny[i] = battleSystem->ctx->battleMons[i].shiny;
@@ -234,6 +268,16 @@ void BattleController_EmitPokemonSendOut(BattleSystem *battleSystem, int battler
             packet.allGender[i] = battleSystem->ctx->battleMons[i].gender;
             packet.allPersonality[i] = battleSystem->ctx->battleMons[i].personality;
         }
+#ifdef PLATFORM_PC
+        if (i < BattleSystem_GetMaxBattlers(battleSystem) && battleSystem->ctx->later[i].shownAs != 0) {
+            Pokemon *mon = PcMore_Shown(battleSystem, battleSystem->ctx, i);
+            packet.allSpecies[i] = GetMonData(mon, MON_DATA_SPECIES, NULL);
+            packet.allForm[i] = GetMonData(mon, MON_DATA_FORM, NULL);
+            packet.allGender[i] = GetMonData(mon, MON_DATA_GENDER, NULL);
+            packet.allPersonality[i] = GetMonData(mon, MON_DATA_PERSONALITY, NULL);
+            packet.allShiny[i] = MonIsShiny(mon);
+        }
+#endif
     }
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
@@ -373,6 +417,12 @@ void BattleController_EmitHealthbarSlideIn(BattleSystem *battleSystem, BattleCon
     packet.maxExp = nextLevelExp - GetMonExpBySpeciesAndLevel(species, level);
     packet.caught = BattleSystem_CheckMonCaught(battleSystem, ctx->battleMons[battlerId].species);
     packet.safariBallCount = BattleSystem_GetSafariBallCount(battleSystem);
+#ifdef PLATFORM_PC
+    if (PcMore_Shown(battleSystem, ctx, battlerId) != NULL) {
+        packet.selectedMonIndex = PcMore_ShownIndex(ctx, battlerId);
+        packet.gender = GetMonData(PcMore_Shown(battleSystem, ctx, battlerId), MON_DATA_GENDER, NULL);
+    }
+#endif
     packet.delay = delay;
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
@@ -692,7 +742,11 @@ void BattleController_EmitPrintAttackMessage(BattleSystem *battleSystem, BattleC
     BattleControllerPacketAttackMessage packet;
 
     packet.command = OPPONENT_COMMAND_PRINT_ATTACK_MESSAGE;
+#ifdef PLATFORM_PC
+    packet.selectedMonIndex = PcMore_ShownIndex(ctx, ctx->battlerIdAttacker);
+#else
     packet.selectedMonIndex = ctx->selectedMonIndex[ctx->battlerIdAttacker];
+#endif
     packet.move = ctx->moveNoCur;
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, ctx->battlerIdAttacker, &packet, sizeof(packet));
 }
@@ -819,6 +873,16 @@ void BattleController_EmitToggleVanish(BattleSystem *battleSystem, int battlerId
             packet.allGender[i] = battleSystem->ctx->battleMons[i].gender;
             packet.allPersonality[i] = battleSystem->ctx->battleMons[i].personality;
         }
+#ifdef PLATFORM_PC
+        if (i < BattleSystem_GetMaxBattlers(battleSystem) && battleSystem->ctx->later[i].shownAs != 0) {
+            Pokemon *mon = PcMore_Shown(battleSystem, battleSystem->ctx, i);
+            packet.allSpecies[i] = GetMonData(mon, MON_DATA_SPECIES, NULL);
+            packet.allForm[i] = GetMonData(mon, MON_DATA_FORM, NULL);
+            packet.allGender[i] = GetMonData(mon, MON_DATA_GENDER, NULL);
+            packet.allPersonality[i] = GetMonData(mon, MON_DATA_PERSONALITY, NULL);
+            packet.allShiny[i] = MonIsShiny(mon);
+        }
+#endif
     }
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
@@ -868,6 +932,9 @@ void BattleController_EmitPrintSendOutMessage(BattleSystem *battleSystem, Battle
     BattleControllerPacketSwitchMessage packet;
 
     packet.command = OPPONENT_COMMAND_PRINT_SEND_OUT_MESSAGE;
+#ifdef PLATFORM_PC
+    selectedMonIndex = PcMore_IllusionOf(battleSystem, battlerId, selectedMonIndex);
+#endif
     packet.selectedMonIndex = selectedMonIndex;
     if (ctx->battleMons[BATTLER_ENEMY].hp == 0) {
         packet.value = 1000;
@@ -889,6 +956,9 @@ void BattleController_EmitPrintFirstSendOutMessage(BattleSystem *battleSystem, B
     packet.command = OPPONENT_COMMAND_PRINT_FIRST_SEND_OUT_MESSAGE;
     for (i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
         packet.selectedMonIndex[i] = ctx->selectedMonIndex[i];
+#ifdef PLATFORM_PC
+        packet.selectedMonIndex[i] = PcMore_IllusionOf(battleSystem, i, ctx->selectedMonIndex[i]);
+#endif
     }
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
@@ -933,6 +1003,12 @@ void BattleController_EmitRefreshHealthbar(BattleSystem *battleSystem, BattleCon
     packet.maxExp = GetMonExpBySpeciesAndLevel(species, level + 1) - GetMonExpBySpeciesAndLevel(species, level);
     packet.caught = BattleSystem_CheckMonCaught(battleSystem, ctx->battleMons[battlerId].species);
     packet.safariBallCount = BattleSystem_GetSafariBallCount(battleSystem);
+#ifdef PLATFORM_PC
+    if (PcMore_Shown(battleSystem, ctx, battlerId) != NULL) {
+        packet.selectedMonIndex = PcMore_ShownIndex(ctx, battlerId);
+        packet.gender = GetMonData(PcMore_Shown(battleSystem, ctx, battlerId), MON_DATA_GENDER, NULL);
+    }
+#endif
     BattleController_EmitPacket(battleSystem, BATTLE_PACKET_COMMAND, battlerId, &packet, sizeof(packet));
 }
 

@@ -3884,6 +3884,14 @@ void UpdateBoxMonAbility(BoxPokemon *boxMon) {
     } else {
         SetBoxMonData(boxMon, MON_DATA_ABILITY, &ability1);
     }
+#ifdef PLATFORM_PC
+    if (GetBoxMonData(boxMon, MON_DATA_UNUSED_113, NULL) & 1) { // it has its hidden ability
+        int hidden = pc_expansion_hidden(pc_expansion_form(species, form));
+        if (hidden != 0) {
+            SetBoxMonData(boxMon, MON_DATA_ABILITY, &hidden);
+        }
+    }
+#endif
     ReleaseBoxMonLock(boxMon, decry);
 }
 

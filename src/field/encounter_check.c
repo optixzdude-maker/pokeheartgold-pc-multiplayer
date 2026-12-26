@@ -1423,6 +1423,11 @@ static BOOL addGeneratedMonToBattleSetupParty(int battler, EncounterGenState *en
         u8 form = EncounterGen_ChooseUnownForm(encounterGen);
         SetMonData(pokemon, MON_DATA_FORM, &form);
     }
+#ifdef PLATFORM_PC
+    if (pc_expansion_id() != 0) {
+        pc_expansion_hide_ability(pokemon, LCRandom());
+    }
+#endif
     return Party_AddMon(battleSetup->party[battler], pokemon);
 }
 

@@ -213,6 +213,7 @@ add_executable(pokeheartgold
     new_trainers.c
     mega.c
     new_abilities.c
+    more_moves.c
     ${PHG_GAME_SOURCES}
     ${PHG_ASM_DATA_SOURCES}
     ${PHG_STUB_SOURCES}

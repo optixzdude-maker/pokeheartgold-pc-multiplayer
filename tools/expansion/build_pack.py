@@ -32,7 +32,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 PERSONAL, POKEGRA, HEIGHT, ICON, MODEL, FOLLOWER, ANIM = 2, 4, 5, 20, 81, 141, 180
 ITEM_ICON, BATTLE_GRAPHICS = 18, 8
 TEXT, FORMS, ICON_PALETTE, BASE_FORM, CRY, BABY, WEIGHT = 0xF001, 0xF002, 0xF003, 0xF004, 0xF005, 0xF006, 0xF007
-MEGA, RETYPED, WILD, LEARNSET, EVO, ABILITIES, ITEM, SIDE_EFFECTS, COMMAND_SIZES, LEGENDS, MOVE_KIND = range(0xF008, 0xF013)
+MEGA, RETYPED, WILD, LEARNSET, EVO, ABILITIES, ITEM, SIDE_EFFECTS, COMMAND_SIZES, LEGENDS, MOVE_KIND, HIDDEN = range(0xF008, 0xF014)
 OFFSET, ANIM_BASE = 2000, 0x10000   # as EXPANSION_OFFSET in expansion.h
 FIRST_MODEL = 297                    # Bulbasaur's in the archive of models
 WATER, FAIRY, FAIRY_ICON = 11, 9, 236           # the unused "???" type and its icon
@@ -433,6 +433,7 @@ def main():
     heights = raw_table(hge, cc, "HeightTable", "__data")
     anims = raw_table(hge, cc, "SpriteOffsets", "__data")
     icons = raw_table(hge, cc, "IconPaletteTable", "gIconPalTable")
+    hidden = raw_table(hge, cc, "HiddenAbilityTable", "HiddenAbilityTable")
     evos = raw_table(hge, cc, "Evolutions", "__data")
     evo_size = 9 * 6 + 2
     learn = json.loads((hge / "data/learnsets/learnsets.json").read_text())
@@ -453,6 +454,8 @@ def main():
             gender = BY_GENDER[name.removesuffix("_FEMALE")]
         if ab1 == 0 and s in base:
             ab1, ab2 = rows[base[s]][23:25]
+        if name == "SPECIES_ZYGARDE":
+            ab2 = 211                                        # Power Construct
         yields = ev[0] | ev[1] << 2 | ev[2] << 4 | ev[3] << 6 | ev[4] << 8 | ev[5] << 10
         exp = struct.unpack_from("<H", EXP, s * 2)[0] if s * 2 < len(EXP) else 0
         bits = 0
@@ -539,6 +542,9 @@ def main():
         data = evolutions(evos, s, by_id[s], 508, moves, simplified) if s <= 493 else b""
         if data:
             pack.add(EVO, s, data)
+
+    listed = list(struct.unpack(f"<{len(hidden) // 2}H", hidden))
+    pack.add(HIDDEN, 0, struct.pack(f"<{len(listed)}H", *[x if x <= LAST_ABILITY else 0 for x in listed]))
 
     battle_data.add_to(pack, hge, cc, run_c, text.encode, LAST_MOVE, BATTLE)
 

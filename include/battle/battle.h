@@ -455,7 +455,36 @@ typedef struct BattleContext {
         u8 glaiveRush; // turns in which it takes double damage
         u8 typeChanged;
         u8 boosted; // Protosynthesis, Quark Drive: said so
+        u8 type3; // + 1: Trick-or-Treat, Forest's Curse
+        u8 telekinesis; // turns
+        u8 powder; // this turn
+        u8 electrified; // this turn
+        u8 shownAs; // + 1: place in the party of the one Illusion shows
+        u8 unmasked;
+        u8 puppet; // Poison Puppeteer confused it
+        u8 cheeks; // it ate a berry: Cheek Pouch
+        u8 cud; // turns until Cud Chew
+        u8 commanded;
+        u16 eaten; // the last berry
     } later[4];
+    /* more_moves.c */
+    u8 wonderRoom, magicRoom, fairyLock; // turns
+    u8 ionDeluge; // this turn
+    u8 sideGuard[2]; // this turn: 1 Wide Guard, 2 Quick Guard, 4 Mat Block, 8 Crafty Shield
+    u8 poisonAnyone; // battler + 1 that Corrosion poisons in spite of its type
+    u8 punished; // this action
+    u8 noDance; // the move is a copy
+    u8 extraMove; // battler + 1
+    u8 extraTarget;
+    u16 extraMoveNo;
+    u8 pendingCount;
+    struct {
+        u16 script;
+        u8 battlerTemp, battlerStat, statType;
+        u32 statParam;
+        int hp;
+        BattleMessage msg;
+    } pending[6];
     u8 fickleBeam;
     struct BattleSystem *pcSystem;
 #endif

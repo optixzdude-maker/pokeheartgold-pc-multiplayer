@@ -17,11 +17,12 @@
 #include "msgdata/msg/msg_0197.h"
 
 #include "expansion.h"
+#include "more_moves.h"
 
 #define EFFECT_ALWAYS_CRITICAL   282
 #define EFFECT_THREE_CRITICALS   366
 #define EFFECT_FIRST_TURN_ONLY   373
-#define EFFECT_PROTECT_SIDE      371 /* here: only the user */
+#define EFFECT_PROTECT_SIDE      371
 #define EFFECT_HURRICANE         341
 #define EFFECT_BLEAKWIND_STORM   356
 #define EFFECT_SANDSEAR_STORM    358
@@ -209,6 +210,9 @@ BOOL PcMoves_Command(BattleSystem *battleSystem, BattleContext *ctx) {
     case 277: /* SetMoveConditionFlag */
         SetFlag(ctx, arg[0], Battler(ctx, arg[1]));
         break;
+    case 500: /* the moves of more_moves.c */
+        jump = PcMore_Move(battleSystem, ctx) ? -1 : 0;
+        break;
     case 288: /* DivideVarByValueRoundUp: only ever the HP */
         ctx->hpCalc = (ctx->hpCalc + arg[1] - 1) / arg[1];
         break;
@@ -219,6 +223,10 @@ BOOL PcMoves_Command(BattleSystem *battleSystem, BattleContext *ctx) {
 
 int PcMoves_Type(BattleContext *ctx, int battlerId, int moveNo) {
     static const u8 types[] = { 0, TYPE_GRASS, TYPE_MYSTERY, TYPE_ELECTRIC, TYPE_PSYCHIC };
+    int more = PcMore_MoveType(ctx, battlerId, moveNo);
+    if (more != 0) {
+        return more;
+    }
     switch (moveNo) {
     case MOVE_REVELATION_DANCE:
         return ctx->battleMons[battlerId].type1;
@@ -241,6 +249,11 @@ void PcMoves_Damage(BattleSystem *battleSystem, BattleContext *ctx, int attacker
     int power = *d->power, mySpeed = MAX(1, (int)ctx->effectiveSpeed[attacker]), itsSpeed = MAX(1, (int)ctx->effectiveSpeed[target]);
     BOOL done = BattleContext_IsActionDone(ctx, target);
 
+    if (ctx->wonderRoom) {
+        int def = *d->def;
+        *d->def = *d->spDef;
+        *d->spDef = def;
+    }
     switch (moveNo) {
     case MOVE_ELECTRO_BALL:
         power = mySpeed >= itsSpeed * 4 ? 150 : mySpeed >= itsSpeed * 3 ? 120 : mySpeed >= itsSpeed * 2 ? 80 : mySpeed >= itsSpeed ? 60 : 40;
@@ -408,6 +421,9 @@ BOOL PcMoves_Fails(BattleSystem *battleSystem, BattleContext *ctx) {
     case MOVE_HYPERSPACE_FURY:
         return user->species != SPECIES_HOOPA || user->form == 0;
     }
+    if (PcMore_Fails(battleSystem, ctx)) {
+        return TRUE;
+    }
     if (moveNo > MOVE_SHADOW_FORCE && move->effect == 0 && move->power == 0) {
         return TRUE; /* one that is not made yet */
     }
@@ -435,6 +451,7 @@ static void RunScript(BattleContext *ctx, int script) {
 BOOL PcMoves_TurnEnd(BattleSystem *battleSystem, BattleContext *ctx) {
     int n = BattleSystem_GetMaxBattlers(battleSystem);
 
+    PcMore_TurnEnd(battleSystem, ctx);
     while (ctx->turnEndIndex < n) {
         int battlerId = ctx->turnEndIndex++;
         const BattleMon *mon = &ctx->battleMons[battlerId];
@@ -489,6 +506,8 @@ void PcMoves_ResetBattler(BattleContext *ctx, int battlerId) {
 
 BOOL PcMoves_BlocksEffect(BattleContext *ctx, int battlerId, int script) {
     int status;
+    ctx->poisonAnyone = (script == BATTLE_SUBSCRIPT_POISON || script == BATTLE_SUBSCRIPT_BADLY_POISON) && ctx->battlerIdAttacker < BATTLER_MAX
+            && PcAbility_Of(ctx, ctx->battlerIdAttacker) == ABILITY_CORROSION ? battlerId + 1 : 0;
     switch (script) {
     case BATTLE_SUBSCRIPT_FALL_ASLEEP:
     case BATTLE_SUBSCRIPT_YAWN:

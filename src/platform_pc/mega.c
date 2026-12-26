@@ -233,7 +233,7 @@ void PcMega_RevertAll(BattleSystem *battleSystem) {
             Pokemon *mon = Party_GetMonByIndex(party, i);
             int form = GetMonData(mon, MON_DATA_FORM, NULL);
             int species = GetMonData(mon, MON_DATA_SPECIES, NULL);
-            u8 before = pc_expansion_battle_form(species, form) ? 0 : pc_expansion_unmega_form(species, form);
+            u8 before = species == 605 ? form & 2 /* Zen Mode: 1, 3 */ : pc_expansion_battle_form(species, form) ? 0 : pc_expansion_unmega_form(species, form);
             if (before != form) {
                 SetMonData(mon, MON_DATA_FORM, &before);
                 UpdateMonAbility(mon);

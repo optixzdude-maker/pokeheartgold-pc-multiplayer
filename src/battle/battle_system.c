@@ -26,6 +26,7 @@
 
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
+#include "platform_pc/more_moves.h"
 #endif
 
 static u8 BattleSystem_ReadRecordByte(u8 *buffer, u8 *index, u16 *size);
@@ -1431,6 +1432,9 @@ u8 BattleSystem_PrintTrainerMessage(BattleSystem *battleSystem, int trainerId, i
 
 u32 BattleSystem_PrintBattleMessage(BattleSystem *battleSystem, MsgData *data, BattleMessage *msg, u8 delay) {
     Window *window = BattleSystem_GetWindow(battleSystem, 0);
+#ifdef PLATFORM_PC
+    PcMore_OnMessage(battleSystem, msg);
+#endif
     BattleSystem_AdjustMessageForSide(battleSystem, msg);
     BattleSystem_BufferMessage(battleSystem, msg);
     BattleMessage_ExpandPlaceholders(battleSystem, data, msg);
