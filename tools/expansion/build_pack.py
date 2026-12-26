@@ -40,6 +40,11 @@ BANK_SPECIES, BANK_ABILITY, BANK_ABILITY_TEXT = 237, 720, 722
 BANK_BATTLE, BANK_ITEM_TEXT, BANK_ITEM, BANK_AN_ITEM, BANK_ITEMS = 197, 221, 222, 223, 224
 BANK_DEX, BANK_DEX_NAME, BANK_DEX_KIND = 803, 817, 816
 BANK_DEX_WEIGHT, BANK_DEX_HEIGHT = (812, 813), (814, 815)
+# as in powers.c: the same for each type of a Terastallized Pokemon, and so on
+MESSAGE_TERASTAL, MESSAGE_DYNAMAX, MESSAGE_DYNAMAX_END, MESSAGE_Z_MOVE = 3003, 3057, 3060, 3063
+TYPES = "Normal Fighting Flying Poison Ground Rock Bug Ghost Steel Fairy Fire Water Grass Electric Psychic Ice Dragon Dark".split()
+Z_TYPES = "Normal Fire Water Electric Grass Ice Fighting Poison Ground Flying Psychic Bug Rock Ghost Dragon Dark Steel Fairy".split()
+FIRST_Z_CRYSTAL, DYNAMAX_BAND, TERA_ORB = 776, 1077, 1833
 MESSAGE_MEGA = 3000                # as in mega.c: ours, a wild one, the foe's
 BATTLE = {"MOVE_SCRIPT": 0, "SUBSCRIPT": 1, "MOVE_DATA": 11, "MOVE_ANIM": 10, "PARTICLES": 29, "EFFECT_SCRIPT": 30, "SUB_ANIM": 61, "TEXT": TEXT,
           "SIDE_EFFECTS": SIDE_EFFECTS, "COMMAND_SIZES": COMMAND_SIZES, "MOVE_KIND": MOVE_KIND, "BANK_USED": 3, "BANK_MOVE_TEXT": 749, "BANK_MOVE": 750, "BANK_MOVE_CAPS": 751,
@@ -328,9 +333,11 @@ def model_builder(hge):
 
 
 BY_LEVEL = {4, 8, 9, 10, 11, 12, 13, 14, 23, 24, 27, 28, 29, 32, 34, 35}
-BY_ITEM = {6, 7, 16, 17, 18, 19}
+BY_ITEM = {6, 7, 16, 17, 18, 19, 41}
+COUNT, HOLD, RAIN = 40, 41, 42    # ours, as in new_evolutions.c
+FIRST_SWEET = 1109
 # methods this game has no way to follow: level instead
-AS_LEVEL = {36: 30, 37: 34, 38: 20, 48: 25}
+AS_LEVEL = {37: 34}
 LAST_OLD_MOVE = 467
 
 
@@ -353,14 +360,23 @@ def evolutions(evos, s, name, only_above, moves, simplified):
         t, form = target & 0x7FF, target >> 11
         if method == 0 or not (t <= 493 or FIRST <= t <= LAST) or t < only_above and not (form and s > 507):
             continue
-        if method == 47:                      # a count kept by hg-engine's own saves
-            method, param = (20, moves["MOVE_RAGE_FIST"]) if name == "SPECIES_PRIMEAPE" else (4, 52 if name == "SPECIES_BISHARP" else 40)
-            simplified.add(name)
+        if method == 47:                      # so many uses of a move, so many Bisharp beaten
+            method = COUNT
+            if name == "SPECIES_BISHARP":     # they are rare here: or a level
+                out.append((4, 52, target))
+            elif name not in ("SPECIES_PRIMEAPE", "SPECIES_STANTLER"):      # coins, damage
+                method, param = 4, 40
+                simplified.add(name)
+        elif method == 48:                    # so many steps as the first of the team
+            method, param = COUNT, 1000
+        elif method == 36:                    # critical hits in one battle
+            method = COUNT
+        elif method == 30:                    # in the rain
+            method = RAIN
+        elif 38 <= method <= 46 and name == "SPECIES_MILCERY":
+            continue                          # by turning around: below
         elif method in AS_LEVEL:
             method, param = 4, AS_LEVEL[method]
-            simplified.add(name)
-        elif method == 30:                    # in the rain
-            method = 4
             simplified.add(name)
         elif method == 24 and s > 507:        # in a place this game has not got: as in the newer games, the Thunderstone
             method, param = 7, 83
@@ -370,6 +386,8 @@ def evolutions(evos, s, name, only_above, moves, simplified):
         elif method > 35:
             continue
         out.append((method, param, target))
+    if name == "SPECIES_MILCERY":             # level up with a sweet: each gives another cream
+        out = [(HOLD, FIRST_SWEET + i, (s + 1) | i << 11) for i in range(7)]
     if name == "SPECIES_FRILLISH":            # hg-engine has the females as a form of their own
         out.append((23, 40, (s + 1) | 1 << 11))
     out.sort(key=lambda e: e[0] not in (27, 28, 29, 31))      # the narrower ones first
@@ -600,12 +618,16 @@ def main():
                 method, param, _ = struct.unpack_from("<3H", d, k * 6)
                 if method in BY_ITEM and param > LAST_ITEM:
                     kinds.setdefault(param, "stone" if method in (7, 16, 17) else "held")
+    # powers.c: what a trainer needs for the other powers
+    kinds.update({FIRST_Z_CRYSTAL + i: "z" for i in range(18)})
+    kinds.update({DYNAMAX_BAND: "band", TERA_ORB: "orb"})
+    price = {"mega": 9800, "z": 5000, "band": 10000, "orb": 10000}
     for i, kind in sorted(kinds.items()):
         old = {HELD_RED_ORB: RED_ORB, HELD_BLUE_ORB: BLUE_ORB}.get(i, i)
         label = names_of_items[old]
         who = rows[next(p[0] for p in pairs if p[1] == i)][29] if kind == "mega" else ""
         data = bytearray(itemdata[old * 36:old * 36 + 36])
-        struct.pack_into("<HB", data, 0, 9800 if kind == "mega" else 3000, 0)
+        struct.pack_into("<HB", data, 0, price.get(kind, 3000), 0)
         flags = struct.unpack_from("<H", data, 8)[0]
         struct.pack_into("<H", data, 8, 31 | (0 if kind != "stone" else flags & 0x40) )    # Items pocket, may be held, not usable in battle
         if kind != "stone":
@@ -614,6 +636,9 @@ def main():
         pack.add(TEXT, BANK_ITEM_TEXT << 16 | i, text.encode(
             f"An orb of old power. Have {who}\nhold it, and it will regain its\nprimal form in battle." if old in (RED_ORB, BLUE_ORB) else
             f"A Mega Stone. Have {who}\nhold it, and it will be able to\nMega Evolve in battle." if kind == "mega" else
+            f"A crystal full of Z-Power. Its\nholder can use a {Z_TYPES[i - FIRST_Z_CRYSTAL]} move as a\nZ-Move, once in a battle." if kind == "z" else
+            "A band with a Wishing Star. With it\nin the Bag, a Pokémon can Dynamax\nin battle for three turns." if kind == "band" else
+            "An orb full of light. With it in the\nBag, a Pokémon can Terastallize\nin battle." if kind == "orb" else
             "A peculiar item that makes certain\nspecies of Pokémon evolve." if kind == "stone" else
             "An item to be held by a Pokémon.\nSome species evolve with it."))
         pack.add(TEXT, BANK_ITEM << 16 | i, text.encode(label))
@@ -637,6 +662,11 @@ def main():
     nickname = struct.pack("<5H", 0xFFFE, 0x0101, 2, 0, 0)
     for i, who in enumerate(("", "The wild ", "The foe\u2019s ")):
         pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_MEGA + i, text.encode(who)[:-2] + nickname + text.encode("\nMega Evolved!"))
+        for t, kind in enumerate(TYPES):
+            pack.add(TEXT, BANK_BATTLE << 16 | MESSAGE_TERASTAL + t * 3 + i,
+                     text.encode(who)[:-2] + nickname + text.encode(f"\nTerastallized: {kind} type!"))
+        for m, line in ((MESSAGE_DYNAMAX, "\nDynamaxed!"), (MESSAGE_DYNAMAX_END, "\nis back to its normal size."), (MESSAGE_Z_MOVE, "\nis surrounded by its Z-Power!")):
+            pack.add(TEXT, BANK_BATTLE << 16 | m + i, text.encode(who)[:-2] + nickname + text.encode(line))
     print(len(pairs), "Mega Evolutions,", len(kinds), "items")
     if no_picture:
         print("no picture:", " ".join(no_picture))

@@ -14,6 +14,7 @@
 #include "battle/battle.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/mega.h"
+#include "platform_pc/powers.h"
 #endif
 #include "battle/battle_022378C0.h"
 #include "battle/battle_controller_opponent.h"
@@ -430,6 +431,7 @@ void Battle_BattleExit(OverlayManager *man) {
 
 #ifdef PLATFORM_PC
     PcMega_RevertAll(battleSystem);
+    PcPowers_BattleEnd(battleSystem);
     if (pc_mp_coop_battle()) {
         pc_mp_coop_battle_over(battleSystem);
     }

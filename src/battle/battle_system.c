@@ -26,6 +26,9 @@
 
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/powers.h"
+#endif
 #endif
 
 static u8 BattleSystem_ReadRecordByte(u8 *buffer, u8 *index, u16 *size);
@@ -1434,12 +1437,15 @@ u32 BattleSystem_PrintBattleMessage(BattleSystem *battleSystem, MsgData *data, B
     BattleSystem_AdjustMessageForSide(battleSystem, msg);
     BattleSystem_BufferMessage(battleSystem, msg);
     BattleMessage_ExpandPlaceholders(battleSystem, data, msg);
+#ifdef PLATFORM_PC
+    PcPowers_OnMessage(battleSystem, msg);
+#endif
     FillWindowPixelBuffer(window, 0xFF);
     return AddTextPrinterParameterized(window, 1, battleSystem->msgBuffer, 0, 0, delay, BattleSystem_TextPrinterCallback);
 }
 
 #ifdef PLATFORM_PC
-// A message that the game's own texts do not have: letters, digits, spaces, '.', '!', '\n'.
+// A message that the game's own texts do not have: letters, digits, spaces, some signs, '\n'.
 static u32 PrintPlain(BattleSystem *battleSystem, const char *text, int delay) {
     u16 buf[96];
     int n = 0;
@@ -1451,6 +1457,9 @@ static u32 PrintPlain(BattleSystem *battleSystem, const char *text, int delay) {
             : c == '.'                  ? 0x01AE
             : c == '!'                  ? 0x01AB
             : c == ':'                  ? 0x01C4
+            : c == '('                  ? CHAR_LPAREN
+            : c == ')'                  ? CHAR_RPAREN
+            : c == '-'                  ? CHAR_HYPHEN
             : c == '\n'                 ? CHAR_LF
                                         : 0x01DE;
     }

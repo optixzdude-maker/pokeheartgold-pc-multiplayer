@@ -7,7 +7,7 @@
 #include "battle/battle.h"
 
 /* Added to the number of the chosen move in the answer of the move menu. */
-#define MEGA_CHOICE 0x40
+#define MEGA_CHOICE 0x40 /* 0x50, 0x60, 0x70: the others of powers.h */
 
 /* The move menu of a player: call when it opens, then every frame while it waits.
  * PcMegaMenu_Answer adds the choice to the answer. */
@@ -18,6 +18,7 @@ u32 PcMegaMenu_Answer(int battlerId, u32 input);
 /* The machine that runs the battle. A choice, taken out of the answer (a computer
  * trainer always wants to): */
 u8 PcMega_TakeChoice(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, u8 input);
+BOOL PcMega_IsComputer(BattleSystem *battleSystem, int battlerId);
 /* Before an action of the turn. TRUE: a script was started, call again after it. */
 BOOL PcMega_BeforeAction(BattleSystem *battleSystem, BattleContext *ctx);
 

@@ -63,6 +63,7 @@
 #include "player_avatar_movement.h"
 #include "map_object_behavior.h"
 #include "field_misc_events.h"
+#include "platform_pc/new_evolutions.h"
 
 #ifdef PLATFORM_PC
 #define FIELD_MOVE_USER(saveData, move) Party_GetFieldMoveUser(saveData, move)
@@ -686,6 +687,9 @@ static BOOL FieldSystem_ProcessStep(FieldSystem *fieldSystem) {
         return TRUE;
     }
 
+#ifdef PLATFORM_PC
+    PcEvolution_OnStep(SaveArray_Party_Get(fieldSystem->saveData));
+#endif
     if (FieldSystem_UpdateFriendship(fieldSystem)) {
         FieldSystem_CalculateFriendship(fieldSystem);
     }

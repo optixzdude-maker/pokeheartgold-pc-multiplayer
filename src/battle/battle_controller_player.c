@@ -5,6 +5,7 @@
 #include "platform_pc/mega.h"
 #include "platform_pc/expansion.h"
 #include "platform_pc/new_abilities.h"
+#include "platform_pc/powers.h"
 #include "platform_pc/new_moves.h"
 #endif
 
@@ -866,7 +867,7 @@ static void BattleControllerPlayer_UpdateFieldCondition(BattleSystem *battleSyst
             return;
         }
 #ifdef PLATFORM_PC
-        if (pc_expansion_id() != 0 && PcMoves_TurnEnd(battleSystem, ctx)) {
+        if (pc_expansion_id() != 0 && (PcMoves_TurnEnd(battleSystem, ctx) || PcPowers_TurnEnd(battleSystem, ctx))) {
             return;
         }
 #endif
@@ -1708,6 +1709,8 @@ static void BattleControllerPlayer_TurnEnd(BattleSystem *battleSystem, BattleCon
     ctx->meFirstTotal++;
 #ifdef PLATFORM_PC
     ctx->turnEndIndex = 0;
+    ctx->powerTurnEnd = 0;
+    ctx->maxEffect = FALSE;
     ctx->loweredStat = 0;
 #endif
 
@@ -2725,6 +2728,9 @@ static void BattleControllerPlayer_TryMove(BattleSystem *battleSystem, BattleCon
     switch (ctx->tryMoveState) {
     case 0:
 #ifdef PLATFORM_PC
+        if (PcPowers_MoveType(ctx, ctx->battlerIdAttacker, ctx->moveNoCur) != 0) {
+            ctx->moveType = PcPowers_MoveType(ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
+        }
         if (PcMoves_Type(ctx, ctx->battlerIdAttacker, ctx->moveNoCur) != 0) {
             ctx->moveType = PcMoves_Type(ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
         }
@@ -2773,6 +2779,11 @@ static void BattleControllerPlayer_TryMove(BattleSystem *battleSystem, BattleCon
         ctx->tryMoveState++;
         // fallthrough
     case 4:
+#ifdef PLATFORM_PC
+        if (!(ctx->moveStatusFlag & MOVE_STATUS_FAIL) && PcPowers_BeforeMove(battleSystem, ctx)) {
+            return;
+        }
+#endif
         if (BattleControllerPlayer_TryNoTargetScript(battleSystem, ctx) == TRUE) {
             return;
         }

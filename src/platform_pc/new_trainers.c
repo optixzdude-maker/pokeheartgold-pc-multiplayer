@@ -16,7 +16,7 @@
 
 int pc_new_pokemon(void); /* config_pc.c */
 
-static BOOL IsBoss(int trainerClass) {
+BOOL PcTrainers_IsBoss(int trainerClass) {
     switch (trainerClass) {
     case TRAINERCLASS_RIVAL:
     case TRAINERCLASS_LEADER_FALKNER:
@@ -88,7 +88,7 @@ static int StoneFor(Pokemon *mon, int choice) {
 
 void PcTrainers_Change(Party *party, int trainerId, int trainerClass) {
     int count = Party_GetCount(party);
-    BOOL boss = IsBoss(trainerClass);
+    BOOL boss = PcTrainers_IsBoss(trainerClass);
 
     if (pc_expansion_id() == 0 || pc_new_pokemon() == 0) {
         return;

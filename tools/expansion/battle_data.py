@@ -98,6 +98,7 @@ _111:
 
 """
 # what is said while a move is charged; the game's own scripts start the charge like this
+SAME_MESSAGE = {619: 799, 695: 804, 698: 807, 701: 810}       # rain, sand, sun, hail
 CHARGE_MESSAGE = {318: 1436, 324: 1477, 325: 1477, 363: 1533, 364: 1536}
 # moves hg-engine has without an effect, with the nearest one
 NEAREST_EFFECT = {"ROTOTILLER": 295, "FLOWER_SHIELD": 11, "MAGNETIC_FLUX": 206, "GEAR_UP": 295, "FLORAL_HEALING": 379, "TAR_SHOT": 20, "NO_RETREAT": 344,
@@ -140,6 +141,8 @@ class Scripts:
         if own is None:
             text = (self.hge / path).read_text(errors="replace")
             m = re.search(r"effect_script_0(\d+)", path)
+            # hg-engine changed these lines; the game has the words elsewhere
+            text = re.sub(r"PrintMessage (\d+)(?=, TAG_NONE\b)", lambda p: f"PrintMessage {SAME_MESSAGE.get(int(p[1]), p[1])}", text)
             if "subscript_0469_" in path:             # hg-engine asks for the next one in its own code
                 text = re.sub(r"(SELF_TURN_FLAG_CLEAR\n)", r"\1    GoToSubscript BATTLE_SUBSCRIPT_SHOW_PARTY_LIST\n", text)
             if m and int(m[1]) in CHARGE_MESSAGE:
@@ -383,17 +386,13 @@ def add_to(pack, hge, cc, run_c, encode, last_move, archives):
     table = moves(hge, cc, run_c, last_move)
     by_number = {int(v): k for k, v in re.findall(r"#define MOVE_(\w+)\s+\(?(\d+)", (hge / "include/constants/moves.h").read_text())}
     anims, particles = Animations(hge), hge / "rawdata/move_spa"
-    # nobody learns the Z-Moves and Max Moves
-    skip = set(re.findall(r"^\s*(MOVE_\w+)", "\n".join(re.search(rf"\b{t}\[\w*\] = \{{(.*?)\}};", calc, re.S)[1] for t in ("ZMoveList", "MaxMoveList")), re.M))
-    skip = {int(x) for x in run_c(hge, cc, '#include <stdio.h>\n#include "include/config.h"\n#include "include/constants/moves.h"\nint main(void){'
-                                  + "".join(f'printf("%d\\n",{n});' for n in skip) + "return 0;}").split()}
     for n in range(LAST_OLD_MOVE + 1, last_move + 1):
-        if n in skip:
-            continue
         effect, split, power, kind, acc, pp, chance, target, priority, flags, name, text = table[n]
         effect = NEAREST_EFFECT.get(by_number.get(n), SAME_EFFECT.get(effect, effect))
         if by_number.get(n) == "HARD_PRESS":
             power = 1                       # counted in new_moves.c
+        if 760 <= n <= 777:                 # Max Moves: all in powers.c
+            effect, chance = 0, 0
         if (a["EFFECT_SCRIPT"], effect) in missing:
             effect, chance = 0, 0
         pack.add(a["MOVE_DATA"], n, struct.pack("<HBBBBBBHbBBBH", effect, split, power, kind, acc, pp, chance, target, priority, flags, 0, 0, 0))
