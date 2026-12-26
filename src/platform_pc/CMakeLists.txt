@@ -19,6 +19,7 @@ add_library(phg_platform STATIC
     install_pc.c
     save_pc.c
     gfx_pc.c
+    render3d.c
     png_pc.c
     audio_pc.c
     log_pc.c
@@ -212,6 +213,7 @@ add_executable(pokeheartgold
     new_moves.c
     new_trainers.c
     mega.c
+    field_sun.c
     overworld_wild.c
     powers.c
     new_abilities.c

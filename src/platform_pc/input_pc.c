@@ -14,6 +14,7 @@
  * Gamepads use the Nintendo *positional* layout (east = A, south = B).
  */
 #include "platform_pc.h"
+#include "render3d.h"
 #include "ui_pc.h"
 
 #include <stdio.h>
@@ -185,20 +186,37 @@ static void apply_speed(void) {
     pc_os_set_speed((s_ff_held || s_ff_toggled) ? ff : 1);
 }
 
-/* Both screens, top above bottom, in screenshots/ next to the working dir. */
+/* Both screens, top above bottom, in screenshots/ next to the working dir. At
+ * four times the DS size with the remastered graphics. */
 static void take_screenshot(void) {
-    static uint32_t both[PC_SCREEN_W * PC_SCREEN_H * 2];
-    memcpy(both, pc_gfx_framebuffer(PC_SCREEN_TOP), sizeof both / 2);
-    memcpy(both + PC_SCREEN_W * PC_SCREEN_H, pc_gfx_framebuffer(PC_SCREEN_BOTTOM), sizeof both / 2);
+    int shown = r3d_screen(), k = shown >= 0 ? 4 : 1;
+    int w = PC_SCREEN_W * k, h = PC_SCREEN_H * k;
+    uint32_t *both = malloc((size_t)w * h * 2 * 4), *remastered = shown >= 0 ? r3d_picture(w, h) : NULL;
+    if (both == NULL) {
+        free(remastered);
+        return;
+    }
+    for (int i = 0; i < 2; i++) {
+        const uint32_t *fb = pc_gfx_framebuffer(i == 0 ? PC_SCREEN_TOP : PC_SCREEN_BOTTOM);
+        if (i == shown && remastered != NULL) {
+            memcpy(both + (size_t)w * h * i, remastered, (size_t)w * h * 4);
+            continue;
+        }
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) both[(size_t)w * (h * i + y) + x] = fb[y / k * PC_SCREEN_W + x / k];
+        }
+    }
     make_dir("screenshots");
     char name[96];
     time_t t = time(NULL);
     struct tm *tm = localtime(&t);
     snprintf(name, sizeof name, "screenshots/hgss_%04d%02d%02d_%02d%02d%02d.png", tm->tm_year + 1900, tm->tm_mon + 1,
              tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec);
-    if (pc_write_png(name, both, PC_SCREEN_W, PC_SCREEN_H * 2)) {
+    if (pc_write_png(name, both, w, h * 2)) {
         pc_log("screenshot: %s", name);
     }
+    free(remastered);
+    free(both);
 }
 
 bool pc_input_init(void) {

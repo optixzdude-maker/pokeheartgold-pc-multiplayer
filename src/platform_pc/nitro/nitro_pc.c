@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "pc_overlay_sections.h"
+#include "render3d.h"
 #include "ppu_pc.h"
 #include "gpu3d_pc.h"
 #include "snd_pc.h"
@@ -270,6 +271,7 @@ u32 PM_ForceToPowerOff(void) {
 }
 
 static void blank_screens(void) {
+    r3d_cancel();
     memset(pc_gfx_framebuffer(PC_SCREEN_TOP), 0, PC_SCREEN_W * PC_SCREEN_H * 4);
     memset(pc_gfx_framebuffer(PC_SCREEN_BOTTOM), 0, PC_SCREEN_W * PC_SCREEN_H * 4);
 }
@@ -309,6 +311,9 @@ void PM_GoSleepMode(PMWakeUpTrigger trigger, PMLogic logic, u16 keyPattern) {
 static void render_frame(u32 frame) {
     s_render_pending = FALSE;
     pc_ppu_render_frame();
+    if (r3d_screen() >= 0 && s_backlight[r3d_screen()] == PM_BACKLIGHT_OFF) {
+        r3d_cancel();
+    }
     if (s_backlight[0] == PM_BACKLIGHT_OFF) {
         memset(pc_gfx_framebuffer(PC_SCREEN_TOP), 0, PC_SCREEN_W * PC_SCREEN_H * 4);
     }

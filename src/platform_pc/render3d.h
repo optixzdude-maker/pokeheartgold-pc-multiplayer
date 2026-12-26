@@ -1,0 +1,95 @@
+/* render3d.h - "remastered" graphics: the 3D scene of the DS drawn again by the
+ * graphics card, at the size it has in the window, with sun shadows in the
+ * overworld. The game's 2D layers go back over it pixel for pixel.
+ *
+ * nitro/gpu3d_pc.c gives the polygons and nitro/ppu_pc.c the 2D layers of each
+ * frame; gfx_pc.c draws the result. Nothing here changes what the game does. */
+#ifndef PHG_RENDER3D_H
+#define PHG_RENDER3D_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/* What a polygon belongs to in the overworld. */
+enum {
+    R3D_OTHER,       /* not the overworld: no shadows */
+    R3D_MAP,         /* ground, buildings, trees: casts and receives */
+    R3D_SPRITE,      /* people and Pokemon, flat and turned to the camera */
+    R3D_EFFECT,      /* grass, footprints...: only receives */
+    R3D_BLOB,        /* the round shadows of the DS: not drawn in the sun */
+};
+
+typedef struct {
+    float clip[4];       /* as the DS clips it, in the polygon's viewport */
+    float pos[3];        /* before the projection: seen from the camera */
+    float color[3];      /* 0..1 */
+    float uv[2];         /* texels */
+} R3dVertex;
+
+typedef struct {
+    R3dVertex v[4];
+    uint32_t  attr, tex, pltt;       /* POLYGON_ATTR, TEXIMAGE_PARAM, PLTT_BASE */
+    int16_t   vx1, vy1, vx2, vy2;    /* viewport */
+    uint8_t   n, kind;
+} R3dPoly;
+
+/* The overworld's camera and light. sun 0: indoors, no shadows. */
+typedef struct {
+    float view[4][3];    /* world to camera, row vectors */
+    float target[3];     /* what the camera looks at, in the world */
+    float extent;        /* about how far one sees from there */
+    float sun;           /* 0..1 strength of the shadows */
+    float hour;          /* 0..24 */
+} R3dScene;
+
+typedef struct {
+    uint32_t        serial;          /* another one for each list of polygons */
+    const R3dPoly  *polys;
+    int             count;           /* all, also those out of view (they cast shadows) */
+    const uint16_t *order;           /* those in view, in drawing order: opaque, then translucent */
+    int             visible, opaque;
+    bool            wbuffer;
+    float           near_w;          /* smallest w in view, for the w buffer */
+    uint32_t        disp3dcnt, clear_color, fog_color;
+    float           clear_depth;     /* -1..1, or w */
+    uint16_t        fog_offset;
+    uint8_t         alpha_ref, fog_table[32];
+    uint16_t        toon[32];
+    const uint8_t  *tex_img, *tex_pal;    /* 0x80000 and 0x18000 bytes */
+    R3dScene        scene;
+} R3dFrame;
+
+/* The 2D layers around the 3D one, for each DS pixel (RGBA8). With the 3D
+ * colour C and its alpha A: rest.a = 0: over.rgb + over.a * C;
+ * rest.a = 255: from over.rgb to C by A; where there is no 3D: rest.rgb. */
+typedef struct {
+    uint32_t over[192][256], rest[192][256];
+    float    hofs[192];              /* BG0HOFS of each line */
+    int      bright;                 /* MASTER_BRIGHT: 0 none, 1 up, 2 down */
+    float    bright_by;              /* 0..1 */
+    int      screen;                 /* 0 top, 1 bottom */
+} R3dLayers;
+
+/* Texture decoder (gpu3d_pc.c): sw * th texels RGBA8 with alpha times colour;
+ * says which palette bytes it used. */
+typedef void (*R3dDecode)(uint32_t tex, uint32_t pltt, uint32_t *out, uint32_t *pal_lo, uint32_t *pal_hi);
+
+/* Wanted (config: graphics = remastered) and possible here. */
+bool r3d_on(void);
+void r3d_set_wanted(bool wanted);
+/* OpenGL is ready / about to go. */
+bool r3d_init(void);
+void r3d_shutdown(void);
+
+/* A frame to show; the memory must stay as it is until the next one. */
+void r3d_submit(const R3dFrame *frame, const R3dLayers *layers, R3dDecode decode);
+/* No remastered picture (2D screens, or the screen is off). */
+void r3d_cancel(void);
+/* The screen (0, 1) that has a remastered picture, or -1. */
+int  r3d_screen(void);
+/* Draws that screen in the current viewport of w x h pixels. */
+void r3d_draw(int w, int h, int filter);
+/* The same as a new picture, top row first (free()); for screenshots. */
+uint32_t *r3d_picture(int w, int h);
+
+#endif /* PHG_RENDER3D_H */

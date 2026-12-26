@@ -194,6 +194,7 @@ typedef struct PcConfig {
     char    mpAddress[121];
     char    mpPassword[64];
     int     volume;                                    /* [options] 0..100 */
+    bool    remastered;                                /* graphics: render3d.h */
     int     textSpeed;                                 /* 0 original, 1 fast, 2 instant */
     bool    visibleEncounters;   /* wild Pokemon on the map (overworld_wild.c) */
     bool    expAll;

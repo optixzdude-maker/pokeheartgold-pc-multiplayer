@@ -18,6 +18,7 @@
  *   [multiplayer] name, address, password   (what the F6 panel shows at start)
  */
 #include "platform_pc.h"
+#include "render3d.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -129,6 +130,8 @@ static const char *const s_default_ini =
     ";   stacked      top above bottom, like the DS\n"
     ";   side_by_side both screens the same size, next to each other\n"
     "layout = large_top\n"
+    "; 3D scenes: remastered (sharp, with sun and shadows) or original (as on the DS)\n"
+    "graphics = remastered\n"
     "; 1 = stretch the picture to the whole window (no black bars, but distorted\n"
     ";     unless the window has the layout's shape)\n"
     "stretch = 0\n"
@@ -282,6 +285,9 @@ static void parse(const char *text) {
         } else if (SDL_strcasecmp(section, "display") == 0) {
             if (SDL_strcasecmp(key, "fullscreen") == 0) {
                 s_cfg.fullscreen = atoi(value) != 0;
+            } else if (SDL_strcasecmp(key, "graphics") == 0) {
+                s_cfg.remastered = SDL_strcasecmp(value, "original") != 0;
+                r3d_set_wanted(s_cfg.remastered);
             } else if (SDL_strcasecmp(key, "layout") == 0) {
                 if (SDL_strcasecmp(value, "stacked") == 0) s_cfg.layout = PC_LAYOUT_STACKED;
                 else if (SDL_strcasecmp(value, "side_by_side") == 0) s_cfg.layout = PC_LAYOUT_SIDE_BY_SIDE;

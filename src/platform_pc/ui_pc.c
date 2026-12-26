@@ -3,6 +3,7 @@
 #include "mp/mp_font.h"
 #include "mp/mp_ui.h"
 #include "platform_pc.h"
+#include "render3d.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -167,16 +168,20 @@ void ui_button(uint32_t *fb, const UiRect *r, const char *label, UiButton style)
 
 /* ------------------------------------------------------------- settings */
 
-enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_WILD, ROW_FULL, ROW_COUNT };
-static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "VISIBLE WILDS", "FULL SCREEN" };
-#define ROW_Y(n) (UI_TOP + (n) * UI_ROW)
-static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 4, 106, 17 };
-static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 3, 44, 20 }, { 162, ROW_Y(ROW_SPEED) + 3, 31, 20 },
-                                   { 200, ROW_Y(ROW_SPEED) + 3, 51, 20 } };
+enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_WILD, ROW_GRAPHICS, ROW_FULL, ROW_COUNT };
+static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "VISIBLE WILDS", "GRAPHICS", "FULL SCREEN" };
+#define ROW_H    20   /* seven of them */
+#define ROW_Y(n) (UI_TOP + (n) * ROW_H + 2)
+static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 2, 106, 17 };
+static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 2, 44, 17 }, { 162, ROW_Y(ROW_SPEED) + 2, 31, 17 },
+                                   { 200, ROW_Y(ROW_SPEED) + 2, 51, 17 } };
 static const char *const k_speed_names[3] = { "NORMAL", "FAST", "INSTANT" };
 static const char *const k_speed_values[3] = { "original", "fast", "instant" };
 /* ON and OFF of a row */
-static const UiRect k_switch[2] = { { 112, 3, 38, 20 }, { 160, 3, 38, 20 } };
+static const UiRect k_switch[2] = { { 112, 2, 38, 17 }, { 160, 2, 38, 17 } };
+static const UiRect k_graphics[2] = { { 112, ROW_Y(ROW_GRAPHICS) + 2, 55, 17 }, { 173, ROW_Y(ROW_GRAPHICS) + 2, 77, 17 } };
+static const char *const k_graphics_names[2] = { "ORIGINAL", "REMASTERED" };
+static const char *const k_graphics_values[2] = { "original", "remastered" };
 
 static bool on_switch(int row, int i, int x, int y) {
     return ui_inside(&k_switch[i], x, y - ROW_Y(row));
@@ -206,6 +211,7 @@ static void click_settings(int x, int y) {
         if (ui_inside(&k_speed[i], x, y)) pc_config_set("options", "text_speed", k_speed_values[i]);
     }
     for (int i = 0; i < 2; i++) {
+        if (ui_inside(&k_graphics[i], x, y)) pc_config_set("display", "graphics", k_graphics_values[i]);
         if (on_switch(ROW_SOUND, i, x, y)) pc_audio_set_muted(i == 1);
         if (on_switch(ROW_EXP, i, x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
         if (on_switch(ROW_WILD, i, x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
@@ -231,8 +237,8 @@ static void draw_settings(uint32_t *fb) {
     char text[24];
     int volume = s_volume >= 0 ? s_volume : cfg->volume;
     for (int i = 0; i < ROW_COUNT; i++) {
-        ui_row(fb, 3, ROW_Y(i), 250, UI_ROW, i, true);
-        ui_print(fb, 12, ROW_Y(i) + 5, k_rows[i], 99, UI_WHITE);
+        ui_row(fb, 3, ROW_Y(i), 250, ROW_H, i, true);
+        ui_print(fb, 12, ROW_Y(i) + 3, k_rows[i], 99, UI_WHITE);
     }
     int knob = k_slider.x + volume * (k_slider.w - 1) / 100, y = k_slider.y;
     ui_fill(fb, k_slider.x - 2, y + 4, k_slider.w + 4, 9, UI_LINE);
@@ -241,7 +247,7 @@ static void draw_settings(uint32_t *fb) {
     const UiRect grip = { knob - 5, y, 11, 17 };
     ui_button(fb, &grip, "", UI_BUTTON_GREY);
     snprintf(text, sizeof text, "%d", volume);
-    ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 5, text, 99, UI_WHITE);
+    ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 3, text, 99, UI_WHITE);
     for (int i = 0; i < 3; i++) {
         ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
@@ -249,9 +255,12 @@ static void draw_settings(uint32_t *fb) {
     draw_switch(fb, ROW_EXP, cfg->expAll);
     draw_switch(fb, ROW_WILD, cfg->visibleEncounters);
     draw_switch(fb, ROW_FULL, pc_gfx_fullscreen());
+    for (int i = 0; i < 2; i++) {
+        ui_button(fb, &k_graphics[i], k_graphics_names[i], r3d_on() == (i == 1) ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
+    }
     ui_print(fb, 8, 173, s_pack ? "Expansion pack: installed" : "New Pokemon: run get-expansion", 99, UI_WHITE);
     for (int i = 0; i < ROW_COUNT; i++) {
-        if (ui_hover(0, ROW_Y(i), PC_SCREEN_W, UI_ROW)) ui_red_frame(fb, 0, ROW_Y(i) - 2, PC_SCREEN_W, UI_ROW + 4);
+        if (ui_hover(0, ROW_Y(i), PC_SCREEN_W, ROW_H)) ui_red_frame(fb, 0, ROW_Y(i) - 2, PC_SCREEN_W, ROW_H + 4);
     }
 }
 

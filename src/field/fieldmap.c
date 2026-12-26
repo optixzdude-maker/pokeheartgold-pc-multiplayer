@@ -65,6 +65,9 @@
 #include "comm_player_manager.h"
 #include "gymmick_collision.h"
 #include "vram_transfer_manager.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/field_sun.h"
+#endif
 
 enum FieldMapInitState {
     FIELD_MAP_INIT_STATE_RESET = 0,
@@ -589,6 +592,10 @@ static void FieldMap_Render3D(FieldSystem *fieldSystem) {
 
     Camera_PushLookAtToNNSGlb();
 
+#ifdef PLATFORM_PC
+    PcField_BeginScene(fieldSystem);
+    PcField_Draw(PC_DRAW_MAP);
+#endif
     MapLoadManager_RenderLoadedMaps(fieldSystem->mapLoadManager, fieldSystem->modelAttributes);
 
     MapPropManager_Draw(fieldSystem->mapPropManager, fieldSystem->areaDataManager);
@@ -609,7 +616,13 @@ static void FieldMap_Render3D(FieldSystem *fieldSystem) {
     NNS_G3dGlb.flag &= ~(NNS_G3D_GLB_FLAG_INVPROJ_UPTODATE | NNS_G3D_GLB_FLAG_INVCAMERAPROJ_UPTODATE);
     NNS_G3dGlbFlushP();
 
+#ifdef PLATFORM_PC
+    PcField_Draw(PC_DRAW_EFFECT);
+#endif
     FieldEffectManager_Render(fieldSystem->fieldEffectManager);
+#ifdef PLATFORM_PC
+    PcField_Draw(PC_DRAW_SPRITE);
+#endif
     BillboardLists_Draw();
 
     // Same here.
@@ -617,7 +630,13 @@ static void FieldMap_Render3D(FieldSystem *fieldSystem) {
     NNS_G3dGlb.flag &= ~(NNS_G3D_GLB_FLAG_INVPROJ_UPTODATE | NNS_G3D_GLB_FLAG_INVCAMERAPROJ_UPTODATE);
     NNS_G3dGlbFlushP();
 
+#ifdef PLATFORM_PC
+    PcField_Draw(PC_DRAW_MAP);
+#endif
     Field3dObjectTaskManager_RunDrawTasks(fieldSystem->mapSystems->field3dObjectTaskManager);
+#ifdef PLATFORM_PC
+    PcField_Draw(PC_DRAW_OTHER);
+#endif
     RequestSwap3DBuffers(GX_SORTMODE_AUTO, gG3dDepthBufferingMode);
 }
 

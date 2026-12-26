@@ -26,6 +26,7 @@
 #include "ppu_pc.h"
 #include "vram_pc.h"
 #include "gpu3d_pc.h"
+#include "render3d.h"
 
 #include <string.h>
 
@@ -364,7 +365,46 @@ static inline BOOL in_range(int v, int lo, int hi) {
     return lo <= hi ? (v >= lo && v < hi) : (v >= lo || v < hi);
 }
 
-static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, const BOOL bg_on[4], u16 *out) {
+/* The remastered graphics are on for this frame: the 3D layer is left out of
+ * the lines, and what goes around it is kept here. */
+static BOOL s_split;
+static BOOL s_line_split;      /* the 3D layer is in this line */
+static R3dLayers s_layers;
+
+/* The 2D layers around the 3D one, when it is there and solid: see R3dLayers.
+ * A pixel is the colour in the low 24 bits plus the high 8 bits (of 255) times
+ * the 3D colour; s_by_alpha: from the colour to the 3D one, by its alpha. */
+static u8 s_by_alpha;
+
+static inline u32 rgb8(u16 c, int of16) {
+    u32 r = (c & 31) * 255 * of16 / (31 * 16), g = (c >> 5 & 31) * 255 * of16 / (31 * 16), b = (c >> 10 & 31) * 255 * of16 / (31 * 16);
+    return r | g << 8 | b << 16;
+}
+
+static u32 around_3d(int top, int bot, u16 ctop, u16 cbot, u8 mask, u16 bldcnt, int effect, int eva, int evb, int evy, u8 obj) {
+    BOOL second = (bldcnt >> (8 + bot)) & 1, first = (bldcnt >> top) & 1;
+    s_by_alpha = 0;
+    if (top == L_BG0) {
+        if ((mask & 0x20) && second && !(first && effect == 1)) {
+            s_by_alpha = 1;
+            return rgb8(cbot, 16) | 0xFF000000u;
+        }
+        if (!(mask & 0x20) || !first || effect == 0 || (effect == 1 && !second)) return 0xFF000000u;
+        if (effect == 1) return rgb8(cbot, evb) | (u32)(eva * 255 / 16) << 24;
+        return (effect == 2 ? rgb8(0x7FFF, evy) : 0) | (u32)((16 - evy) * 255 / 16) << 24;
+    }
+    if (bot != L_BG0 || !(mask & 0x20)) return rgb8(ctop, 16);
+    if (top == L_OBJ && (obj & 3) && second) {
+        int a = obj & 2 ? (obj >> 4) + 1 : eva, b = obj & 2 ? 16 - a : evb;
+        return rgb8(ctop, a) | (u32)(b * 255 / 16) << 24;
+    }
+    if (first && effect == 1 && second) return rgb8(ctop, eva) | (u32)(evb * 255 / 16) << 24;
+    if (first && effect == 2) return rgb8(brighten(ctop, evy), 16);
+    if (first && effect == 3) return rgb8(darken(ctop, evy), 16);
+    return rgb8(ctop, 16);
+}
+
+static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, const BOOL bg_on[4], u16 *out, u32 *over) {
     u16 bgcnt[4];
     for (int i = 0; i < 4; i++) {
         bgcnt[i] = r16(e->reg + 0x08 + 2 * i);
@@ -417,6 +457,11 @@ static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, 
                 else { bot = bg; cbot = l->bg[bg][x] & 0x7FFF; }
                 found++;
             }
+        }
+        if (over != NULL) {
+            over[x] = around_3d(top, bot, ctop, cbot, mask, bldcnt, effect, eva, evb, evy, l->obj_flags[x]);
+            s_layers.rest[line][x] = s_by_alpha ? 0xFF000000u : 0;
+            continue;
         }
         u16 c = ctop;
         if (mask & 0x20) {
@@ -619,6 +664,7 @@ static void capture_line(int line, const u16 *gfx, u32 dispcnt, int display) {
 
 static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out);
 
+
 static void render_line(Engine *e, int line, u16 *out) {
     u32 dispcnt = r32(e->reg);
     u32 powcnt = r16(0x04000304);
@@ -667,6 +713,10 @@ static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
             continue;
         }
         if (bg == 0 && e->id == 0 && (dispcnt & 8)) {   /* 3D layer */
+            if (s_split) {
+                l.bg0_is_3d = TRUE;
+                continue;
+            }
             const u16 *c3 = pc_gpu3d_line_color(line);
             const u8 *a3 = pc_gpu3d_line_alpha(line);
             int hofs = r16(e->reg + 0x10) & 0x1FF;
@@ -692,7 +742,14 @@ static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
     if (dispcnt & (1u << 12)) {
         draw_objs(e, dispcnt, line, &l);
     }
-    compose_line(e, dispcnt, line, &l, bg_on, out);
+    compose_line(e, dispcnt, line, &l, bg_on, out, NULL);
+    if (l.bg0_is_3d && s_split) {
+        int hofs = r16(e->reg + 0x10) & 0x1FF;
+        s_layers.hofs[line] = (float)(hofs >= 256 ? hofs - 512 : hofs);
+        for (int x = 0; x < W; x++) l.bg[0][x] = OPAQUE;
+        compose_line(e, dispcnt, line, &l, bg_on, NULL, s_layers.over[line]);
+        s_line_split = TRUE;
+    }
 }
 
 void pc_ppu_render_frame(void) {
@@ -700,11 +757,17 @@ void pc_ppu_render_frame(void) {
     hdma_begin(dma);
     {
         u32 dispcnt_a = r32(0x04000000);
-        if ((dispcnt_a & 8) && (dispcnt_a & 0x100)) {
+        BOOL has_3d = (dispcnt_a & 8) && (dispcnt_a & 0x100);
+        capture_begin();
+        pc_g3_flush();
+        s_split = has_3d && !s_cap.on && r3d_on() && pc_gpu3d_submit(&s_layers);
+        if (has_3d && !s_split) {
             pc_gpu3d_render();
         }
+        if (!s_split) {
+            r3d_cancel();
+        }
     }
-    capture_begin();
     for (int i = 0; i < 2; i++) {
         engine_setup(&s_eng[i], i);
         pc_vram_bg_ext_palettes(i, s_eng[i].bg_ext);
@@ -715,7 +778,18 @@ void pc_ppu_render_frame(void) {
         pc_hw_set_vcount((u16)line);
         for (int i = 0; i < 2; i++) {
             affine_reload(&s_eng[i], FALSE);
+            s_line_split = FALSE;
             render_line(&s_eng[i], line, s_lines[i][line]);
+            if (i == 0 && s_split) {
+                for (int x = 0; x < W; x++) {
+                    u32 c = rgb8(s_lines[0][line][x], 16);
+                    if (s_line_split) {
+                        s_layers.rest[line][x] |= c;
+                    } else {
+                        s_layers.rest[line][x] = s_layers.over[line][x] = c;
+                    }
+                }
+            }
             affine_advance(&s_eng[i]);
         }
         /* H-Blank after the line: DMA, then the interrupt if enabled. */
@@ -730,6 +804,13 @@ void pc_ppu_render_frame(void) {
     /* Master brightness, then engine A goes to the top screen when
      * POWCNT1 bit 15 is set, otherwise to the bottom one. */
     BOOL a_on_top = (r16(0x04000304) >> 15) & 1;
+    if (s_split) {
+        u16 mb = r16(s_eng[0].reg + 0x6C);
+        int by = mb & 31;
+        s_layers.bright = (mb >> 14) % 3;
+        s_layers.bright_by = (float)(by > 16 ? 16 : by) / 16.0f;
+        s_layers.screen = a_on_top ? 0 : 1;
+    }
     for (int i = 0; i < 2; i++) {
         u16 mb = r16(s_eng[i].reg + 0x6C);
         uint32_t *fb = pc_gfx_framebuffer((i == 0) == a_on_top ? PC_SCREEN_TOP : PC_SCREEN_BOTTOM);

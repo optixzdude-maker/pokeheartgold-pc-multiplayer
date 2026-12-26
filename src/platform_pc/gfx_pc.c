@@ -15,6 +15,7 @@
  */
 #include "platform_pc.h"
 #include "mp/mp_ui.h"
+#include "render3d.h"
 #include "ui_pc.h"
 
 #include <stdlib.h>
@@ -106,7 +107,7 @@ static const char *k_fs =
     "        float e = 1.0 / u_scale;\n"
     "        if (g.x < e || g.y < e) col *= 0.82;\n"
     "    }\n"
-    "    o_color = vec4(min(col, vec3(1.0)), 1.0);\n"
+    "    o_color = vec4(min(col, vec3(1.0)), texture(u_screen, (floor(texel) + 0.5) / size).a);\n"
     "}\n";
 
 static int s_filter = PC_FILTER_SHARP;
@@ -317,11 +318,15 @@ bool pc_gfx_init(const char *title, int scale) {
     pc_log("gfx: %s / %s / %s", (const char *)glGetString(GL_VENDOR),
            (const char *)glGetString(GL_RENDERER), (const char *)glGetString(GL_VERSION));
     compute_layout();
+    if (!r3d_init()) {
+        pc_warn("remastered graphics: not on this computer; the original ones are used");
+    }
     return true;
 }
 
 void pc_gfx_shutdown(void) {
     if (s_gl != NULL) {
+        r3d_shutdown();
         glDeleteTextures(3, s_tex);
         p_glDeleteVertexArrays(1, &s_vao);
         p_glDeleteProgram(s_prog);
@@ -389,8 +394,16 @@ void pc_gfx_present(void) {
             picture[0] = s_area;
         }
     }
+    int remastered = r3d_screen();
+    if (picture[0] == s_area && remastered == 0) {
+        remastered = -1;
+    }
     if (messages) {
-        memcpy(s_top, picture[0], sizeof s_top);
+        if (remastered == 0) {
+            memset(s_top, 0, sizeof s_top);   /* over the picture: clear around them */
+        } else {
+            memcpy(s_top, picture[0], sizeof s_top);
+        }
         mp_ui_draw_messages(s_top);
         picture[0] = s_top;
     }
@@ -398,19 +411,32 @@ void pc_gfx_present(void) {
         if (s_rect[i].w <= 0) {
             continue;
         }
+        const Rect *r = &s_rect[i];
+        int vx = (int)(r->x * kx), vw = (int)(r->w * kx);
+        int vh = (int)(r->h * ky);
+        int vy = dh - (int)((r->y + r->h) * ky);   /* GL origin = bottom-left */
+        glViewport(vx, vy, vw, vh);
+        if (i == remastered) {
+            r3d_draw(vw, vh, s_filter);
+            glViewport(vx, vy, vw, vh);
+            p_glUseProgram(s_prog);
+            p_glBindVertexArray(s_vao);
+            p_glActiveTexture(GL_TEXTURE0);
+            if (i != 0 || !messages) {
+                continue;
+            }
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        }
         if (i == 2) {
             p_glUniform1i(p_glGetUniformLocation(s_prog, "u_mode"), PC_FILTER_SHARP);
         }
         glBindTexture(GL_TEXTURE_2D, s_tex[i]);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, PC_SCREEN_W, PC_SCREEN_H,
                         GL_RGBA, GL_UNSIGNED_BYTE, picture[i]);
-        const Rect *r = &s_rect[i];
-        int vx = (int)(r->x * kx), vw = (int)(r->w * kx);
-        int vh = (int)(r->h * ky);
-        int vy = dh - (int)((r->y + r->h) * ky);   /* GL origin = bottom-left */
-        glViewport(vx, vy, vw, vh);
         p_glUniform1f(p_glGetUniformLocation(s_prog, "u_scale"), (float)vh / PC_SCREEN_H);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        glDisable(GL_BLEND);
     }
     dump_window(dw, dh);
     SDL_GL_SwapWindow(s_window);

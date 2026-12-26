@@ -136,7 +136,7 @@ fullscreen; close the window to quit. Soft reset: L+R+Start+Select.
 At the bottom right, with the mouse:
 
 - **Settings**: volume, sound, dialogue speed (**Fast** by default; **Normal** follows
-  TEXT SPEED in the game's options), Exp. All, visible wild Pokemon, full screen.
+  TEXT SPEED in the game's options), Exp. All, visible wild Pokemon, graphics, full screen.
 - **Controls**: two pages, **Keyboard** and **Controller**. Click a line, then press
   the new key, or the new button on the gamepad (Esc cancels). One already in use
   changes places with the old one. **Reset** brings the defaults back.
@@ -155,6 +155,16 @@ top screen.
 
 The area, the Online tab and the messages look like the game's options screen and
 use its font, read from your ROM.
+
+### Remastered graphics
+
+On by default (Settings tab, **Graphics**; `config.ini`, `[display]`, `graphics =
+remastered` or `original`). The graphics card draws the 3D scenes at the size of
+the window, with smooth edges, and in the open the sun casts shadows that follow
+the clock of the computer: long in the morning and evening, faint at night and in
+bad weather. Pictures of people, Pokemon and menus stay as they are. Each player
+can choose; it changes nothing in the game. Without a graphics card (OpenGL 3.3)
+the original graphics are used. F12 then saves screenshots four times as large.
 
 ### New Pokemon (expansion pack)
 

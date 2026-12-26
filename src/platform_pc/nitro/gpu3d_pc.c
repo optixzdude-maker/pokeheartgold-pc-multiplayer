@@ -24,6 +24,7 @@
 #include "nitro_pc.h"
 #include "gpu3d_pc.h"
 #include "vram_pc.h"
+#include "render3d.h"
 
 #include <string.h>
 
@@ -46,6 +47,7 @@ typedef struct {
     float x, y, z, w;   /* clip space */
     float r, g, b;      /* 0..31 */
     float s, t;         /* texels */
+    float px, py, pz;   /* before the projection (render3d.c) */
 } Vtx;
 
 #define MAX_POLY_VTX 10   /* a quad clipped by 6 planes */
@@ -57,6 +59,7 @@ typedef struct {
     u32  tex;           /* TEXIMAGE_PARAM */
     u32  pltt;          /* PLTT_BASE */
     int  vx1, vy1, vx2, vy2;   /* viewport */
+    int  whole;         /* the same one, not clipped, in the list for render3d.c; -1 */
 } Poly;
 
 #define MAX_POLYS 4096
@@ -85,6 +88,15 @@ static u8    s_shininess[128];
 static int   s_prim;          /* BEGIN_VTXS type */
 static Vtx   s_prim_vtx[4];
 static int   s_prim_count, s_strip_count;
+
+/* For the remastered graphics: all polygons before clipping, also those out of
+ * view, with what they are; filled only while these graphics are on. */
+#define MAX_WHOLE 24576
+static R3dPoly  s_whole[2][MAX_WHOLE];
+static int      s_whole_n[2], s_whole_build;   /* the list being filled: 0 / 1 */
+static u32      s_swaps;
+static int      s_tag;
+static R3dScene s_scene_build, s_scene_ready;
 
 static Poly  s_build[MAX_POLYS], s_ready[MAX_POLYS];
 static int   s_build_n, s_ready_n;
@@ -269,10 +281,33 @@ static int clip_plane(Vtx *in, int n, Vtx *out, int axis, float sign) {
             v.b = a->b + (b->b - a->b) * t;
             v.s = a->s + (b->s - a->s) * t;
             v.t = a->t + (b->t - a->t) * t;
+            v.px = v.py = v.pz = 0;
             if (m < MAX_POLY_VTX) out[m++] = v;
         }
     }
     return m;
+}
+
+static int keep_whole(const Vtx *v, int n) {
+    int *count = &s_whole_n[s_whole_build];
+    if (!r3d_on() || *count >= MAX_WHOLE) {
+        return -1;
+    }
+    R3dPoly *p = &s_whole[s_whole_build][*count];
+    for (int i = 0; i < n; i++) {
+        p->v[i] = (R3dVertex){ { v[i].x, v[i].y, v[i].z, v[i].w }, { v[i].px, v[i].py, v[i].pz },
+                               { v[i].r / 31, v[i].g / 31, v[i].b / 31 }, { v[i].s, v[i].t } };
+    }
+    p->attr = s_attr;
+    p->tex = s_tex_param;
+    p->pltt = s_pltt;
+    p->vx1 = (s16)s_vx1;
+    p->vy1 = (s16)s_vy1;
+    p->vx2 = (s16)s_vx2;
+    p->vy2 = (s16)s_vy2;
+    p->n = (u8)n;
+    p->kind = (u8)s_tag;
+    return (*count)++;
 }
 
 static void emit_polygon(const Vtx *v, int n) {
@@ -282,6 +317,7 @@ static void emit_polygon(const Vtx *v, int n) {
             if (v[i].z > v[i].w) return;
         }
     }
+    int whole = keep_whole(v, n);
     Vtx a[MAX_POLY_VTX], b[MAX_POLY_VTX];
     int m = n;
     memcpy(a, v, sizeof(Vtx) * n);
@@ -295,6 +331,7 @@ static void emit_polygon(const Vtx *v, int n) {
     Poly *p = &s_build[s_build_n++];
     memcpy(p->v, a, sizeof(Vtx) * m);
     p->n = m;
+    p->whole = whole;
     p->attr = s_attr;
     p->tex = s_tex_param;
     p->pltt = s_pltt;
@@ -325,6 +362,10 @@ static void add_vertex(float x, float y, float z) {
     }
     v.s = s / 16.0f;
     v.t = t / 16.0f;
+
+    v.px = x * s_pos.m[0][0] + y * s_pos.m[1][0] + z * s_pos.m[2][0] + s_pos.m[3][0];
+    v.py = x * s_pos.m[0][1] + y * s_pos.m[1][1] + z * s_pos.m[2][1] + s_pos.m[3][1];
+    v.pz = x * s_pos.m[0][2] + y * s_pos.m[1][2] + z * s_pos.m[2][2] + s_pos.m[3][2];
 
     s_prim_vtx[s_prim_count++] = v;
     switch (s_prim) {
@@ -375,6 +416,11 @@ static void swap_buffers(u32 param) {
     s_ready_swap = param;
     s_build_n = 0;
     s_have_frame = TRUE;
+    s_swaps++;
+    s_whole_build ^= 1;
+    s_whole_n[s_whole_build] = 0;
+    s_scene_ready = s_scene_build;
+    s_scene_build.sun = 0;
 }
 
 static void box_test(const u32 *p) {
@@ -684,6 +730,10 @@ void pc_gpu3d_reset(void) {
     s_pos_sp = s_proj_sp = 0;
     s_mtx_mode = 0;
     s_build_n = s_ready_n = 0;
+    s_whole_n[0] = s_whole_n[1] = 0;
+    s_tag = R3D_OTHER;
+    s_scene_build.sun = s_scene_ready.sun = 0;
+    r3d_cancel();
     s_have_frame = FALSE;
     s_pending_addr = 0;
     s_fifo_cmds = 0;
@@ -1146,6 +1196,95 @@ static void apply_fog(u32 disp3dcnt, BOOL wbuffer) {
             s_fb_alpha[y][x] = (u8)(a > 31 ? 31 : a);
         }
     }
+}
+
+void pc_gpu3d_tag(int kind) {
+    pc_g3_flush();
+    s_tag = kind;
+}
+
+int pc_gpu3d_tagged(void) {
+    return s_tag;
+}
+
+void pc_gpu3d_scene(const R3dScene *scene) {
+    s_scene_build = *scene;
+}
+
+/* For render3d.c: a whole texture, with its colours times its alpha. */
+static void decode_texture(u32 tex, u32 pltt, u32 *out, u32 *pal_lo, u32 *pal_hi) {
+    static const u16 k_palette[8] = { 0, 64, 8, 32, 512, 0, 16, 0 };
+    int w = 8 << (tex >> 20 & 7), h = 8 << (tex >> 23 & 7), format = tex >> 26 & 7;
+    u32 plain = tex & ~(0xFu << 16);   /* no repeats */
+    for (int t = 0; t < h; t++) {
+        for (int s = 0; s < w; s++) {
+            u16 c = 0;
+            int a = 0;
+            tex_fetch(plain, pltt, s, t, &c, &a);
+            u32 px = (u32)(a * 255 / 31) << 24;
+            for (int k = 0; k < 3; k++) {
+                px |= (u32)((c >> (5 * k) & 31) * a * 255 / (31 * 31)) << (8 * k);
+            }
+            *out++ = px;
+        }
+    }
+    *pal_lo = pltt << (format == 2 ? 3 : 4);
+    *pal_hi = *pal_lo + k_palette[format];
+    if (format == 5) {   /* each block says where its colours are */
+        u32 base = (tex & 0xFFFF) << 3, most = 0;
+        u32 info = 0x20000 + ((base & 0x1FFFF) >> 1) + (base >= 0x40000 ? 0x10000 : 0);
+        for (u32 i = 0; i < (u32)(w * h / 16); i++) {
+            u32 at = (u32)(rd16(s_tex_img, info + i * 2, sizeof s_tex_img) & 0x3FFF) << 2;
+            most = at > most ? at : most;
+        }
+        *pal_hi = *pal_lo + most + 8;
+    }
+}
+
+BOOL pc_gpu3d_submit(const R3dLayers *layers) {
+    static R3dFrame f;   /* the same bytes for the same picture: render3d.c compares them */
+    static u16 order[MAX_POLYS];
+    if (!s_have_frame) {
+        return FALSE;
+    }
+    pc_vram_texture_image(s_tex_img);
+    pc_vram_texture_palette(s_tex_pal);
+    sort_polys(s_ready_swap & 1);
+    f.visible = f.opaque = 0;
+    f.near_w = 1e30f;
+    for (int i = 0; i < s_ready_n; i++) {
+        const Poly *p = &s_ready[s_order[i]];
+        if (p->whole < 0) {
+            return FALSE;   /* drawn before these graphics were turned on */
+        }
+        for (int k = 0; k < p->n; k++) {
+            f.near_w = fminf(f.near_w, p->v[k].w);
+        }
+        f.opaque += i < s_opaque_n;
+        order[f.visible++] = (u16)p->whole;
+    }
+    f.near_w = f.near_w < 1e-3f || f.near_w > 1e20f ? 1e-3f : f.near_w;
+    f.serial = s_swaps;
+    f.polys = s_whole[s_whole_build ^ 1];
+    f.count = s_whole_n[s_whole_build ^ 1];
+    f.order = order;
+    f.wbuffer = s_ready_swap >> 1 & 1;
+    f.disp3dcnt = *(volatile u16 *)(uintptr_t)0x04000060;
+    f.clear_color = *(volatile u32 *)(uintptr_t)0x04000350;
+    f.fog_color = *(volatile u32 *)(uintptr_t)0x04000358;
+    f.fog_offset = *(volatile u16 *)(uintptr_t)0x0400035C & 0x7FFF;
+    u16 depth = *(volatile u16 *)(uintptr_t)0x04000354 & 0x7FFF;
+    f.clear_depth = f.wbuffer ? (depth == 0x7FFF ? 1e30f : (float)depth) : (float)depth / 32767.0f * 2.0f - 1.0f;
+    f.alpha_ref = *(volatile u16 *)(uintptr_t)0x04000340 & 31;
+    for (int i = 0; i < 32; i++) {
+        f.fog_table[i] = *(volatile u8 *)(uintptr_t)(0x04000360 + i);
+        f.toon[i] = *(volatile u16 *)(uintptr_t)(0x04000380 + i * 2);
+    }
+    f.tex_img = s_tex_img;
+    f.tex_pal = s_tex_pal;
+    f.scene = s_scene_ready;
+    r3d_submit(&f, layers, decode_texture);
+    return TRUE;
 }
 
 void pc_gpu3d_render(void) {

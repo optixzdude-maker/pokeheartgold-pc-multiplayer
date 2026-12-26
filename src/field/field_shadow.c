@@ -16,6 +16,22 @@
 #include "map_object.h"
 #include "render_animation.h"
 #include "render_model.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/field_sun.h"
+// not drawn while the sun makes the shadows
+#define RenderObj_Draw(...)                         \
+    do {                                            \
+        int before = PcField_Draw(PC_DRAW_BLOB);    \
+        (RenderObj_Draw)(__VA_ARGS__);              \
+        PcField_Draw(before);                       \
+    } while (0)
+#define RenderObj_DrawAt(...)                       \
+    do {                                            \
+        int before = PcField_Draw(PC_DRAW_BLOB);    \
+        (RenderObj_DrawAt)(__VA_ARGS__);            \
+        PcField_Draw(before);                       \
+    } while (0)
+#endif
 
 // Map object ground shadows: four shadow models whose alpha and scale follow the time of day.
 
