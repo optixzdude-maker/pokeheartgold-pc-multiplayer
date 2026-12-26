@@ -145,6 +145,10 @@ At the bottom right, with the mouse:
 **Exp. All** (on by default): each Pokemon that fought gets all the Exp. Points,
 the rest of the team half of them. A held Exp. Share then adds nothing.
 
+**HM moves**: with the HM in the Bag and its Badge, Cut, Surf, Strength, Rock Smash,
+Whirlpool, Waterfall and Rock Climb work without a Pokemon that knows them. Fly and
+Flash are in the menu of every Pokemon in the team.
+
 Choices are kept in `config.ini`, where everything else can be set too. With the
 other screen layouts (F9) there is no room for this area: F6 shows it over the
 top screen.
