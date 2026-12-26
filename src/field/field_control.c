@@ -65,6 +65,7 @@
 #include "field_misc_events.h"
 
 #ifdef PLATFORM_PC
+#include "platform_pc/overworld_wild.h"
 #define FIELD_MOVE_USER(saveData, move) Party_GetFieldMoveUser(saveData, move)
 #else
 #define FIELD_MOVE_USER(saveData, move) GetIdxOfFirstPartyMonWithMove(SaveArray_Party_Get(saveData), move)
@@ -251,6 +252,12 @@ int FieldInput_Process(FieldInput *fieldInput, FieldSystem *fieldSystem) {
             return 1;
         }
     }
+
+#ifdef PLATFORM_PC
+    if (fieldInput->stationary && PcWild_TryBattle(fieldSystem)) {
+        return 1;
+    }
+#endif
 
     if (fieldInput->sign
         && fieldInput->playerDir == PlayerAvatar_GetFacingDirection(fieldSystem->playerAvatar)

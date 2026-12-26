@@ -1853,6 +1853,10 @@ void PokedexApp_BuildAreaList(PokedexAppData *pokedexApp, int timeOfDay, int reg
     PokedexApp_LoadEncounterMaps(&pokedexApp->areaList.overworldOther, pokedexApp->curSpecies, 7);
     PokedexApp_LoadEncounterMaps(&pokedexApp->areaList.dungeonByTime, pokedexApp->curSpecies, timeOfDay);
     PokedexApp_LoadEncounterMaps(&pokedexApp->areaList.dungeonOther, pokedexApp->curSpecies, 3);
+#ifdef PLATFORM_PC
+    PcDex_AddAreas(&pokedexApp->areaList.overworldOther.maps, &pokedexApp->areaList.overworldOther.nMaps, pokedexApp->curSpecies, sOverworldMapIDs, NELEMS(sOverworldMapIDs), FALSE, HEAP_ID_POKEDEX_APP);
+    PcDex_AddAreas(&pokedexApp->areaList.dungeonOther.maps, &pokedexApp->areaList.dungeonOther.nMaps, pokedexApp->curSpecies, sDungeonMapIDs, NELEMS(sDungeonMapIDs), TRUE, HEAP_ID_POKEDEX_APP);
+#endif
 
     u32 nMaps = 1;
     nMaps += pokedexApp->areaList.overworldByTime.nMaps - 1;

@@ -47,12 +47,13 @@
 #include "mp_dialog.h"
 #include "mp_field.h"
 #include "mp_link.h"
+#include "overworld_wild.h"
 #include "platform_pc.h"
 
 #include <stdio.h>
 #include <string.h>
 
-enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY };
+enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY, K_WILD };
 
 #define CONNECT_TIME  (30 * 60)   /* frames for all games to be linked */
 
@@ -116,6 +117,10 @@ static void Send(u8 targets, u8 kind, u8 session, const void *data, int size) {
         memcpy(message + 2, data, size);
     }
     mp_client_send_link(targets, message, (size_t)size + 2);
+}
+
+void pc_mp_link_send_wild(u8 targets, const void *data, int size) {
+    Send(targets, K_WILD, 0, data, size);
 }
 
 static void SendAnswer(int id, u8 session, u8 yes) {
@@ -277,6 +282,9 @@ static void OnMessage(int from, const u8 *message, int size) {
         if (sSession.active && sSession.id == session && AidOf(from) >= 0) {
             MemberLost(AidOf(from));
         }
+        break;
+    case K_WILD:
+        PcWild_Hear(from, data, size);
         break;
     case K_RADIO:
         if (sSession.active && sSession.id == session && AidOf(from) >= 0) {

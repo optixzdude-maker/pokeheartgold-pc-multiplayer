@@ -319,14 +319,9 @@ BOOL pc_expansion_fairy_move(int move) {
 
 int pc_new_pokemon(void); /* config_pc.c */
 
-int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form) {
-    const WildEntry *w;
-    u32 size = 0, best[WILD_PER_MAP];
-    int found[WILD_PER_MAP], n = 0;
-    w = s_count == 0 ? NULL : Find(X_WILD, 0, &size);
-    if (w == NULL || (int)(random % 100) >= pc_new_pokemon()) {
-        return 0;
-    }
+static int WildOfMap(const WildEntry *w, u32 size, int map, int level, BOOL water, int found[WILD_PER_MAP]) {
+    u32 best[WILD_PER_MAP];
+    int n = 0;
     /* the few whose number, mixed with the map's, comes first */
     for (u32 i = 0; i < size / sizeof *w; i++) {
         u32 h = ((w[i].species + w[i].form * 4096u) * 2654435761u) ^ ((u32)map * 2246822519u);
@@ -350,6 +345,30 @@ int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form) {
         best[k] = h;
         found[k] = (int)i;
     }
+    return n;
+}
+
+BOOL pc_expansion_is_wild(int map, int level, BOOL water, int species) {
+    u32 size = 0;
+    int found[WILD_PER_MAP], n;
+    const WildEntry *w = s_count == 0 || pc_new_pokemon() <= 0 ? NULL : Find(X_WILD, 0, &size);
+    n = w == NULL ? 0 : WildOfMap(w, size, map, level, water, found);
+    while (n > 0) {
+        if (w[found[--n]].species == species) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form) {
+    u32 size = 0;
+    int found[WILD_PER_MAP], n;
+    const WildEntry *w = s_count == 0 ? NULL : Find(X_WILD, 0, &size);
+    if (w == NULL || (int)(random % 100) >= pc_new_pokemon()) {
+        return 0;
+    }
+    n = WildOfMap(w, size, map, level, water, found);
     if (n == 0) {
         return 0;
     }

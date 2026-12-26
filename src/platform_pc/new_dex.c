@@ -3,15 +3,19 @@
  */
 #include "new_dex.h"
 
+#include "constants/maps.h"
 #include "constants/pokemon.h"
 #include "constants/species.h"
 #include "application/zukanlist/zkn_data/zukan_data.naix"
 
 #include "expansion.h"
 #include "filesystem.h"
+#include "map_events.h"
+#include "map_header.h"
 #include "pokemon.h"
 #include "save.h"
 #include "save_wifi_history.h"
+#include "wild_encounter.h"
 
 #include <string.h>
 
@@ -128,4 +132,75 @@ void *PcDex_Extend(void *data, int member, u32 *size, enum HeapID heapID) {
     }
     Heap_Free(data);
     return out;
+}
+
+static BOOL SlotsHave(int map, const EncounterDataSlot *slots, int count, int species) {
+    for (int i = 0; i < count; i++) {
+        for (int level = slots[i].level_min; slots[i].species != 0 && level <= slots[i].level_max; level++) {
+            if ((level == slots[i].level_min || i == 0 || level != slots[i - 1].level_max) && pc_expansion_is_wild(map, level, TRUE, species)) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+
+/* As the game would pick it, on land, on the water and with the rods. */
+static BOOL LivesOn(int map, int species) {
+    EncounterData data;
+    int legend, level;
+    if (!MapHeader_HasWildEncounters(map)) {
+        return FALSE;
+    }
+    for (int i = 0; pc_expansion_legend(map, i, &legend, &level); i++) {
+        if (legend == species) {
+            return TRUE;
+        }
+    }
+    WildEncounters_ReadFromNarc(&data, map);
+    for (int i = 0; data.encounterRate_walking != 0 && i < NUM_ENCOUNTERS_LAND; i++) {
+        level = data.landSlots.levels[i];
+        if ((i == 0 || level != data.landSlots.levels[i - 1]) && pc_expansion_is_wild(map, level, FALSE, species)) {
+            return TRUE;
+        }
+    }
+    return (data.encounterRate_surfing != 0 && SlotsHave(map, data.surfSlots, NUM_ENCOUNTERS_SURF, species))
+        || (data.encounterRate_oldRod != 0 && SlotsHave(map, data.oldRodSlots, NUM_ENCOUNTERS_FISH, species))
+        || (data.encounterRate_goodRod != 0 && SlotsHave(map, data.goodRodSlots, NUM_ENCOUNTERS_FISH, species))
+        || (data.encounterRate_superRod != 0 && SlotsHave(map, data.superRodSlots, NUM_ENCOUNTERS_FISH, species));
+}
+
+void PcDex_AddAreas(s32 **areas, s32 *count, int species, const u16 *areaMaps, int areaCount, BOOL byPlace, enum HeapID heapID) {
+    static int sOf;                      /* the species the maps are of */
+    static u8 sLives[MAP_ID_MAX];
+    s32 *list;
+    int n = *count - 1;                  /* without the 0 */
+
+    if (pc_expansion_id() == 0) {
+        return;
+    }
+    if (sOf != species) {
+        for (int map = 0; map < MAP_ID_MAX; map++) {
+            sLives[map] = LivesOn(map, species);
+        }
+        sOf = species;
+    }
+    list = Heap_Alloc(heapID, (n + areaCount + 1) * sizeof *list);
+    memcpy(list, *areas, n * sizeof *list);
+    for (int area = 1; area < areaCount; area++) {   /* 0 is none */
+        BOOL lives = !byPlace && sLives[areaMaps[area]];
+        for (int map = 0; byPlace && !lives && map < MAP_ID_MAX; map++) {
+            lives = sLives[map] && (map == areaMaps[area] || (MapHeader_GetMapSec(map) == MapHeader_GetMapSec(areaMaps[area]) && !MapHeader_MapIsOnMainMatrix(map)));
+        }
+        for (int i = 0; lives && i < n; i++) {
+            lives = list[i] != area;
+        }
+        if (lives) {
+            list[n++] = area;
+        }
+    }
+    list[n] = 0;
+    Heap_Free(*areas);
+    *areas = list;
+    *count = n + 1;
 }

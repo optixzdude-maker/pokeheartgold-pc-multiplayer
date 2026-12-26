@@ -117,6 +117,9 @@ static const char *const s_default_ini =
     "; with expansion.pak: out of 100 wild Pokemon, how many are of generations 5\n"
     "; and 6 (0: only those of the original game)\n"
     "new_pokemon = 25\n"
+    "; wild Pokemon walk about on the map, touch one to fight it (1 = yes);\n"
+    "; 0: they appear out of nowhere, as in the original game\n"
+    "visible_encounters = 1\n"
     "\n"
     "[display]\n"
     "; start in fullscreen (1 = yes); F11 switches at any time\n"
@@ -259,6 +262,8 @@ static void parse(const char *text) {
                 else s_cfg.textSpeed = speed;
             } else if (SDL_strcasecmp(key, "exp_all") == 0) {
                 s_cfg.expAll = atoi(value) != 0;
+            } else if (SDL_strcasecmp(key, "visible_encounters") == 0) {
+                s_cfg.visibleEncounters = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "new_pokemon") == 0) {
                 s_cfg.newPokemon = atoi(value);
             } else {
@@ -370,6 +375,10 @@ int pc_text_speed(void) {
 
 int pc_new_pokemon(void) {
     return s_cfg.newPokemon;
+}
+
+int pc_visible_encounters(void) {
+    return s_cfg.visibleEncounters;
 }
 
 int pc_exp_all(void) {

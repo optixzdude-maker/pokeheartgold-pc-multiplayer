@@ -195,6 +195,7 @@ typedef struct PcConfig {
     char    mpPassword[64];
     int     volume;                                    /* [options] 0..100 */
     int     textSpeed;                                 /* 0 original, 1 fast, 2 instant */
+    bool    visibleEncounters;   /* wild Pokemon on the map (overworld_wild.c) */
     bool    expAll;
     int     newPokemon;                                /* % of the wild ones, with expansion.pak */
 } PcConfig;
@@ -210,6 +211,7 @@ void            pc_config_reset_controls(void);
 /* Read by the game's code. */
 int             pc_text_speed(void);
 int             pc_exp_all(void);
+int             pc_visible_encounters(void);
 
 /* ------------------------------------------------------------- mp_ui.c */
 /* Connects to a multiplayer server at start-up. NULL password / name: from

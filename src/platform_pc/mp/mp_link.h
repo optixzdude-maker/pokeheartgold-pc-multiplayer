@@ -48,6 +48,8 @@ void        mp_link_ready(void);
 BOOL        mp_link_all_ready(void);
 int         mp_link_aid(void);             /* ours in the session */
 const void *mp_link_extra(int *size);      /* of the session */
+/* What a wild Pokemon on the map does (overworld_wild.c); no session needed. */
+void        pc_mp_link_send_wild(u8 targets, const void *data, int size);
 /* Tasks: links the games with the game's own wireless code, and ends it. */
 void        mp_link_connect(TaskManager *taskManager, BOOL *ok);
 void        mp_link_disconnect(TaskManager *taskManager);

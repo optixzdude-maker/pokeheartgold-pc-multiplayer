@@ -166,8 +166,11 @@ typedef enum MapObjectFlagBits {
 // a picture: nothing collides with them or talks to them, and they are not saved.
 #define PC_REMOTE_PLAYER_ID 200
 #define PC_REMOTE_MON_ID    204
+// The wild Pokemon on the map (src/platform_pc/overworld_wild.c), the same way.
+#define PC_WILD_MON_ID      208
+#define PC_WILD_MONS        10
 static inline BOOL MapObject_IsRemotePlayer(const LocalMapObject *object) {
-    return object->id >= PC_REMOTE_PLAYER_ID && object->id < PC_REMOTE_MON_ID + 4;
+    return object->id >= PC_REMOTE_PLAYER_ID && object->id < PC_WILD_MON_ID + PC_WILD_MONS;
 }
 #endif
 

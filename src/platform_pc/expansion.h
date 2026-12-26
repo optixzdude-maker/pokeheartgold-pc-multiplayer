@@ -45,6 +45,8 @@ const void *pc_expansion_cry(int species);
 /* A new species for a wild encounter on a map, 0: leave the game's own. Every
  * map has a few of them, always the same ones. */
 int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form);
+/* Whether it is one of those of this map at this level. */
+BOOL pc_expansion_is_wild(int map, int level, BOOL water, int species);
 /* One like it for a trainer, 0: none. Always the same for that trainer. */
 int pc_expansion_for_trainer(int trainer, int slot, int level, int species, int *form);
 /* Stops with a message if the save holds Pokemon of a pack that is not there. */

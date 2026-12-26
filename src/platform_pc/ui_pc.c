@@ -62,8 +62,9 @@ static const UiRect k_mute = { 192, 42, 54, 20 };
 static const UiRect k_speed[3] = { { 12, 84, 74, 20 }, { 91, 84, 74, 20 }, { 170, 84, 74, 20 } };
 static const char *const k_speed_names[3] = { "Original", "Fast", "Instant" };
 static const char *const k_speed_values[3] = { "original", "fast", "instant" };
-static const UiRect k_exp[2] = { { 134, 118, 52, 20 }, { 192, 118, 52, 20 } };
-static const UiRect k_full[2] = { { 134, 150, 52, 20 }, { 192, 150, 52, 20 } };
+static const UiRect k_exp[2] = { { 134, 110, 52, 18 }, { 192, 110, 52, 18 } };
+static const UiRect k_wild[2] = { { 134, 132, 52, 18 }, { 192, 132, 52, 18 } };
+static const UiRect k_full[2] = { { 134, 154, 52, 18 }, { 192, 154, 52, 18 } };
 
 static void save_volume(int volume) {
     char text[8];
@@ -92,6 +93,7 @@ static void click_settings(int x, int y) {
     }
     for (int i = 0; i < 2; i++) {
         if (ui_inside(&k_exp[i], x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
+        if (ui_inside(&k_wild[i], x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
         if (ui_inside(&k_full[i], x, y) && pc_gfx_fullscreen() != (i == 0)) pc_gfx_toggle_fullscreen();
     }
 }
@@ -112,10 +114,12 @@ static void draw_settings(uint32_t *fb) {
     for (int i = 0; i < 3; i++) {
         ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i);
     }
-    ui_print(fb, 12, 124, "Exp. All", 99, UI_TEXT);
-    ui_print(fb, 12, 156, "Full screen", 99, UI_TEXT);
+    ui_print(fb, 12, 115, "Exp. All", 99, UI_TEXT);
+    ui_print(fb, 12, 137, "Visible wilds", 99, UI_TEXT);
+    ui_print(fb, 12, 159, "Full screen", 99, UI_TEXT);
     for (int i = 0; i < 2; i++) {
         ui_button(fb, &k_exp[i], i == 0 ? "On" : "Off", cfg->expAll == (i == 0));
+        ui_button(fb, &k_wild[i], i == 0 ? "On" : "Off", cfg->visibleEncounters == (i == 0));
         ui_button(fb, &k_full[i], i == 0 ? "On" : "Off", pc_gfx_fullscreen() == (i == 0));
     }
 }
