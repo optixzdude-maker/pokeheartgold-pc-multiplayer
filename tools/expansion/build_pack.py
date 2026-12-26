@@ -54,6 +54,8 @@ HELD_RED_ORB, HELD_BLUE_ORB = 3000, 3001
 NOT_FORMS = re.compile("GIGANTAMAX|_LARGE$|TOTEM|ETERNAMAX|TERASTAL|STELLAR")
 
 # legendary ones that are weak because they still evolve
+BY_GENDER = {"SPECIES_UNFEZANT": 127, "SPECIES_FRILLISH": 127, "SPECIES_JELLICENT": 127, "SPECIES_PYROAR": 223, "SPECIES_MEOWSTIC": 127,
+             "SPECIES_INDEEDEE": 127, "SPECIES_BASCULEGION": 127, "SPECIES_OINKOLOGNE": 127}
 SMALL_LEGENDS = {"SPECIES_COSMOG", "SPECIES_POIPOLE", "SPECIES_MELTAN", "SPECIES_KUBFU", "SPECIES_TERAPAGOS"}
 
 # where each legendary Pokemon lives: assigned in order, one per place (map number, name)
@@ -160,6 +162,54 @@ class Charmap:
                 sys.exit(f"no character for {c!r} in {text!r}")
             out.append(self.map[c])
         return struct.pack(f"<{len(out) + 1}H", *out, 0xFFFF)
+
+
+# entries that are one sentence too long for the Pokedex, by species number, in our own words
+DEX_TEXT = {
+    951: "Ursaluna owes its strong body and its power over peat to the swamps of Hisui.",
+    953: "Few can stand up to Sneasler in the highlands. Its strength and its poison are both feared.",
+    958: "It misleads its foes, then blows up the flower bombs it has stuck to them.",
+    963: "Quaxwell studies the moves of people and Pokemon from many regions and makes them part of its own.",
+    967: "Its body is wrapped in a ball of threads so springy that even a Scyther’s scythes bounce off.",
+    972: "Pawmo punches with its front paws and sends electricity out of its paw pads.",
+    989: "Its real eyes are small. The big round ones let out the electricity it makes in its belly.",
+    992: "Its jaws can crush boulders, and its thick fat protects it very well.",
+    995: "Each Grafaiai has a pattern of its own and paints it again and again all its life.",
+    1001: "Sunlight makes the spicy substances in its body stronger, and its moves with them.",
+    1014: "It looks like an ordinary Finizen until its friends are in danger. Then it changes and grows strong.",
+    1023: "It seems to tie its neck into a knot to keep the energy in its belly from leaking out.",
+    1025: "The horn on its upper jaw gets so cold that everything around it freezes.",
+    1029: "It once grew so angry that it broke through the limits of its body.",
+    1031: "The hard head on its tail works as a helmet when Farigiraf swings its long neck to headbutt.",
+    1032: "It fills its long, narrow lungs and blows the air out in one blast to drive enemies from its nest.",
+    1037: "It looks like the ghostly pterosaur of a paranormal magazine, but little is known about it.",
+    1045: "It looks like the Tyranitar from the far future that a dubious magazine once wrote about.",
+    1055: "A dubious magazine links it to something that happens in one certain place.",
+    1062: "It looks like a regional form of Sinistea, but the two turned out not to be related.",
+    1073: "It looks like the sharp weapon, shaped like a leaf, of a story in a paranormal magazine.",
+}
+
+
+def dex_text(entry, wide=232):
+    """Three lines that fit the Pokedex; whole sentences go if there are too many."""
+    size = {"i": 3, " ": 4, "l": 4, "f": 5, "j": 5, ".": 5, ",": 5, "'": 5}
+    width = lambda line: sum(size.get(c, 6) for c in line)
+    lines = re.split(r"\\[nr]|\n", entry)
+    if len(lines) <= 3 and max(map(width, lines)) <= wide:
+        return "\n".join(lines)
+    sentences = re.split(r"(?<=[.!?]) +", " ".join(x.strip() for x in lines))
+    while True:
+        lines = [""]
+        for word in " ".join(sentences).split():
+            if lines[-1] and width(lines[-1] + " " + word) > wide:
+                lines.append(word)
+            else:
+                lines[-1] = (lines[-1] + " " + word).strip()
+        if len(lines) <= 3:
+            return "\n".join(lines)
+        if len(sentences) == 1:
+            return "\n".join(lines[:3])
+        sentences.pop()
 
 
 def ncgr(block, version, tiles_h, tiles_w, mapping, scanned):
@@ -312,11 +362,16 @@ def evolutions(evos, s, name, only_above, moves, simplified):
         elif method == 30:                    # in the rain
             method = 4
             simplified.add(name)
+        elif method == 24 and s > 507:        # in a place this game has not got: as in the newer games, the Thunderstone
+            method, param = 7, 83
+            simplified.add(name)
         elif method == 33:                    # for one certain partner
             method, param = 5, 0
         elif method > 35:
             continue
         out.append((method, param, target))
+    if name == "SPECIES_FRILLISH":            # hg-engine has the females as a form of their own
+        out.append((23, 40, (s + 1) | 1 << 11))
     out.sort(key=lambda e: e[0] not in (27, 28, 29, 31))      # the narrower ones first
     return b"".join(struct.pack("<3H", *e) for e in out)
 
@@ -394,6 +449,10 @@ def main():
         # base stats
         hp, atk, df, spe, spa, spd, t1, t2, catch, *ev = r[:15]
         item1, item2, gender, hatch, friend, rate, egg1, egg2, ab1, ab2, flee, color, flip = r[15:28]
+        if name.removesuffix("_FEMALE") in BY_GENDER:      # hg-engine has the females as a form of their own
+            gender = BY_GENDER[name.removesuffix("_FEMALE")]
+        if ab1 == 0 and s in base:
+            ab1, ab2 = rows[base[s]][23:25]
         yields = ev[0] | ev[1] << 2 | ev[2] << 4 | ev[3] << 6 | ev[4] << 8 | ev[5] << 10
         exp = struct.unpack_from("<H", EXP, s * 2)[0] if s * 2 < len(EXP) else 0
         bits = 0
@@ -414,7 +473,7 @@ def main():
             label = text.encode(r[29].upper())
             for bank in (BANK_SPECIES, BANK_DEX_NAME):
                 pack.add(TEXT, bank << 16 | s, label)
-            pack.add(TEXT, BANK_DEX << 16 | s, text.encode(re.sub(r"\\[nr]", "\n", r[30])))
+            pack.add(TEXT, BANK_DEX << 16 | s, text.encode(dex_text(DEX_TEXT.get(s, r[30]).replace("Pokemon", "Pok\u00e9mon"))))
             pack.add(TEXT, BANK_DEX_KIND << 16 | s, text.encode(r[31]))
             for bank in BANK_DEX_HEIGHT:
                 pack.add(TEXT, bank << 16 | s, text.encode(r[32]))
@@ -497,14 +556,14 @@ def main():
     wild, legends = [], []
     for s in sorted(wanted):
         r, name = rows[s], by_id.get(s, "")
-        if s > LAST and not re.search("_(ALOLAN|GALARIAN|HISUIAN|PALDEAN)$", name):
+        if s > LAST and not re.search("_(ALOLAN|GALARIAN|HISUIAN|PALDEAN|WHITE_STRIPED)$", name):
             continue
         total = sum(r[:6])
         if s not in before and (r[21] == 15 and total >= 500 or total >= 570 or name in SMALL_LEGENDS):
             if s <= LAST:
                 legends.append(s)
             continue
-        if r[21] == 15:
+        if r[21] == 15 and name != "SPECIES_GIMMIGHOUL":     # babies; it is no baby but has no eggs
             continue
         level = 0 if total < 380 else 20 if total < 460 else 30
         if s in before:

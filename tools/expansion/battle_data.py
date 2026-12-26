@@ -63,12 +63,13 @@ OWN_EFFECTS = {
     403: indirect(f"{ON_HIT}|OWN_RECOIL_HALF_HP"), 408: indirect(f"{ON_HIT}|OWN_RECOIL_HALF_HP"),
     409: direct(f"{FOE}|MOVE_SIDE_EFFECT_CHECK_HP|{P}MEAN_LOOK"),
     410: indirect(f"{FOE}|{P}SPEED_DOWN_1_STAGE"),
+    420: direct(f"{FOE}|{P}SP_ATTACK_DOWN_1_STAGE"), 421: direct(f"{SELF}|{P}SP_DEFENSE_UP_1_STAGE"),
 }
 # what is said while a move is charged; the game's own scripts start the charge like this
 CHARGE_MESSAGE = {318: 1436, 324: 1477, 325: 1477, 363: 1533, 364: 1536}
 # moves hg-engine has without an effect, with the nearest one
 NEAREST_EFFECT = {"ROTOTILLER": 295, "FLOWER_SHIELD": 11, "MAGNETIC_FLUX": 206, "GEAR_UP": 295, "FLORAL_HEALING": 379, "TAR_SHOT": 20, "NO_RETREAT": 344,
-                  "JUNGLE_HEALING": 383, "LUNAR_BLESSING": 383, "CHILLY_RECEPTION": 164, "DRAGON_CHEER": 47, "EXTREME_EVOBOOST": 344}
+                  "JUNGLE_HEALING": 383, "LUNAR_BLESSING": 383, "CHILLY_RECEPTION": 164, "DRAGON_CHEER": 47, "EERIE_IMPULSE": 337, "CONFIDE": 420, "AROMATIC_MIST": 421, "HYPERSPACE_HOLE": 0, "EXTREME_EVOBOOST": 344}
 # the colour of the field when a terrain starts (its picture is not changed)
 TERRAIN_COLOR = {"GRASSY": "8, 31, 8", "MISTY": "31, 16, 31", "ELECTRIC": "31, 31, 8", "PSYCHIC": "20, 8, 31"}
 # whole effects that the game already has under another number

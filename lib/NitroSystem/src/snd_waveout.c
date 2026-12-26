@@ -54,7 +54,7 @@ BOOL NNS_SndWaveOutStart(NNSSndWaveOutHandle handle, NNSSndWaveFormat format, co
 #pragma force_active off
 
 void NNS_SndWaveOutStop(NNSSndWaveOutHandle handle) {
-    if (!handle->isPlaying) {
+    if (handle == NULL || !handle->isPlaying) { // NULL: harmless to read on the DS
         return;
     }
     SND_StopTimer(1 << handle->chNo, 0, 0, 0);
@@ -62,7 +62,7 @@ void NNS_SndWaveOutStop(NNSSndWaveOutHandle handle) {
 }
 
 void NNS_SndWaveOutSetVolume(NNSSndWaveOutHandle handle, int volume) {
-    if (!handle->isPlaying) {
+    if (handle == NULL || !handle->isPlaying) { // NULL: harmless to read on the DS
         return;
     }
     SND_SetChannelVolume(1 << handle->chNo, volume, 0);
@@ -85,14 +85,14 @@ void NNS_SndWaveOutSetSpeed(NNSSndWaveOutHandle handle, int speed) {
 #pragma force_active off
 
 void NNS_SndWaveOutSetPan(NNSSndWaveOutHandle handle, int pan) {
-    if (!handle->isPlaying) {
+    if (handle == NULL || !handle->isPlaying) { // NULL: harmless to read on the DS
         return;
     }
     SND_SetChannelPan(1 << handle->chNo, pan);
 }
 
 BOOL NNS_SndWaveOutIsPlaying(NNSSndWaveOutHandle handle) {
-    if (!handle->isPlaying) {
+    if (handle == NULL || !handle->isPlaying) { // NULL: harmless to read on the DS
         return FALSE;
     }
     if (!handle->isStarted) {

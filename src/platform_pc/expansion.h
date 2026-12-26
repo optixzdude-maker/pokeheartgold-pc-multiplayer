@@ -81,6 +81,7 @@ BOOL pc_expansion_legend(int map, int index, int *species, int *level);
 int pc_expansion_baby(int species);
 
 /* An older species that became a Fairy: its types, FALSE: none. */
+BOOL pc_expansion_form_by_gender(int species);
 BOOL pc_expansion_types(int species, u8 *type1, u8 *type2);
 /* Charm, Sweet Kiss and Moonlight are Fairy moves with the pack. */
 BOOL pc_expansion_fairy_move(int move);

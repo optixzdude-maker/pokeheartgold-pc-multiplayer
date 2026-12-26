@@ -40,6 +40,13 @@ u8 PokedexApp_GetTypeIconPalette(u32 type) {
 // The footprint as one 16x16 OBJ: the two 8x16 halves of the stored graphic swapped.
 void *PokedexApp_LoadFootprintGraphics(u32 species, enum HeapID heapId) {
     NNSG2dCharacterData *charData;
+#ifdef PLATFORM_PC
+    if (species > 493) { // no footprints since the sixth generation
+        u8 *none = Heap_AllocAtEnd(heapId, 0x80);
+        memset(none, 0, 0x80);
+        return none;
+    }
+#endif
     void *loaded = GfGfxLoader_GetCharData(Pokefoot_GetNarcId(), Pokefoot_GetCharFileId(species), TRUE, &charData, heapId);
     u8 *raw = charData->pRawData;
     u8 *out = Heap_AllocAtEnd(heapId, 0x80);

@@ -810,6 +810,11 @@ static void HallOfFameShowcase_CreatePartyIcon(HallOfFameShowcase *showcase, u32
 static int HallOfFameShowcase_GetOverworldModelFileId(int species, int form, int isFemale) {
     int member;
 
+#ifdef PLATFORM_PC
+    if (species > NATIONAL_DEX_COUNT) {
+        return SpeciesToOverworldModelIndexOffset(species) + 0x129;
+    }
+#endif
     if (species <= SPECIES_NONE || species > NATIONAL_DEX_COUNT) {
         member = 1;
     } else {

@@ -165,6 +165,9 @@ void PcEvolution_SetForm(Pokemon *mon, int oldSpecies, int oldForm, int newSpeci
     } else if (oldForm != 0 && pc_expansion_form(oldSpecies, oldForm) != oldSpecies && pc_expansion_form(newSpecies, oldForm) == newSpecies) {
         form = 0;   /* a regional form that evolves into a species of its own */
     }
+    if (pc_expansion_form_by_gender(newSpecies)) {
+        form = GetMonGender(mon) == MON_FEMALE;
+    }
     if (form != oldForm) {
         SetMonData(mon, MON_DATA_FORM, &form);
         UpdateMonAbility(mon);

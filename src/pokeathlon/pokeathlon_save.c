@@ -1,3 +1,4 @@
+#include "constants/species.h"
 #include "pokeathlon/pokeathlon_save.h"
 
 u32 PokeathlonSave_sizeof() {
@@ -48,6 +49,11 @@ PokeathlonSave *PokeathlonSave_dummy2(PokeathlonSave *pokeathlon) {
 }
 
 BOOL PokeathlonSave_MonHasMedal(PokeathlonSave *pokeathlonSave, int shift, int index) {
+#ifdef PLATFORM_PC
+    if (index > SPECIES_ARCEUS) { // the save has no room for the medals of newer ones
+        return FALSE;
+    }
+#endif
     if (shift < 0 || shift > 4) {
         GF_ASSERT(FALSE);
         return FALSE;
@@ -78,6 +84,11 @@ PokeathlonStatistics *PokeathlonSave_GetStatistics2(PokeathlonSave *pokeathlonSa
 void PokeathlonSave_AddMonMedals(PokeathlonSave *pokeathlonSave, int shift, int index) {
     u8 i, bit;
     int indexMinusOne = index - 1;
+#ifdef PLATFORM_PC
+    if (index > SPECIES_ARCEUS) { // the save has no room for the medals of newer ones
+        return;
+    }
+#endif
     if (indexMinusOne < 0) {
         GF_ASSERT(FALSE);
         return;

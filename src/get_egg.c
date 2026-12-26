@@ -18,6 +18,7 @@
 #include "party.h"
 #include "script.h"
 #include "start_menu.h"
+#include "platform_pc/expansion.h"
 #include "trainer_memo.h"
 #include "field_time_events.h"
 #include "gear_phone_ring_manager.h"
@@ -616,6 +617,11 @@ static void SetBreedEggStats(Pokemon *mon, u16 species, Daycare *dayCare, u32 ot
     SetMonData(mon, MON_DATA_POKEBALL, &pokeball);
     SetMonData(mon, MON_DATA_FRIENDSHIP, &friendship);
     SetMonData(mon, MON_DATA_MET_LEVEL, &metLevel);
+#ifdef PLATFORM_PC
+    if (pc_expansion_form_by_gender(species)) {
+        form = GetMonGender(mon) == MON_FEMALE;
+    }
+#endif
     SetMonData(mon, MON_DATA_FORM, &form);
     String *name = GetSpeciesName(SPECIES_EGG, HEAP_ID_FIELD1);
     SetMonData(mon, MON_DATA_NICKNAME_STRING, name);
@@ -646,7 +652,7 @@ static u8 GetEggCyclesToSubtract(Party *party) {
     int partySize = Party_GetCount(party);
     for (u8 i = 0; i < partySize; i++) {
         if (!GetMonData(Party_GetMonByIndex(party, i), MON_DATA_SANITY_IS_EGG, NULL)) {
-            u8 ability = GetMonData(Party_GetMonByIndex(party, i), MON_DATA_ABILITY, NULL);
+            u16 ability = GetMonData(Party_GetMonByIndex(party, i), MON_DATA_ABILITY, NULL);
             if (ability == ABILITY_MAGMA_ARMOR || ability == ABILITY_FLAME_BODY) {
                 return 2;
             }

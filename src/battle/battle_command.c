@@ -7454,7 +7454,12 @@ static u32 BattleSystem_CalculateBallShakes(BattleSystem *bsys, BattleContext *c
         }
     } else {
         // Item IDs from 2-5: Ultra Ball, Great Ball, Pokeball, Safari Ball.
+#ifdef PLATFORM_PC
+        // The Master Ball reads the byte before the table, which can be 0 here.
+        ballMultiplier = ctx->itemTemp == ITEM_MASTER_BALL ? 10 : sStandardBallCatchRates[ctx->itemTemp - 2];
+#else
         ballMultiplier = sStandardBallCatchRates[ctx->itemTemp - 2];
+#endif
     }
 
     s32 maxHpTimes3 = ctx->battleMons[ctx->battlerIdTarget].maxHp * 3;
@@ -7472,6 +7477,12 @@ static u32 BattleSystem_CalculateBallShakes(BattleSystem *bsys, BattleContext *c
     if ((STATUS_BURN | STATUS_PARALYSIS | STATUS_BAD_POISON | STATUS_POISON) & status) {
         modifiedCatchRate = (modifiedCatchRate * 15) / 10;
     }
+
+#ifdef PLATFORM_PC
+    if (modifiedCatchRate == 0) { // divided by below, which the DS survives
+        modifiedCatchRate = 1;
+    }
+#endif
 
     s32 shakeCount;
     if (modifiedCatchRate >= 255) {

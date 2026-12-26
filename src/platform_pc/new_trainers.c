@@ -51,6 +51,9 @@ static void Replace(Pokemon *mon, u16 species, u8 form) {
     u32 exp = GetMonExpBySpeciesAndLevel(species, level);
     u16 none = 0, hp;
     SetMonData(mon, MON_DATA_SPECIES, &species);
+    if (pc_expansion_form_by_gender(species)) {
+        form = GetMonGender(mon) == MON_FEMALE;
+    }
     SetMonData(mon, MON_DATA_FORM, &form);
     SetMonData(mon, MON_DATA_EXPERIENCE, &exp);
     SetMonData(mon, MON_DATA_SPECIES_NAME, NULL);

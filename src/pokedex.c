@@ -564,6 +564,23 @@ u16 Pokedex_CountNationalDexSeen(Pokedex *pokedex) {
     return n;
 }
 
+#ifdef PLATFORM_PC
+static int CountNewOwned(void) {
+    int n = 0;
+    for (int i = NATIONAL_DEX_COUNT + 1; i <= EXPANSION_LAST; i++) {
+        n += PcDex_IsNew(i) && PcDex_Has(i, TRUE);
+    }
+    return n;
+}
+
+// Shown on the Trainer Card, when saving and in the menu; what the story asks for counts the older ones only.
+u16 Pokedex_CountDexOwned(Pokedex *pokedex) {
+    if (Pokedex_GetNatDexFlag(pokedex)) {
+        return Pokedex_CountNationalDexOwned(pokedex) + CountNewOwned();
+    }
+    return Pokedex_CountJohtoDexOwned(pokedex) + CountNewOwned();
+}
+#else
 u16 Pokedex_CountDexOwned(Pokedex *pokedex) {
     if (Pokedex_GetNatDexFlag(pokedex)) {
         return Pokedex_CountNationalDexOwned(pokedex);
@@ -571,6 +588,7 @@ u16 Pokedex_CountDexOwned(Pokedex *pokedex) {
         return Pokedex_CountJohtoDexOwned(pokedex);
     }
 }
+#endif
 
 u16 Pokedex_CountJohtoDexOwned(Pokedex *pokedex) {
     u16 *johto_species;
@@ -689,7 +707,7 @@ int Pokedex_SpeciesGetLastSeenGender(Pokedex *pokedex, u16 species, u32 idx) {
 #ifdef PLATFORM_PC
     if (PcDex_IsNew(species)) {
         int ratio = GetMonBaseStat(species, BASE_GENDER_RATIO);
-        return !PcDex_Has(species, FALSE) ? -1 : ratio == MON_RATIO_UNKNOWN ? MON_GENDERLESS : ratio == MON_RATIO_FEMALE ? MON_FEMALE : MON_MALE;
+        return !PcDex_Has(species, FALSE) || idx != 0 ? -1 : ratio == MON_RATIO_UNKNOWN ? MON_GENDERLESS : ratio == MON_RATIO_FEMALE ? MON_FEMALE : MON_MALE;
     }
 #endif
     if (DexSpeciesIsInvalid(species)) {

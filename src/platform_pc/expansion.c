@@ -289,6 +289,17 @@ BOOL pc_expansion_legend(int map, int index, int *species, int *level) {
     return FALSE;
 }
 
+/* the females of these have form 1, with a look or stats of their own */
+BOOL pc_expansion_form_by_gender(int species) {
+    static const u16 list[] = { 571, 642, 643, 718, 728, 926, 952, 966 };
+    for (int i = 0; s_count != 0 && i < (int)(sizeof(list) / sizeof(list[0])); i++) {
+        if (list[i] == species) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 BOOL pc_expansion_types(int species, u8 *type1, u8 *type2) {
     u32 size = 0;
     const u16 *p = s_count == 0 ? NULL : Find(X_RETYPED, 0, &size);

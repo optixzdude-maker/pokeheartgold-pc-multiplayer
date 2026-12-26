@@ -14,8 +14,9 @@ struct SND_WORK {
     /* 0x00094 */ NNSSndHeapHandle heap;
     /* 0x00098 */ u8 heap_buf[SND_HEAP_SIZE];
     /* 0xBEB78 */ NNSSndHandle soundHandles[SND_HANDLE_MAX];
-    /* 0xBEB9C */ u32 waveOut14Handle;
-    /* 0xBEBA0 */ u32 waveOut15Handle;
+    // These hold pointers; two u32 overlapped each other on 64-bit computers.
+    /* 0xBEB9C */ NNSSndWaveOutHandle waveOut14Handle;
+    /* 0xBEBA0 */ NNSSndWaveOutHandle waveOut15Handle;
 #ifdef PLATFORM_PC
     /* 0xBEBA4 */ void *queuedBankInfo; // holds a pointer (GF_SdatGetAttrPtr users): pointer-sized on PC
 #else

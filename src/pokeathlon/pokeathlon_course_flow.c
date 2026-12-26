@@ -33,6 +33,7 @@
 #include "string_util.h"
 #include "sys_task_api.h"
 #include "vram_transfer_manager.h"
+#include "platform_pc/expansion.h"
 
 enum {
     FINISH_STATE_SHOW_SPRITE,
@@ -416,6 +417,12 @@ BOOL PokeathlonCourse_RunFinish(PokeathlonCourseData *course) {
 
 // File of a Pokemon's form in NARC poketool/personal_performance.
 int PokeathlonCourse_GetPerformanceFileId(int species, int form) {
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS || pc_expansion_form(species, form) != species) { // as in pokemon.c: an all-rounder
+        species = SPECIES_MEW;
+        form = 0;
+    }
+#endif
     return form + gPokeathlonPerformanceFileIds[species];
 }
 
@@ -1444,6 +1451,11 @@ static BOOL PokeathlonCourse_HasAllMedalsOfAMon(PokeathlonCourseData *course) {
     for (i = 0; i < POKEATHLON_TEAM_SIZE; i++) {
         u32 index = course->localParticipant.mons[i].species - 1;
         u8 *medals = PokeathlonSave_GetMonMedals(pokeathlon);
+#ifdef PLATFORM_PC
+        if (index >= SPECIES_ARCEUS) {
+            continue;
+        }
+#endif
         if (medals[index] == POKEATHLON_MEDALS_ALL) {
             return TRUE;
         }

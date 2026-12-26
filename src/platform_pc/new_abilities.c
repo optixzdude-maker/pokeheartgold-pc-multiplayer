@@ -572,7 +572,7 @@ static int HitTarget(BattleSystem *battleSystem, BattleContext *ctx, int attacke
     case ABILITY_WEAK_ARMOR:
         if (physical) {
             ctx->battlerIdTemp = ctx->battlerIdStatChange = target;
-            ctx->statChangeType = BY_ABILITY;
+            ctx->statChangeType = 1; /* by ability, the message would name the attacker's */
             return SUBSCRIPT_WEAK_ARMOR;
         }
         break;

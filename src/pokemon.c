@@ -261,6 +261,13 @@ void CreateBoxMon(BoxPokemon *boxMon, int species, int level, int fixedIV, int h
     }
     exp = GetBoxMonGender(boxMon);
     SetBoxMonData(boxMon, MON_DATA_GENDER, &exp);
+#ifdef PLATFORM_PC
+    if (exp == MON_FEMALE && pc_expansion_form_by_gender(species)) {
+        iv = 1;
+        SetBoxMonData(boxMon, MON_DATA_FORM, &iv);
+        UpdateBoxMonAbility(boxMon);
+    }
+#endif
     InitBoxMonMoveset(boxMon);
     ReleaseBoxMonLock(boxMon, decry);
 }

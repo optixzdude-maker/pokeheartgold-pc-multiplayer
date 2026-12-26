@@ -16,6 +16,7 @@
 #include "touchscreen.h"
 #include "sound_playback.h"
 #include "map_landmark_name.h"
+#include "platform_pc/expansion.h"
 
 #define VIEW_PHOTO_NUM_SPRITES 3
 
@@ -477,7 +478,7 @@ static u8 Photo_CountValidMons(Photo *photo) {
     u8 answer = 0;
     for (u8 i = 0; i < PARTY_SIZE; ++i) {
         int species = photo->party[i].species;
-        if (species > SPECIES_NONE && species <= SPECIES_ARCEUS) {
+        if (species > SPECIES_NONE && (species <= SPECIES_ARCEUS || pc_species_exists(species))) {
             ++answer;
         }
     }

@@ -41,6 +41,7 @@
 #include "touchscreen_list_menu.h"
 #include "vram_transfer_manager.h"
 #include "yes_no_prompt.h"
+#include "platform_pc/expansion.h"
 
 #define PHOTOS_PER_PAGE 12
 
@@ -1735,7 +1736,7 @@ static u8 Photo_CountPartyMons(Photo *photo) {
     u8 i;
     for (i = 0; i < PARTY_SIZE; ++i) {
         int species = photo->party[i].species;
-        if (species > 0 && species <= NATIONAL_DEX_COUNT) {
+        if (species > 0 && (species <= NATIONAL_DEX_COUNT || pc_species_exists(species))) {
             ++count;
         }
     }

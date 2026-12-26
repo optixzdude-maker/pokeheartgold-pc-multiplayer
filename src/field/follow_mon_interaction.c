@@ -720,6 +720,11 @@ static void FollowMonSituation_SetFacing(FieldSystem *fieldSystem, FollowMonSitu
 
 static void FollowMonSituation_SetSpeciesAttr(int species, FollowMonSituation *situation) {
     u8 *attrs;
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS) {
+        species = SPECIES_BULBASAUR; // nothing is said that is only for its kind
+    }
+#endif
     if (species <= SPECIES_NONE || species > SPECIES_ARCEUS) {
         GF_ASSERT(FALSE);
         return;

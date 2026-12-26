@@ -1362,6 +1362,11 @@ u32 FootprintStamp_GetFootprintType(u32 species, int form, BOOL showArceusFootpr
     if (species == SPECIES_ARCEUS && !showArceusFootprint) {
         return FOOTPRINT_STAMP_FOOTPRINT_GENERIC;
     }
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS) {
+        return FOOTPRINT_STAMP_FOOTPRINT_GENERIC;
+    }
+#endif
     return gFootprintStampSpeciesFootprints[species].type;
 }
 
@@ -1369,6 +1374,11 @@ static u32 FootprintStamp_GetFootprintSize(u32 species, int form) {
     if (species == SPECIES_GIRATINA && form > 0) {
         return 2;
     }
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS) {
+        return 2;
+    }
+#endif
     return gFootprintStampSpeciesFootprints[species].size;
 }
 

@@ -2069,6 +2069,11 @@ static RegisterHallOfFame_MetLocationType RegisterHallOfFame_GetMetLocationType(
 static int RegisterHallOfFame_GetMmodelBySpeciesFormGender(int species, u8 form, u8 gender) {
     int ret;
 
+#ifdef PLATFORM_PC
+    if (species > SPECIES_ARCEUS) {
+        return SpeciesToOverworldModelIndexOffset(species) + NARC_mmodel_mmodel_00000297_NSBTX;
+    }
+#endif
     if (species <= 0 || species > SPECIES_ARCEUS) {
         ret = NARC_mmodel_mmodel_00000001_NSBTX;
     } else {

@@ -61,7 +61,11 @@ typedef struct EncounterGenState {
     BOOL isSweetScent;
     u8 level;
     u8 isEgg;
+#ifdef PLATFORM_PC
+    u16 ability;
+#else
     u8 ability;
+#endif
     u8 unk_0F;
     u8 unk_10;
     u8 isSinjohMap;
@@ -106,7 +110,7 @@ static u8 FieldSystem_GetFishingEncounterRate(FieldSystem *fieldSystem, u8 rodTy
 static u8 getFriendshipBoostToFishingBiteRate(u8 friendship);
 static int FieldSystem_GetRockSmashEncounterRate(FieldSystem *fieldSystem);
 static BOOL chooseAbilityCoercedSlot(EncounterSlot *encSlots, u8 numEncSlots, u8 type, u8 *slot);
-static BOOL EncounterSlot_AbilityInfluenceOnSlotChoiceCheck(Pokemon *leadMon, EncounterGenState *encounterGen, EncounterSlot *encSlots, u8 numSlots, u8 type, u8 ability, u8 *slotNum);
+static BOOL EncounterSlot_AbilityInfluenceOnSlotChoiceCheck(Pokemon *leadMon, EncounterGenState *encounterGen, EncounterSlot *encSlots, u8 numSlots, u8 type, u16 ability, u8 *slotNum);
 static u8 ApplyAbilityEffectToEncounterRate(BOOL isFishing, u8 encounterRate, EncounterGenState *encounterGen, u16 weatherType, Pokemon *leadMon);
 static BOOL DoesAbilitySuppressEncounter(EncounterGenState *encounterGen, Pokemon *leadMon, u8 level);
 static void FieldSystem_CreateBattleSetupForWildBattle(FieldSystem *fieldSystem, u8 encounterCtx, BattleSetup **pBattleSetup);
@@ -1175,7 +1179,7 @@ static BOOL chooseAbilityCoercedSlot(EncounterSlot *encSlots, u8 numEncSlots, u8
     return TRUE;
 }
 
-static BOOL EncounterSlot_AbilityInfluenceOnSlotChoiceCheck(Pokemon *leadMon, EncounterGenState *encounterGen, EncounterSlot *encSlots, u8 numSlots, u8 type, u8 ability, u8 *slotNum) {
+static BOOL EncounterSlot_AbilityInfluenceOnSlotChoiceCheck(Pokemon *leadMon, EncounterGenState *encounterGen, EncounterSlot *encSlots, u8 numSlots, u8 type, u16 ability, u8 *slotNum) {
     if (!encounterGen->isEgg && encounterGen->ability == ability && LCRandRange(2) == 0) {
         return chooseAbilityCoercedSlot(encSlots, numSlots, type, slotNum);
     }
