@@ -1087,9 +1087,16 @@ enum PCBoxState PCBox_State_SetupBoxTrayInput(PCBoxWork *work) {
     if (work->moveWithButtons != 0) {
         PCBox_CreateGridInput(work, 4, work->moveFromSlot);
         work->selectedSlot = work->moveFromSlot;
+#ifdef PLATFORM_PC
+        // the DS returns what is left in r0 (see PCBOX_TAIL_STATE)
+        enum PCBoxState next = PCBox_PickUpTrayMon(work, work->moveFromSlot);
+        work->moveWithButtons = 0;
+        return next;
+#else
         PCBox_PickUpTrayMon(work, work->moveFromSlot);
         row = 0;
         work->moveWithButtons = row;
+#endif
     } else {
         PCBox_CreateGridInput(work, 4, work->moveFromSlot);
         PCBox_ShowSlotMonInfo(work, work->moveFromSlot);
@@ -1588,6 +1595,9 @@ enum PCBoxState PCBox_State_HideButtonsForBoxMenu(PCBoxWork *work) {
         PCBox_SlideOutTrayTab(work->view->panels);
         PCBox_SlideOutReturnButton(work->view->panels);
     }
+#ifdef PLATFORM_PC
+    return // see PCBOX_TAIL_STATE
+#endif
     PCBox_WaitForUpdateFunc(work, PCBox_WaitBottomButtonsSlide, PC_BOX_STATE_OPEN_BOX_MENU_TRAY);
 }
 

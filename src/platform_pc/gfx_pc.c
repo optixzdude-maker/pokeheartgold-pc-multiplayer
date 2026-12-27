@@ -644,11 +644,11 @@ static void present_one(int dw, int dh, float ky) {
                 glBindTexture(GL_TEXTURE_2D, s_canvas_tex);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, WIDE_W, WIDE_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, WIDE_W, WIDE_ROWS, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
             }
             glBindTexture(GL_TEXTURE_2D, s_canvas_tex);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIDE_W, WIDE_H, GL_RGBA, GL_UNSIGNED_BYTE, wide_canvas());
-            piece_size(WIDE_W, WIDE_H);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIDE_W, WIDE_ROWS, GL_RGBA, GL_UNSIGNED_BYTE, wide_canvas());
+            piece_size(WIDE_W, WIDE_ROWS);
             draw_piece(p, mode, 0, dw, dh, ky);
             piece_size(PC_SCREEN_W, PC_SCREEN_H);
             continue;

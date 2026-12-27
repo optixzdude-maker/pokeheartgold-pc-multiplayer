@@ -12,6 +12,9 @@
 #include "sound_playback.h"
 #include "touchpad.h"
 #include "ui_util.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 #define PLTTBUF_EXCEPT_MAIN_BG_F (PLTTBUF_SUB_BG_F | PLTTBUF_MAIN_OBJ_F | PLTTBUF_SUB_OBJ_F)
 #define PLTTFADE_OPAQUE_ALL_F    (0xFFFF)
@@ -241,6 +244,9 @@ static int (*const sMainSeqFuncs[POKEDEXAPP_MAINSEQ_MAX])(PokedexAppData *pokede
 };
 
 BOOL PokedexApp_RunMainSeq(PokedexAppData *pokedexApp, int *pState) {
+#ifdef PLATFORM_PC
+    g_pc_big.dex.state = *pState;
+#endif
     *pState = sMainSeqFuncs[*pState](pokedexApp);
     if (*pState == POKEDEXAPP_MAINSEQ_MAX) {
         return FALSE;

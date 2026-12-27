@@ -216,6 +216,12 @@ add_executable(pokeheartgold
     shiny_sparkle.c
     one_screen.c
     wide_battle.c
+    wide_big.c
+    wide_big_summary.c
+    wide_big_box.c
+    wide_big_dex.c
+    wide_big_card.c
+    wide_big_gear.c
     wide_menu.c
     wide_menu_items.c
     wide_menu_party.c

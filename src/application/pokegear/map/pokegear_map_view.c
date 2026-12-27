@@ -11,6 +11,9 @@
 #include "touchscreen_list_menu.h"
 #include "map_landmark_name.h"
 #include "phone_rematch.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 static void PokegearMap_LoadState(PokegearMapAppData *mapApp);
 static void PokegearMap_CalcZoomAffineOrigin(PokegearMapAppData *mapApp, u16 xIn, u16 yIn, s16 cursorX, s16 cursorY, int *xOut, int *yOut);
@@ -828,8 +831,14 @@ static void PokegearMap_PrintLocationPanel(PokegearMapAppData *mapApp, BOOL copy
             PokegearMap_SetButtonState(mapApp, 0, 0);
         }
     }
+#ifdef PLATFORM_PC
+    g_pc_big.gear.name[0] = g_pc_big.gear.text[0] = 0xFFFF;
+#endif
     if (locationSpec != NULL) {
         PokegearMap_GetLandmarkNameFromMapID(locationSpec->mapId, mapApp->heapID, mapApp->mapNameString);
+#ifdef PLATFORM_PC
+        CopyStringToU16Array(mapApp->mapNameString, g_pc_big.gear.name, NELEMS(g_pc_big.gear.name));
+#endif
         if (mapApp->type == PGMAP_TYPE_TOWN_MAP) {
             mapNameY = 1;
         } else {
@@ -856,6 +865,9 @@ static void PokegearMap_PrintLocationPanel(PokegearMapAppData *mapApp, BOOL copy
         CopyToBgTilemapRect(mapApp->pokegear->bgConfig, GF_BG_LYR_SUB_3, 24, 11, 7, 7, mapApp->subBg3Screen->rawData, (tilemap174blockId % 4) * 7, (tilemap174blockId / 4) * 7, mapApp->subBg3Screen->screenWidth / 8, mapApp->subBg3Screen->screenHeight / 8);
         String_SetEmpty(mapApp->flavorTextString);
         ReadMsgDataIntoString(mapApp->msgData, locationSpec->flavorText, mapApp->flavorTextString);
+#ifdef PLATFORM_PC
+        CopyStringToU16Array(mapApp->flavorTextString, g_pc_big.gear.text, NELEMS(g_pc_big.gear.text));
+#endif
         AddTextPrinterParameterizedWithColor(&mapApp->windows[2], 0, mapApp->flavorTextString, 0, 0, TEXT_SPEED_NOTRANSFER, MAKE_TEXT_COLOR(1, 2, 0), NULL);
         Sprite_SetDrawFlag(objects[PGMAP_SPRITE_GEAR_BATTLE].sprite, PokegearMap_MapHasPhoneRematchOrGift(mapApp, locationSpec->mapId));
     } else {

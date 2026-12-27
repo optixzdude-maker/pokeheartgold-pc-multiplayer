@@ -21,6 +21,9 @@
 #include "pokedex_language.h"
 #include "pokedex_util.h"
 #include "text.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 static const WindowTemplate sPokedexEntryMenuWindowTemplates[] = {
     { .bgId = GF_BG_LYR_SUB_1,  .left = 2,  .top = 0,  .width = 9,  .height = 2, .palette = 2, .baseTile = 0x3EE },
@@ -403,6 +406,9 @@ void PokedexApp_DrawListEntryDetails(PokedexAppData *pokedexApp, u32 species, u3
     ClearWindowTilemapAndScheduleTransfer(&pokedexApp->windows[17]);
     ClearWindowTilemapAndScheduleTransfer(&pokedexApp->windows[18]);
     ClearWindowTilemapAndScheduleTransfer(&pokedexApp->windows[19]);
+#ifdef PLATFORM_PC
+    g_pc_big.dex.text[0] = 0xFFFF;
+#endif
     if (species != SPECIES_NONE) {
         PokedexApp_DrawFlavorText(pokedexApp, species, entry, 11);
         if (pokedexApp->language == GAME_LANGUAGE) {
@@ -426,6 +432,9 @@ void PokedexApp_DrawFlavorText(PokedexAppData *pokedexApp, u32 species, u32 entr
 
         FillWindowPixelBuffer(&pokedexApp->windows[windowId], 0);
         string = PokedexApp_GetFlavorTextString(species, pokedexApp->language, 0, HEAP_ID_POKEDEX_APP);
+#ifdef PLATFORM_PC
+        CopyStringToU16Array(string, g_pc_big.dex.text, NELEMS(g_pc_big.dex.text));
+#endif
         x = GetWindowWidth(&pokedexApp->windows[windowId]);
         {
             u32 stringWidth = FontID_String_GetWidthMultiline(0, string, 0);

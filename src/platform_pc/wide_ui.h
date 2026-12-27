@@ -16,8 +16,9 @@
 
 #include "one_screen.h"
 
-#define WIDE_W 512
+#define WIDE_W 640
 #define WIDE_H 192
+#define WIDE_ROWS 272         /* of the canvas: wide_start_for */
 #define WIDE_RGB(r, g, b) ((uint32_t)(r) | (uint32_t)(g) << 8 | (uint32_t)(b) << 16 | 0xFF000000u)
 #define WIDE_INK    WIDE_RGB(74, 74, 82)       /* text on white, as in the text boxes */
 #define WIDE_SHADOW WIDE_RGB(173, 173, 181)
@@ -62,5 +63,20 @@ void wide_show(PcPicture *out);
 const uint32_t *wide_canvas(void);
 int  wide_zone_at(float x, float y);
 void wide_zone_touch(int zone, float x, float y, uint16_t *tx, uint16_t *ty);
+
+/* Instead of wide_start, for a menu that needs more room than 341 x 192: the
+ * canvas gets at least least_w x least_h pixels, in the shape of the picture,
+ * and all of it is shown that much smaller. Returns its width; its height in *rows. */
+int  wide_start_for(float width, int least_w, int least_h, int *rows);
+/* After wide_show: a part of a DS screen itself over the canvas, at a place of
+ * the canvas; for what is not in the framebuffers (3D pictures). */
+void wide_screen(PcPicture *out, int screen, int sx, int sy, int w, int h, int x, int y);
+/* A frame of the DS screen at sx, sy, sw, sh in another size: its ends (end_x
+ * columns, end_y rows) and between them the column plain_x and the row plain_y. */
+void wide_box(int screen, int sx, int sy, int sw, int sh, int end_x, int end_y, int plain_x, int plain_y, int x, int y, int w, int h);
+
+/* A text of the game in lines of at most w pixels, however it was broken before;
+ * at most so many. Returns how many it took, 16 pixels each. */
+int  wide_lines(int x, int y, int w, int most, const uint16_t *text, uint32_t ink, uint32_t shadow);
 
 #endif /* PHG_WIDE_UI_H */

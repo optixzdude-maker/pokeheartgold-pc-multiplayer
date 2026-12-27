@@ -12,6 +12,7 @@
 #include "situation.h"
 #include "weather_pc.h"
 #include "wide_battle.h"
+#include "wide_big.h"
 #include "wide_menu.h"
 #include "wide_ui.h"
 
@@ -310,10 +311,16 @@ void pc_one_screen(float width, PcPicture *out) {
     case PC_AT_SUMMARY:
     case PC_AT_BOX:
     case PC_AT_TRAINER_CARD:
+        if (pc_wide_big(at, pc_situation_page(), width, out)) {
+            break;
+        }
         out->world = false;
         two(1, 0.54f);
         break;
     default:
+        if (pc_wide_big(at, pc_situation_page(), width, out)) {
+            break;
+        }
         out->world = false;
         two(1, 0.6f);
         break;

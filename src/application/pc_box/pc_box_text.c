@@ -36,6 +36,9 @@
 #include "text.h"
 #include "touchscreen.h"
 #include "yes_no_prompt.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 static void PCBox_PlaceSpriteOnTop(PCBoxView *view, u32 i, s16 x, s16 y, u32 visible);
 static void PCBox_CopyWindowToTextObj(PCBoxView *view, Window *window, u32 index);
@@ -474,9 +477,15 @@ u32 PCBox_PrintItemNameAndDesc(PCBoxWork *work, u16 itemId) {
     FillWindowPixelBuffer(window + 1, 13);
     if (itemId != ITEM_NONE) {
         GetItemNameIntoString(work->view->string, itemId, HEAP_ID_10);
+#ifdef PLATFORM_PC
+        CopyStringToU16Array(work->view->string, g_pc_big.box.item, NELEMS(g_pc_big.box.item));
+#endif
         PCBox_PrintAligned(window, work->view->string, 0, 0, 0, 0x10200, 0);
         CopyWindowPixelsToVram_TextMode(window);
         GetItemDescIntoString(work->view->string, itemId, HEAP_ID_10);
+#ifdef PLATFORM_PC
+        CopyStringToU16Array(work->view->string, g_pc_big.box.text, NELEMS(g_pc_big.box.text));
+#endif
         PCBox_PrintAligned(window + 1, work->view->string, 0, 0, 0, 0x10200, 0);
         CopyWindowPixelsToVram_TextMode(window + 1);
     }

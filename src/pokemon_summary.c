@@ -54,6 +54,9 @@
 #include "ui_util.h"
 #include "vram_transfer_manager.h"
 #include "wireless_status_icon.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 #define FillBgTilemapRect_U32(bgConfig, bgId, fillValue, x, y, width, height, mode) ((void (*)(BgConfig *, u8, u32, u8, u8, u8, u8, u8))FillBgTilemapRect)(bgConfig, bgId, fillValue, x, y, width, height, mode)
 
@@ -409,6 +412,13 @@ BOOL PokemonSummary_Init(OverlayManager *manager, int *state) {
 BOOL PokemonSummary_Main(OverlayManager *manager, int *state) {
     PokemonSummary *summary = OverlayManager_GetData(manager);
 
+#ifdef PLATFORM_PC
+    g_pc_big.summary.page = summary->page;
+    g_pc_big.summary.state = *state;
+    g_pc_big.summary.kind = summary->args->monDataType;
+    g_pc_big.summary.mode = summary->args->mode;
+    g_pc_big.summary.athlete = summary->args->isFlag982Set;
+#endif
     switch (*state) {
     case POKEMON_SUMMARY_STATE_START_FADE_IN:
         BeginAppScreenFade(0, HEAP_ID_19);
