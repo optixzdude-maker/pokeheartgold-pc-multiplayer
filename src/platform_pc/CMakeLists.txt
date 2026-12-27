@@ -29,6 +29,7 @@ add_library(phg_platform STATIC
     mp/mp_client.c
     mp/mp_ui.c
     ui_pc.c
+    situation.c
 )
 target_include_directories(phg_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -209,6 +210,9 @@ add_executable(pokeheartgold
     mp/mp_story.c
     characters.c
     expansion.c
+    situation_apps.c
+    shiny_sparkle.c
+    one_screen.c
     new_dex.c
     new_evolutions.c
     new_moves.c

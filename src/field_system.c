@@ -28,6 +28,9 @@
 #include "player_avatar_movement.h"
 #include "pokedex_resume_state.h"
 #include "gear_phone_ring_manager.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 FS_EXTERN_OVERLAY(intro_title);
 FS_EXTERN_OVERLAY(OVY_124);
@@ -497,6 +500,9 @@ static BOOL FieldSystem_Main(FieldSystem *fieldSystem) {
             FieldSystem_SendBottomScreenEvent(fieldSystem, 0, 0);
         }
     }
+#ifdef PLATFORM_PC
+    pc_situation_field(fieldSystem->startMenuState != 0, fieldSystem->textbox_open != 0, fieldSystem->taskman != NULL);
+#endif
     if (fieldSystem->processManager->parent) {
         ppOverlayManager_RunFrame_DeleteIfFinished(&fieldSystem->processManager->parent);
         if (!fieldSystem->processManager->parent) {

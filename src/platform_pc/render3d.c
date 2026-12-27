@@ -242,18 +242,19 @@ static const char k_final_fs[] =
     "uniform sampler2D u_scene, u_over, u_rest;\n"
     "uniform float u_hofs[192];\n"
     "uniform int u_bright, u_filter;\n"
-    "uniform float u_bright_by, u_scale;\n"
+    "uniform float u_bright_by, u_scale, u_side;\n"
     "vec3 at(ivec2 t) {\n"
-    "    t = clamp(t, ivec2(0), ivec2(255, 191));\n"
+    "    t = clamp(t + ivec2(96, 0), ivec2(0), ivec2(447, 191));\n"
     "    vec4 over = texelFetch(u_over, t, 0), rest = texelFetch(u_rest, t, 0), c = vec4(0.0);\n"
-    "    float x = v_uv.x + u_hofs[t.y] / 256.0;\n"
+    "    float x = v_uv.x + u_hofs[t.y] / (256.0 + 2.0 * u_side);\n"
     "    if (x >= 0.0 && x <= 1.0) c = texture(u_scene, vec2(x, 1.0 - v_uv.y));\n"
     "    c.rgb /= max(c.a, 1e-3);\n"
     "    vec3 r = rest.a > 0.5 ? mix(over.rgb, c.rgb, c.a) : min(over.rgb + over.a * c.rgb, 1.0);\n"
     "    return mix(rest.rgb, r, min(c.a * (rest.a > 0.5 ? 16.0 : 1.5), 1.0));\n"
     "}\n"
     "void main() {\n"
-    "    vec2 p = v_uv * vec2(256.0, 192.0) - 0.5;\n"
+    "    vec2 ds = v_uv * vec2(256.0 + 2.0 * u_side, 192.0) - vec2(u_side, 0.0);\n"
+    "    vec2 p = ds - 0.5;\n"
     "    vec2 f = fract(p);\n"
     "    ivec2 i = ivec2(floor(p));\n"
     "    if (u_filter == 0) f = step(0.5, f);\n"
@@ -261,7 +262,7 @@ static const char k_final_fs[] =
     "    vec3 c = mix(mix(at(i), at(i + ivec2(1, 0)), f.x), mix(at(i + ivec2(0, 1)), at(i + ivec2(1, 1)), f.x), f.y);\n"
     "    if (u_bright == 1) c = mix(c, vec3(1.0), u_bright_by);\n"
     "    if (u_bright == 2) c *= 1.0 - u_bright_by;\n"
-    "    vec2 g = fract(v_uv * vec2(256.0, 192.0));\n"
+    "    vec2 g = fract(ds);\n"
     "    if (u_filter == 3 && u_scale >= 1.5) c *= (0.72 + 0.28 * sin(3.14159 * g.y)) * 1.12;\n"
     "    if (u_filter == 4 && u_scale >= 2.5 && (g.x < 1.0 / u_scale || g.y < 1.0 / u_scale)) c *= 0.82;\n"
     "    o_color = vec4(min(c, vec3(1.0)), 1.0);\n"
@@ -395,6 +396,37 @@ static const Texture *texture(uint32_t tex, uint32_t pltt) {
 
 /* ----------------------------------------------------- start and end */
 
+static float s_side;
+static unsigned s_side_layers;
+
+static int      s_side_last;
+
+void r3d_set_side_layers(unsigned bits, int last) {
+    s_side_layers = bits;
+    s_side_last = last;
+}
+
+int r3d_side_last(void) {
+    return s_side_last;
+}
+
+unsigned r3d_side_layers(void) {
+    return s_side_layers;
+}
+
+void r3d_set_side(float side) {
+    side = side < 0 ? 0 : side > R3D_SIDE ? R3D_SIDE : side;
+    if (side != s_side) {
+        s_side = side;
+        s_drawn.serial = 0;   /* draw it again */
+        s_new_scene = true;
+    }
+}
+
+float r3d_side(void) {
+    return r3d_on() ? s_side : 0;
+}
+
 bool r3d_on(void) {
     return s_wanted && s_ready;
 }
@@ -459,7 +491,7 @@ bool r3d_init(void) {
     p_glBindVertexArray(0);
 
     glGenTextures(2, s_layer_tex);
-    for (int i = 0; i < 2; i++) plain_texture(s_layer_tex[i], GL_RGBA8, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    for (int i = 0; i < 2; i++) plain_texture(s_layer_tex[i], GL_RGBA8, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
 
     glGenTextures(1, &s_sun_map);
     plain_texture(s_sun_map, GL_DEPTH_COMPONENT32F, SHADOW_SIZE, SHADOW_SIZE, GL_DEPTH_COMPONENT, GL_FLOAT, GL_LINEAR);
@@ -803,11 +835,12 @@ static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun) {
         glCullFace(front ? GL_BACK : GL_FRONT);
     }
     float vw = (float)(p->vx2 - p->vx1 + 1), vh = (float)(p->vy2 - p->vy1 + 1);
-    p_glUniform4f(KEPT(prog, "u_view"), vw / 256, vh / 192, (vw / 2 + (float)p->vx1) / 128 - 1, (vh / 2 + (float)p->vy1) / 96 - 1);
+    float wide = 256 + 2 * s_side;
+    p_glUniform4f(KEPT(prog, "u_view"), vw / wide, vh / 192, (vw / 2 + (float)p->vx1 + s_side) / (wide / 2) - 1, (vh / 2 + (float)p->vy1) / 96 - 1);
     if (vw < 256 || vh < 192) {
-        int x0 = p->vx1 * s_w / 256, y0 = p->vy1 * s_h / 192;
+        int x0 = (int)(((float)p->vx1 + s_side) * (float)s_w / wide), y0 = p->vy1 * s_h / 192;
         glEnable(GL_SCISSOR_TEST);
-        glScissor(x0, y0, (p->vx2 + 1) * s_w / 256 - x0, (p->vy2 + 1) * s_h / 192 - y0);
+        glScissor(x0, y0, (int)(((float)p->vx2 + 1 + s_side) * (float)s_w / wide) - x0, (p->vy2 + 1) * s_h / 192 - y0);
     } else {
         glDisable(GL_SCISSOR_TEST);
     }
@@ -1036,8 +1069,12 @@ int r3d_screen(void) {
     return r3d_on() && s_frame != NULL ? s_layers->screen : -1;
 }
 
+bool r3d_faded(void) {
+    return r3d_screen() < 0 || (s_layers->bright != 0 && s_layers->bright_by > 0) || (s_layers->over[96][R3D_SIDE + 128] >> 24) < 200;
+}
+
 /* In the framebuffer `target`, in the rectangle x, y, w, h. */
-static void draw_to(GLuint target, int x, int y, int w, int h, int filter) {
+static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const int *part) {
     if (r3d_screen() < 0) return;
     if (!targets(w, h)) {
         pc_warn("remastered graphics: no room for %dx%d", w, h);
@@ -1053,7 +1090,7 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter) {
         p_glActiveTexture(GL_TEXTURE0);
         for (int i = 0; i < 2; i++) {
             glBindTexture(GL_TEXTURE_2D, s_layer_tex[i]);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 192, GL_RGBA, GL_UNSIGNED_BYTE, px[i]);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, px[i]);
         }
         s_new_layers = false;
     }
@@ -1072,14 +1109,24 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter) {
     p_glUniform1f(U(prog, "u_bright_by"), s_layers->bright_by);
     p_glUniform1i(U(prog, "u_filter"), filter);
     p_glUniform1f(U(prog, "u_scale"), (float)h / 192);
+    p_glUniform1f(U(prog, "u_side"), s_side);
     p_glBindVertexArray(s_empty_vao);
+    if (part != NULL) {
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(part[0], part[1], part[2], part[3]);
+    }
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisable(GL_SCISSOR_TEST);
 }
 
 void r3d_draw(int w, int h, int filter) {
+    r3d_draw_part(w, h, filter, NULL);
+}
+
+void r3d_draw_part(int w, int h, int filter, const int *part) {
     GLint view[4];
     glGetIntegerv(GL_VIEWPORT, view);
-    draw_to(0, view[0], view[1], w, h, filter);
+    draw_to(0, view[0], view[1], w, h, filter, part);
 }
 
 uint32_t *r3d_picture(int w, int h) {
@@ -1095,7 +1142,7 @@ uint32_t *r3d_picture(int w, int h) {
     p_glGenFramebuffers(1, &fbo);
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
-    draw_to(fbo, 0, 0, w, h, PC_FILTER_SHARP);
+    draw_to(fbo, 0, 0, w, h, PC_FILTER_SHARP, NULL);
     p_glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);

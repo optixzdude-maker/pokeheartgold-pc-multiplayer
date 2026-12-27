@@ -8,6 +8,9 @@
 #include "assert.h"
 #include "field_interaction.h"
 #include "poke_overlay.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 FS_EXTERN_OVERLAY(OVY_19);
 
@@ -29,6 +32,9 @@ static int FieldSystem_GetBottomScreenIndex(FieldSystem *fieldSystem) {
 }
 
 void FieldSystem_InitBottomScreen(FieldSystem *fieldSystem) {
+#ifdef PLATFORM_PC
+    pc_situation_field_app(fieldSystem->bottomScreenType == 4 ? 1 : fieldSystem->bottomScreenType == 6 ? 100 : 0);
+#endif
     sBottomScreenOps[FieldSystem_GetBottomScreenIndex(fieldSystem)].init(fieldSystem);
 }
 

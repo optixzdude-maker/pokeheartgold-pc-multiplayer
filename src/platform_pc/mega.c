@@ -115,6 +115,10 @@ void PcMegaMenu_Open(BattleSystem *battleSystem, int battlerId, int monIndex) {
     }
 }
 
+BOOL PcMegaMenu_IsOffered(void) {
+    return s_menu.offered != 0;
+}
+
 void PcMegaMenu_Update(BattleSystem *battleSystem) {
     if (s_menu.offered && (gSystem.newKeys & PAD_BUTTON_START)) {
         s_menu.chosen = NextKind(s_menu.chosen);

@@ -1,0 +1,428 @@
+# Where the new Pokemon (generations 5 to 9, regional forms) live, after the places
+# they had in their original games. tools/expansion/habitats.py checks this and
+# writes src/platform_pc/habitats.inc from it.
+#
+# [Area]
+# maps:  names of include/constants/maps.h without MAP_, * for any end
+# land:  who is in the grass or walks in the cave; water: surfing and fishing
+# ~SPECIES is rare there. Forms: VULPIX_ALOLAN.
+# A species shows itself only from the level on that expansion.pak has for it, so a
+# list may hold some for the deeper or later part of an area. A map is in one land and
+# one water list. A species is in at most 4 areas.
+#
+# At the end the homes of the legendary ones: MAP: SPECIES, SPECIES
+
+# ------------------------------------------------------------ Johto, land
+
+[Route 29]              # the first route: Unova 1, Kalos 2, Galar 1, Paldea's first field
+maps: ROUTE_29
+land: LILLIPUP, PATRAT, BUNNELBY, FLETCHLING, LECHONK, SKWOVET, WOOLOO
+
+[Routes 30 and 31]      # birds and bugs before the first Gym
+maps: ROUTE_30, ROUTE_31
+land: PIDOVE, ROOKIDEE, YUNGOOS, SCATTERBUG, NYMBLE, TAROUNTULA, BLIPBUG
+
+[Route 46]              # foot of the mountains
+maps: ROUTE_46
+land: PIKIPEK, ROCKRUFF, PAWMI, NICKIT, SMOLIV, LILLIPUP
+
+[Route 32]              # Unova 3, marsh and meadow
+maps: ROUTE_32
+land: PURRLOIN, BLITZLE, YAMPER, GOSSIFLEUR, WOOPER_PALDEAN, TADBULB
+
+[Route 33]              # rainy hills: Kalos 5, Galar 3
+maps: ROUTE_33
+land: PANCHAM, SKIDDO, TADBULB, WOOPER_PALDEAN, PATRAT, NICKIT
+
+[Dark Cave, west]
+maps: DARK_CAVE_ROUTE_31_SIDE
+land: ROGGENROLA, WOOBAT, NACLI, ROLYCOLY, DIGLETT_ALOLAN
+
+[Dark Cave, east]       # Connecting Cave, Terminus Cave
+maps: DARK_CAVE_ROUTE_45_SIDE
+land: NOIBAT, GLIMMET, DWEBBLE, CARKOL, NACLSTACK, BOLDORE, ~DEINO
+
+[Sprout Tower]          # Celestial Tower, and the tea of old houses
+maps: SPROUT_TOWER_*
+land: LITWICK, HONEDGE, SINISTEA, POLTCHAGEIST, ESPURR
+
+[Burned Tower]          # fire and ghosts
+maps: BURNED_TOWER_*
+land: LITWICK, CHARCADET, GREAVARD, SIZZLIPEDE, ZORUA_HISUIAN, ROLYCOLY
+
+[Bell Tower]
+maps: BELL_TOWER_*
+land: LITWICK, YAMASK, HONEDGE, SINISTEA, POLTCHAGEIST, GIMMIGHOUL, MAROWAK_ALOLAN
+
+[Union Cave]            # Wellspring Cave
+maps: UNION_CAVE_1F, UNION_CAVE_B1F
+land: ROGGENROLA, WOOBAT, DRILBUR, TIMBURR, DWEBBLE, GEODUDE_ALOLAN
+
+[Union Cave, bottom]
+maps: UNION_CAVE_B2F
+land: WOOBAT, NOIBAT, KLAWF, FERROSEED, SALANDIT, ~AXEW
+
+[Slowpoke Well]
+maps: SLOWPOKE_WELL_*
+land: SLOWPOKE_GALARIAN, WOOBAT, MORELULL, DWEBBLE, TOEDSCOOL, FOONGUS
+
+[Ruins of Alph]         # Desert Resort, Relic Castle, Galar's Route 6
+maps: RUINS_OF_ALPH
+land: GOLETT, YAMASK, YAMASK_GALARIAN, SANDILE, ELGYEM, ~ARCHEN, ~TYRUNT
+
+[Ruins of Alph, inside]
+maps: RUINS_OF_ALPH_UNDERGROUND_HALL*, RUINS_OF_ALPH_HALL_ENTRANCE_SINJOH_EVENT
+land: GOLETT, YAMASK, YAMASK_GALARIAN, ELGYEM, GIMMIGHOUL
+
+[Ilex Forest]           # Pinwheel Forest, Lush Jungle, Glimwood Tangle
+maps: ILEX_FOREST
+land: SEWADDLE, VENIPEDE, PHANTUMP, MORELULL, IMPIDIMP, FOMANTIS, SHROODLE, TOEDSCOOL
+
+[Route 34]              # south of the big city: Unova 5 and 16, Castelia
+maps: ROUTE_34
+land: GOTHITA, MINCCINO, TRUBBISH, TANDEMAUS, FIDOUGH, VAROOM
+
+[Route 35]              # north of the big city
+maps: ROUTE_35
+land: SOLOSIS, GOTHITA, MINCCINO, MUNNA, HATENNA, MASCHIFF
+
+[National Park]         # flowers: Melemele Meadow, Kalos 4 and 7
+maps: NATIONAL_PARK, NATIONAL_PARK_BUG_CATCHING_CONTEST
+land: FLABEBE, CUTIEFLY, PETILIL, COTTONEE, SPRITZEE, SWIRLIX, BOUNSWEET
+
+[Routes 36 and 37]      # woods in autumn: Unova 6, Kalos 16, Mushroom Hill
+maps: ROUTE_36, ROUTE_37
+land: DEERLING, PUMPKABOO, PHANTUMP, STUFFUL, FOONGUS, TRUMBEAK, SHROODLE
+
+[Routes 38 and 39]      # farms and meadows: Paniola Ranch, Turffield, Olive fields
+maps: ROUTE_38, ROUTE_39
+land: WOOLOO, SKIDDO, MILCERY, YAMPER, CAPSAKID, SMOLIV, FARFETCHD_GALARIAN
+
+[Route 42]              # Unova 8 and 11, Kalos 10
+maps: ROUTE_42
+land: MIENFOO, PANCHAM, KARRABLAST, SHELMET, DEERLING, GRUBBIN
+
+[Mt. Mortar]            # Twist Mountain, Galar Mine
+maps: MOUNT_MORTAR_1F_*, MOUNT_MORTAR_B1F
+land: TIMBURR, DRILBUR, ROGGENROLA, CUFANT, CLOBBOPUS, FERROSEED
+
+[Mt. Mortar, dojo]
+maps: MOUNT_MORTAR_2F
+land: THROH, SAWK, GURDURR, MIENFOO, SCRAGGY, FALINKS, STUNFISK_GALARIAN
+
+[Route 43]              # Kalos 8 and 14, Galar 7
+maps: ROUTE_43
+land: INKAY, KARRABLAST, SHELMET, STUFFUL, PUMPKABOO, ZIGZAGOON_GALARIAN
+
+[Route 44]              # wet woods: Kalos 14, Lostlorn Forest
+maps: ROUTE_44
+land: EMOLGA, SWADLOON, FOONGUS, JOLTIK, WHIRLIPEDE, SHIINOTIC, ~GOOMY
+
+[Ice Path]              # Frost Cavern, Twist Mountain in winter, Mt. Lanakila, Glaseado
+maps: ICE_PATH_1F, ICE_PATH_B1F
+land: CUBCHOO, BERGMITE, VANILLITE, SNOM, SANDSHREW_ALOLAN, CETODDLE
+
+[Ice Path, bottom]
+maps: ICE_PATH_B2F, ICE_PATH_B3F
+land: CUBCHOO, BERGMITE, VULPIX_ALOLAN, DARUMAKA_GALARIAN, CETODDLE, ~AMAURA, ~FRIGIBAX
+
+[Route 45]              # cliffs: Unova 10 and 11, Vast Poni Canyon
+maps: ROUTE_45
+land: ROCKRUFF, RUFFLET, VULLABY, MUDBRAY, GROWLITHE_HISUIAN, MINIOR, ~JANGMO_O
+
+[Whirl Islands]         # sea caves: Azure Bay, Seaside Cave, Brooklet Hill
+maps: WHIRL_ISLANDS_*
+land: FRILLISH, BINACLE, WIMPOD, TYNAMO, CORSOLA_GALARIAN, ~TIRTOUGA
+
+[Cliff Cave]            # Kalos' Reflection Cave, Hisui's cliffs
+maps: CLIFF_CAVE
+land: SNEASEL_HISUIAN, MIENFOO, SALANDIT, SIZZLIPEDE, KLAWF, ROCKRUFF, ~LARVESTA
+
+[Route 47]              # cliffs over the sea: Unova 13, Kalos 10, Ula'ula, Paldea's coast
+maps: ROUTE_47
+land: SIGILYPH, HAWLUCHA, BOMBIRDIER, STONJOURNER, ORICORIO, FLAMIGO, DRAMPA
+
+[Route 48]              # dry meadow in front of the Safari Zone
+maps: ROUTE_48
+land: MUDBRAY, HELIOPTILE, FLITTLE, RUFFLET, BLITZLE, SILICOBRA, BRAMBLIN
+
+[Safari Zone gate]      # Unova's savanna
+maps: SAFARI_ZONE_ENTRANCE_EXTERIOR
+land: BLITZLE, SANDILE, LITLEO, HELIOPTILE, AUDINO, SQUAWKABILLY
+
+[Route 27]              # meadows by the sea: Kalos 2 and 7, Melemele Meadow, Galar 5
+maps: ROUTE_27
+land: SKIDDO, DEERLING, FLOETTE, FURFROU, DUBWOOL, INDEEDEE, KOMALA, COMFEY
+
+[Tohjo Falls]
+maps: TOHJO_FALLS
+land: NOIBAT, GLIMMET, GOLETT, FERROSEED, ~AXEW
+
+[Route 26]              # Unova 10, before Victory Road
+maps: ROUTE_26
+land: BOUFFALANT, RUFFLET, VULLABY, PASSIMIAN, ORANGURU, CYCLIZAR, HERDIER
+
+[Route 28]              # wild land between Kanto and Johto: Hisui
+maps: ROUTE_28
+land: BOUFFALANT, DECIDUEYE_HISUIAN, TYPHLOSION_HISUIAN, LILLIGANT_HISUIAN, BRAVIARY_HISUIAN, ZOROARK_HISUIAN, SLIGGOO
+
+[Victory Road, 1F]      # Unova's Victory Road
+maps: VICTORY_ROAD_1F
+land: DRUDDIGON, DURANT, HEATMOR, ORTHWORM, GURDURR, BOLDORE
+
+[Victory Road, 2F]
+maps: VICTORY_ROAD_2F
+land: MIENFOO, DRUDDIGON, FALINKS, TURTONATOR, LYCANROC, ~DEINO
+
+[Victory Road, 3F]
+maps: VICTORY_ROAD_3F
+land: DURALUDON, PAWNIARD, CRUSTLE, DOUBLADE, ~DEINO, ~HAKAMO_O
+
+[Mt. Silver]            # Hisui's highlands
+maps: MOUNT_SILVER
+land: AVALUGG_HISUIAN, BRAVIARY_HISUIAN, GROWLITHE_HISUIAN, SNEASEL_HISUIAN, GOGOAT, BEARTIC, WYRDEER
+
+[Mt. Silver Cave]
+maps: MOUNT_SILVER_CAVE_1F, MOUNT_SILVER_CAVE_EXPERT_BELT_CHAMBER, MOUNT_SILVER_CAVE_MOLTRES_CHAMBER
+land: GLIMMET, NOIBAT, BOLDORE, FRAXURE, DRUDDIGON, GARGANACL, ~LARVESTA
+
+[Mt. Silver Cave, snow] # Giant Chasm, Mt. Lanakila, the Crown Tundra
+maps: MOUNT_SILVER_CAVE_2F, MOUNT_SILVER_CAVE_3F, MOUNT_SILVER_CAVE_*_MOUNTAINSIDE
+land: BERGMITE, SNOM, CRYOGONAL, CETITAN, FROSMOTH, VANILLISH, ~DARMANITAN_ZEN_MODE_GALARIAN, ~FRIGIBAX
+
+# ------------------------------------------------------------ Kanto, land
+
+[Route 1]
+maps: ROUTE_1
+land: SKWOVET, ROOKIDEE, YUNGOOS, FLETCHLING, LECHONK, RATTATA_ALOLAN
+
+[Route 2]
+maps: ROUTE_2, ROUTE_2_EAST
+land: SCATTERBUG, GRUBBIN, BLIPBUG, TAROUNTULA, PIDOVE, RATTATA_ALOLAN, ZIGZAGOON_GALARIAN
+
+[Viridian Forest]       # Santalune Forest
+maps: VIRIDIAN_FOREST
+land: PANSAGE, PANSEAR, PANPOUR, SEWADDLE, VENIPEDE, APPLIN, ~CHESPIN, ~GROOKEY
+
+[Route 22]              # Kalos 22
+maps: ROUTE_22
+land: LITLEO, BUNNELBY, PIKIPEK, NYMBLE, RELLOR, ~SCORBUNNY
+
+[Route 3]
+maps: ROUTE_3
+land: ROCKRUFF, PURRLOIN, MASCHIFF, SILICOBRA, ROLYCOLY, ~TEPIG
+
+[Mt. Moon]              # stones, and what came from the stars
+maps: MOUNT_MOON, MOUNT_MOON_SQUARE_ENTRANCE
+land: ELGYEM, ROGGENROLA, MUNNA, GLIMMET, NACLI, DRILBUR
+
+[Route 4]               # Unova 4
+maps: ROUTE_4
+land: SANDILE, DARUMAKA, SCRAGGY, DWEBBLE, TRUBBISH, BRAMBLIN
+
+[Routes 24 and 25]      # flower fields and gardens by the river
+maps: ROUTE_24, ROUTE_25
+land: FLABEBE, GOSSIFLEUR, PETILIL, BOUNSWEET, APPLIN, ~SNIVY, ~ROWLET
+
+[Routes 5 and 6]        # between the cities: Kalos 6 and 7
+maps: ROUTE_5, ROUTE_6
+land: ESPURR, SPRITZEE, SWIRLIX, FIDOUGH, COTTONEE, HONEDGE, ~SPRIGATITO
+
+[Route 7]               # Celadon: Unova 5 and 16, Galar's towns
+maps: ROUTE_7
+land: GOTHITA, SOLOSIS, MEOWTH_ALOLAN, HATENNA, TANDEMAUS, MILCERY, ~ZORUA
+
+[Route 8]               # to Lavender: ghosts and night
+maps: ROUTE_8
+land: GREAVARD, PUMPKABOO, MEOWTH_ALOLAN, IMPIDIMP, GRIMER_ALOLAN, ZORUA_HISUIAN, ~FENNEKIN
+
+[Route 9]
+maps: ROUTE_9
+land: CUTIEFLY, FOMANTIS, CAPSAKID, SCRAGGY, RELLOR, HELIOPTILE, ~FUECOCO
+
+[Route 10]              # Power Plant: Chargestone Cave, P2 Laboratory, Blush Mountain
+maps: ROUTE_10
+land: KLINK, JOLTIK, VOLTORB_HISUIAN, TADBULB, GEODUDE_ALOLAN, WATTREL, TINKATINK
+
+[Rock Tunnel]           # Chargestone Cave
+maps: ROCK_TUNNEL_*
+land: TYNAMO, FERROSEED, TIMBURR, SALANDIT, CUFANT, PAWNIARD, TINKATINK
+
+[Route 11]              # by the harbour
+maps: ROUTE_11
+land: WATTREL, MEOWTH_GALARIAN, DIGLETT_ALOLAN, VAROOM, CRABRAWLER, KLINK, ~LITTEN
+
+[Diglett's Cave]
+maps: DIGLETT_CAVE
+land: DIGLETT_ALOLAN, DRILBUR, TOEDSCOOL, CHARCADET, SANDYGAST, DUGTRIO_ALOLAN
+
+[Route 13]              # Unova 13, along the coast
+maps: ROUTE_13
+land: SQUAWKABILLY, DEDENNE, TOGEDEMARU, SANDYGAST, CRABRAWLER, WATTREL
+
+[Routes 14 and 15]      # Kalos 14, Galar 5
+maps: ROUTE_14, ROUTE_15
+land: AUDINO, PONYTA_GALARIAN, MORPEKO, THIEVUL, EMOLGA, DOTTLER
+
+[Routes 16 and 18]      # Unova 18 and Kalos 18
+maps: ROUTE_16_EAST, ROUTE_18
+land: HEATMOR, DURANT, WEEZING_GALARIAN, MINCCINO, SCRAGGY, TRUBBISH, PERSIAN_ALOLAN, KLEFKI
+
+[Route 17]              # Cycling Road: Spikemuth, Paldea's roads
+maps: ROUTE_17
+land: CYCLIZAR, TOXTRICITY, VAROOM, MEOWTH_GALARIAN, GRIMER_ALOLAN, HERDIER, WEEZING_GALARIAN
+
+[Route 21]              # an island of Alola
+maps: ROUTE_21
+land: EXEGGUTOR_ALOLAN, RAICHU_ALOLAN, STEENEE, ORICORIO, MARACTUS, TOGEDEMARU, CRABRAWLER, SQUAWKABILLY
+
+[Seafoam Islands]
+maps: SEAFOAM_ISLANDS_1F, SEAFOAM_ISLANDS_B1F, SEAFOAM_ISLANDS_B2F
+land: VANILLITE, SANDSHREW_ALOLAN, VULPIX_ALOLAN, DARUMAKA_GALARIAN, EISCUE, MR_MIME_GALARIAN
+
+[Seafoam Islands, bottom]
+maps: SEAFOAM_ISLANDS_B3F, SEAFOAM_ISLANDS_B4F
+land: CRYOGONAL, EISCUE, DHELMISE, JELLICENT, MR_MIME_GALARIAN, ~AMAURA
+
+[Cerulean Cave, 1F]
+maps: CERULEAN_CAVE_1F
+land: MIMIKYU, CARBINK, MALAMAR, GOTHORITA, DUOSION, SWOOBAT
+
+[Cerulean Cave, 2F]
+maps: CERULEAN_CAVE_2F
+land: MIMIKYU, HATTREM, MORGREM, DOUBLADE, GLIMMORA, KLEFKI, ~SLIGGOO
+
+[Cerulean Cave, bottom]
+maps: CERULEAN_CAVE_B1F
+land: BEHEEYEM, GOLURK, REUNICLUS, GOTHITELLE, CHANDELURE, HATTERENE, ~HAXORUS
+
+# ------------------------------------------------------------ water
+
+[Ponds and rivers of western Johto]     # Unova's rivers, Brooklet Hill
+maps: ROUTE_30, ROUTE_31, ROUTE_35, VIOLET, ECRUTEAK, RUINS_OF_ALPH, ILEX_FOREST
+water: TYMPOLE, DUCKLETT, DEWPIDER, CHEWTLE, BASCULIN, SWANNA
+
+[Eastern coast]
+maps: NEW_BARK, CHERRYGROVE, ROUTE_26, ROUTE_27, ROUTE_32
+water: ARROKUDA, WISHIWASHI, WIGLETT, DUCKLETT, CRAMORANT, WUGTRIO
+
+[Water under the ground]
+maps: UNION_CAVE_*, SLOWPOKE_WELL_*, MOUNT_MORTAR_*, DARK_CAVE_*
+water: TYMPOLE, BINACLE, WIMPOD, STUNFISK, SEISMITOAD, BARBARACLE
+
+[Goldenrod bay and Olivine]             # Unova 17 and 18, Melemele Sea
+maps: ROUTE_34, OLIVINE, ROUTE_40
+water: FINIZEN, WISHIWASHI, MAREANIE, FRILLISH, ALOMOMOLA, BRUXISH
+
+[Open sea at Cianwood]                  # Kalos 8 and 12, Ambrette
+maps: ROUTE_41, CIANWOOD, ROUTE_47, CLIFF_EDGE_GATE
+water: SKRELP, CLAUNCHER, PYUKUMUKU, FRILLISH, QWILFISH_HISUIAN, CLAWITZER
+
+[Whirl Islands, water]
+maps: WHIRL_ISLANDS_*
+water: CLAUNCHER, SKRELP, MAREANIE, JELLICENT, DHELMISE, ~TIRTOUGA
+
+[Lake of Rage and the rivers around]
+maps: LAKE_OF_RAGE, ROUTE_42, ROUTE_43, ROUTE_44
+water: CHEWTLE, DEWPIDER, INKAY, DONDOZO, VELUZA, BASCULIN_WHITE_STRIPED, ~FROAKIE
+
+[Blackthorn and Route 45]
+maps: BLACKTHORN, ROUTE_45
+water: TYMPOLE, CHEWTLE, BASCULIN, ARAQUANID, ~GOOMY
+
+[Dragon's Den]                          # Lake of Outrage, Casseroya Lake
+maps: DRAGONS_DEN
+water: GOOMY, SKRELP, INKAY, TATSUGIRI, SLIGGOO_HISUIAN, ~DREEPY
+
+[Tohjo Falls, water]
+maps: TOHJO_FALLS
+water: DUCKLETT, DEWPIDER, WISHIWASHI, BASCULIN, SWANNA, ~OSHAWOTT
+
+[Mt. Silver, water]                     # Hisui
+maps: ROUTE_28, MOUNT_SILVER, MOUNT_SILVER_CAVE_*
+water: WIGLETT, DEWPIDER, ARROKUDA, BASCULIN_WHITE_STRIPED, DREDNAW, SAMUROTT_HISUIAN
+
+[Rivers of Kanto]
+maps: VIRIDIAN, ROUTE_22, ROUTE_4, ROUTE_24, ROUTE_25, CERULEAN, ROUTE_9, ROUTE_10, ROUTE_6, MOUNT_MOON_SQUARE*
+water: DUCKLETT, TYMPOLE, CHEWTLE, BASCULIN, SEISMITOAD, ~SOBBLE
+
+[Ponds of Celadon and Fuchsia]
+maps: CELADON, FUCHSIA, SAFARI_ZONE_ENTRANCE_EXTERIOR
+water: PANPOUR, GOOMY, WIMPOD, STUNFISK, SEISMITOAD, GOLISOPOD
+
+[Vermilion and Route 12]
+maps: VERMILION, ROUTE_12, ROUTE_13
+water: WIGLETT, ARROKUDA, FINIZEN, CRAMORANT, BARRASKEWDA, PINCURCHIN, PALAFIN, ~QUAXLY
+
+[Southern sea]                          # Alola
+maps: PALLET, CINNABAR_ISLAND, ROUTE_19, ROUTE_20, ROUTE_21
+water: WISHIWASHI, MAREANIE, FINIZEN, PYUKUMUKU, BRUXISH, ALOMOMOLA, ~POPPLIO
+
+[Seafoam Islands, water]
+maps: SEAFOAM_ISLANDS_B4F
+water: FRILLISH, CLAUNCHER, ARROKUDA, DHELMISE, VELUZA, TOXAPEX
+
+[Cerulean Cave, water]
+maps: CERULEAN_CAVE_*
+water: WIMPOD, INKAY, BINACLE, BARBARACLE, GOLISOPOD, STUNFISK
+
+# ------------------------------------------------------------ the legendary ones, by map
+
+[Legendary Pokemon]
+# forests: Pinwheel Forest, Slumbering Weald, Lush Jungle
+ILEX_FOREST: XERNEAS, ZACIAN, IRON_LEAVES
+VIRIDIAN_FOREST: VIRIZION, ZAMAZENTA, ZARUDE
+# caves and mountains
+MOUNT_MORTAR_2F: COBALION, IRON_BOULDER, KUBFU
+VICTORY_ROAD_1F: TERRAKION, GREAT_TUSK
+VICTORY_ROAD_2F: IRON_CROWN, IRON_JUGULIS
+VICTORY_ROAD_3F: ETERNATUS, ROARING_MOON
+DARK_CAVE_ROUTE_45_SIDE: YVELTAL, TING_LU
+UNION_CAVE_B2F: ZYGARDE, BRUTE_BONNET
+MOUNT_MOON: DIANCIE, COSMOG, FLUTTER_MANE
+CLIFF_CAVE: NECROZMA, IRON_VALIANT
+DIGLETT_CAVE: NIHILEGO, SANDY_SHOCKS
+SLOWPOKE_WELL_B2F: PHEROMOSA, MUNKIDORI
+ROCK_TUNNEL_1F: STAKATAKA, IRON_TREADS
+ROCK_TUNNEL_B1F: REGIELEKI, IRON_THORNS
+MOUNT_SILVER_CAVE_1F: SLITHER_WING, IRON_MOTH
+MOUNT_SILVER_CAVE_3F: IRON_BUNDLE, GOUGING_FIRE
+MOUNT_SILVER: CALYREX, RAGING_BOLT
+CERULEAN_CAVE_1F: GUZZLORD, IRON_HANDS
+CERULEAN_CAVE_2F: POIPOLE, PECHARUNT
+CERULEAN_CAVE_B1F: KORAIDON, MIRAIDON, TERAPAGOS
+# ice
+ICE_PATH_B3F: KYUREM, CHIEN_PAO
+SEAFOAM_ISLANDS_B4F: GLASTRIER, ARCTOVISH
+SEAFOAM_ISLANDS_B1F: ARCTOZOLT
+# towers and ruins
+BELL_TOWER_10F: RESHIRAM
+BELL_TOWER_9F: MARSHADOW
+BURNED_TOWER_B1F: BLACEPHALON, CHI_YU
+DRAGONS_DEN: ZEKROM, REGIDRAGO
+RUINS_OF_ALPH: HOOPA, DRACOZOLT
+# water and islands
+ROUTE_21: VICTINI, TAPU_BULU
+ROUTE_40: TAPU_KOKO
+ROUTE_41: TAPU_LELE
+WHIRL_ISLANDS_B2F: TAPU_FINI, WALKING_WAKE
+CINNABAR_ISLAND: VOLCANION
+LAKE_OF_RAGE: KELDEO, DRACOVISH
+# routes
+ROUTE_45: TORNADUS
+ROUTE_10: THUNDURUS, ZERAORA, XURKITREE
+ROUTE_48: LANDORUS, SCREAM_TAIL
+ROUTE_34: MELOETTA
+ROUTE_35: MAGEARNA
+NATIONAL_PARK: ENAMORUS
+ROUTE_11: GENESECT
+ROUTE_7: TYPE_NULL
+ROUTE_8: SPECTRIER
+ROUTE_9: MELTAN, MELMETAL
+ROUTE_25: BUZZWOLE
+ROUTE_47: CELESTEELA
+ROUTE_43: KARTANA
+ROUTE_44: WO_CHIEN
+ROUTE_37: OGERPON
+ROUTE_38: OKIDOGI
+ROUTE_5: FEZANDIPITI

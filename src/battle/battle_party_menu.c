@@ -52,6 +52,9 @@
 #include "type_icon_resources.h"
 #include "ui_util.h"
 #ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
+#ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
 #endif
 
@@ -537,6 +540,9 @@ void BattlePartyMenu_Create(BattlePartyContext *context) {
     if (context->selectedMon > 5) {
         context->selectedMon = 0;
     }
+#ifdef PLATFORM_PC
+    pc_situation_battle_over(PC_AT_BATTLE_PARTY, 0);
+#endif
     task = CreateSysTaskAndEnvironment(BattlePartyMenu_Task, sizeof(BattlePartyMenu), 0, context->heapID);
     menu = SysTask_GetData(task);
     memset(menu, 0, sizeof(BattlePartyMenu));
@@ -680,6 +686,9 @@ static int BattlePartyMenu_Setup(BattlePartyMenu *menu) {
     G2S_BlendNone();
     if (menu->context->mode == BATTLE_PARTY_MODE_LEARN_MOVE) {
         menu->page = BATTLE_PARTY_PAGE_LEARN_MOVE;
+#ifdef PLATFORM_PC
+        pc_situation_battle_over(PC_AT_BATTLE_PARTY, BATTLE_PARTY_PAGE_LEARN_MOVE);
+#endif
         nextState = BATTLE_PARTY_STATE_LEARN_MOVE;
     } else {
         menu->page = BATTLE_PARTY_PAGE_PARTY_LIST;
@@ -1296,6 +1305,9 @@ static int BattlePartyMenu_Exit(SysTask *task, BattlePartyMenu *menu) {
     BattleDpadCursor_Free(menu->cursor);
     FontID_Release(4);
     menu->context->done = TRUE;
+#ifdef PLATFORM_PC
+    pc_situation_battle_over(PC_AT_OTHER, 0);
+#endif
     DestroySysTaskAndEnvironment(task);
     return 1;
 }
@@ -1605,6 +1617,9 @@ static void BattlePartyMenu_ClearContestInfoTiles(BattlePartyMenu *menu) {
 }
 
 static void BattlePartyMenu_ChangePage(BattlePartyMenu *menu, int page) {
+#ifdef PLATFORM_PC
+    pc_situation_battle_over(PC_AT_BATTLE_PARTY, page);
+#endif
     BattlePartyMenu_LoadPageTilemaps(menu, page);
     BgFillTilemapBufferAndSchedule(menu->bgConfig, GF_BG_LYR_SUB_0, 0);
     BgFillTilemapBufferAndSchedule(menu->bgConfig, GF_BG_LYR_SUB_1, 0);

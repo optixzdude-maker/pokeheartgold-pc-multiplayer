@@ -40,6 +40,7 @@ void Mart_PcRegisterModTables(void);   /* scrcmd_mart.c */
 
 /* Level-2 mods: a missing patch file is the normal case (no mod). */
 #include "characters.h"
+#include "one_screen.h"
 void pc_expansion_load(void);   /* expansion.c */
 unsigned pc_expansion_id(void);
 void ui_set_pack(bool installed);   /* ui_pc.h */
@@ -129,6 +130,7 @@ int main(int argc, char **argv) {
     }
     pc_gfx_set_stretch(cfg->stretch);
     pc_gfx_set_filter(cfg->filter);
+    pc_gfx_set_one_screen(pc_one_screen);
     pc_gfx_set_layout((PcLayout)cfg->layout);
     pc_gfx_fit_window(scale > 0 ? scale : cfg->windowScale);
     if (cfg->fullscreen) {

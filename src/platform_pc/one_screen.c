@@ -1,0 +1,249 @@
+/*
+ * one_screen.c - see one_screen.h: what goes where, for each thing the game shows.
+ */
+#include "one_screen.h"
+
+#include <string.h>
+
+#include "mega.h"
+#include "platform_pc.h"
+#include "render3d.h"
+#include "situation.h"
+
+#define H 192.0f
+
+static PcPicture *s_out;
+static float      s_w;       /* the picture's width */
+
+static PcPiece *add(int screen, float sx, float sy, float sw, float sh, float x, float y, float w) {
+    if (s_out->count == PC_PIECES) {
+        return &s_out->piece[PC_PIECES - 1];
+    }
+    PcPiece *p = &s_out->piece[s_out->count++];
+    *p = (PcPiece){ screen, sx, sy, sw, sh, x, y, w, w * sh / sw, 0, 1, false };
+    return p;
+}
+
+/* A whole screen as a window over what is behind. */
+static void window(int screen, float x, float y, float w) {
+    PcPiece *p = add(screen, 0, 0, 256, 192, x, y, w);
+    p->round = 3;
+    p->shadow = true;
+}
+
+static bool empty_top(void) {
+    const uint32_t *fb = pc_gfx_framebuffer(PC_SCREEN_TOP);
+    for (int i = 0; i < 256 * 192; i += 97) {
+        if (fb[i] != fb[0]) return false;
+    }
+    return r3d_screen() != 0;
+}
+
+/* The two screens side by side: `main` the larger one. */
+static void two(int main, float share) {
+    const float gap = 5, room = s_w - 3 * gap;
+    float a = room * share, b = room - a, most = (H - 2 * gap) * 256 / 192;
+    a = a > most ? most : a;
+    b = b > a ? a : b;
+    float left = (s_w - a - b - gap) / 2, ya = (H - a * 0.75f) / 2;
+    /* the touch screen at the right, as one plays with the mouse there */
+    if (main == 0) {
+        window(0, left, ya, a);
+        window(1, left + a + gap, ya + a * 0.75f - b * 0.75f, b);
+    } else {
+        window(0, left, ya + (a - b) * 0.375f, b);
+        window(1, left + b + gap, ya, a);
+    }
+    s_out->dim = 0.5f;
+}
+
+/* The touch screen, and above it the only part of the top one that says something. */
+static void list_below(float sy, float sh) {
+    const float w = (H - 3) * 256 / (192 + sh), x = (s_w - w) / 2;
+    s_out->world = false;
+    s_out->dim = 0.5f;
+    window(1, x, 1 + sh * w / 256, w);
+    add(0, 0, sy, 256, sh, x, 1, w)->round = 3;
+}
+
+typedef struct {
+    short x, y, w, h;         /* on the touch screen */
+    short cursor_x, cursor_y; /* where the upper left corner of the red cursor is on it */
+    float wide;               /* in the row: how wide, of 100 */
+    short part_x, part_w;     /* only this part of it is shown; w 0: all */
+} Button;
+
+/* The cursor of the D-pad: red corners around a button. */
+static bool chosen(const Button *b) {
+    const uint32_t *fb = pc_gfx_framebuffer(PC_SCREEN_BOTTOM);
+    int red = 0;
+    for (int y = b->cursor_y; y < b->cursor_y + 8; y++) {
+        for (int x = b->cursor_x; x < b->cursor_x + 8; x++) {
+            red += x >= 0 && y >= 0 && x < 256 && y < 192 && (fb[y * 256 + x] & 0xFFFFFF) == 0x0000FF;
+        }
+    }
+    return red >= 10;
+}
+
+/* Buttons side by side over the text box of the battle. */
+static void row(const Button *b, int n) {
+    const float gap = 3, room = (s_w > 360 ? 360 : s_w) - gap * (float)(n + 1);
+    PcPiece *plate = add(-1, 0, 0, 1, 1, 0, 144, s_w);
+    float x = (s_w - room - gap * (float)(n - 1)) / 2;
+    plate->h = 48;
+    plate->colour = 0x2A2622;
+    for (int i = 0; i < n; i++, b++) {
+        float w = room * b->wide / 100, sw = b->part_w ? b->part_w : b->w, h = w * b->h / sw;
+        if (h > 40) {
+            h = 40;
+        }
+        float real = h * sw / b->h, at = x + (w - real) / 2, y = 144 + (48 - h) / 2;
+        if (chosen(b)) {
+            PcPiece *frame = add(-1, 0, 0, 1, 1, at - 2, y - 2, real + 4);
+            frame->h = h + 4;
+            frame->round = 5;
+            frame->colour = 0x2828FF;
+        }
+        add(1, b->x + b->part_x, b->y, sw, b->h, at, y, real)->round = 4;
+        x += w + gap;
+    }
+}
+
+static const Button k_command[] = {
+    { 62, 57, 128, 62, 0, 24, 25 }, { 178, 146, 76, 44, 247, 182, 25 }, { 3, 146, 75, 44, 0, 182, 25 }, { 90, 154, 75, 38, 85, 149, 25 },
+};
+static const Button k_moves[] = {
+    { 3, 26, 122, 54, 0, 24, 23 }, { 131, 26, 122, 54, 128, 24, 23 }, { 3, 90, 122, 54, 0, 88, 23 }, { 131, 90, 122, 54, 128, 88, 23 },
+    { 9, 153, 238, 39, 4, 150, 8, 92, 54 },
+};
+
+static const Button k_targets[] = {
+    { 3, 10, 115, 68, 0, 7, 23 }, { 139, 10, 115, 68, 136, 7, 23 }, { 3, 90, 115, 52, 0, 87, 23 }, { 139, 90, 115, 52, 136, 87, 23 },
+    { 9, 153, 238, 39, 4, 150, 8, 92, 54 },
+};
+
+/* The ground and the sprites go on at the sides; the text box hides it below. */
+static void battle(void) {
+    s_out->side_layers = 1 << 3 | 1 << 4;
+    s_out->side_last = 143;
+}
+
+void pc_one_screen(float width, PcPicture *out) {
+    static PcSituation s_last;
+    static int s_gap;
+    PcSituation at = pc_situation();
+    /* between two menus of a battle the game shows none for a moment */
+    if (at == PC_AT_BATTLE_WATCH && s_last >= PC_AT_BATTLE_COMMAND && s_last <= PC_AT_BATTLE_TARGET && s_gap++ < 5) {
+        at = s_last;
+    } else {
+        s_gap = at == PC_AT_BATTLE_WATCH ? s_gap : 0;
+        s_last = at;
+    }
+    memset(out, 0, sizeof *out);
+    s_out = out;
+    s_w = width;
+    out->world = true;
+    switch (at) {
+    case PC_AT_FIELD:
+        if (pc_gfx_mouse_awake()) {   /* what opens the menu, for the mouse */
+            PcPiece *p = add(1, 52, 1, 58, 14, s_w - 64, 4, 60);
+            p->round = 3;
+            p->shadow = true;
+        }
+        break;
+    case PC_AT_FIELD_TALK:
+    case PC_AT_FIELD_BUSY:
+        break;
+    case PC_AT_FIELD_MENU: {
+        PcPiece *p = add(1, 3, 0, 162, 188, s_w - 156, 6, 150);
+        p->round = 3;
+        p->shadow = true;
+        out->side_layers = 0xE;   /* the band with the help */
+        break;
+    }
+    case PC_AT_FIELD_CHOICE:
+        if (pc_situation_page() == 1) {   /* YES and NO above the right end of the text box */
+            for (int i = 0; i < 2; i++) {
+                PcPiece *p = add(1, 60, 50 + 48 * (float)i, 136, 44, s_w / 2 + 38, 84 + 30 * (float)i, 86);
+                p->round = 4;
+                p->shadow = true;
+            }
+            break;
+        }
+        window(1, s_w - 146, 28, 140);
+        break;
+    case PC_AT_SHOP:       /* what the item does */
+        list_below(141, 51);
+        break;
+    case PC_AT_FIELD_TOOL:
+        window(1, s_w - 150, 30, 144);
+        break;
+    case PC_AT_SAVE:
+        out->side_layers = 0xE;
+        window(1, s_w - 150, 30, 144);
+        break;
+    case PC_AT_BATTLE_WATCH:
+        battle();
+        break;
+    case PC_AT_BATTLE_COMMAND:
+        battle();
+        row(k_command, 4);
+        break;
+    case PC_AT_BATTLE_MOVES:
+        battle();
+        if (PcMegaMenu_IsOffered()) {   /* what START does */
+            PcPiece *p = add(0, 0, 145, 256, 46, 3, 112, 164);
+            p->round = 3;
+            p->shadow = true;
+        }
+        row(k_moves, 5);
+        break;
+    case PC_AT_BATTLE_TARGET:
+        battle();
+        row(k_targets, 5);
+        break;
+    case PC_AT_BATTLE_YESNO:   /* two wide buttons, above the question */
+        battle();
+        for (int i = 0; i < 2; i++) {
+            PcPiece *p = add(1, 38, 40 + 72 * (float)i, 180, 56, s_w - 110, 72 + 36 * (float)i, 104);
+            p->round = 5;
+            p->shadow = true;
+        }
+        break;
+    case PC_AT_BATTLE_BAG:
+    case PC_AT_BATTLE_PARTY:
+        battle();
+        out->dim = 0.5f;
+        window(1, (s_w - 240) / 2, 6, 240);
+        break;
+    case PC_AT_TITLE:      /* its pictures go on from one screen to the other */
+        out->world = false;
+        if (empty_top()) {   /* the menu to go on or start anew */
+            window(1, (s_w - 240) / 2, 6, 240);
+            break;
+        }
+        two(0, 0.5f);
+        break;
+    case PC_AT_CUTSCENE:
+    case PC_AT_EVOLUTION:
+    case PC_AT_HATCH:
+        break;
+    case PC_AT_PARTY:      /* the item that the chosen one holds */
+        list_below(144, 45);
+        break;
+    case PC_AT_BAG:        /* what the item does */
+    case PC_AT_OPTIONS:    /* the frame of the text boxes */
+        list_below(144, 48);
+        break;
+    case PC_AT_SUMMARY:
+    case PC_AT_BOX:
+    case PC_AT_TRAINER_CARD:
+        out->world = false;
+        two(1, 0.54f);
+        break;
+    default:
+        out->world = false;
+        two(1, 0.6f);
+        break;
+    }
+}

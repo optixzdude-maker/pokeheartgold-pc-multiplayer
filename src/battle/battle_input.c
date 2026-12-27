@@ -21,6 +21,9 @@
 #include "font_sprite.h"
 #include "type_icon_resources.h"
 #include "ui_util.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
@@ -1477,6 +1480,16 @@ void BattleInput_ChangeMenu(NARC *narc0, NARC *narc1, BattleInput *battleInput, 
     }
 
     menuTemplate = &sBattleMenuTemplates[menuId];
+
+#ifdef PLATFORM_PC
+    pc_situation_battle(menuId == BATTLE_MENU_0 ? PC_AT_BATTLE_WATCH
+            : menuId == BATTLE_MENU_FIGHT       ? PC_AT_BATTLE_MOVES
+            : menuId == BATTLE_MENU_TARGET      ? PC_AT_BATTLE_TARGET
+            : menuId == BATTLE_MENU_VS_RECORDER_PLAYBACK ? PC_AT_BATTLE_REPLAY
+            : menuTemplate->touchscreenRect == sTouchscreenRectTwoOptionsMenuButtons ? PC_AT_BATTLE_YESNO
+                                                : PC_AT_BATTLE_COMMAND,
+        menuTemplate->touchscreenRect == ov12_0226E240 ? 1 : menuTemplate->touchscreenRect == sTouchscreenRectPalParkButtons ? 2 : 0);
+#endif
 
     PaletteData_LoadPalette(BattleSystem_GetPaletteData(battleInput->battleSystem), battleInput->paletteBuffer, PLTTBUF_SUB_BG, 0, 0x200);
 
@@ -3075,6 +3088,9 @@ static void BattleInput_FinishFeedback(BattleInput *battleInput, int freeResourc
     }
 
     if (showOnlyLayer2 == 1) {
+#ifdef PLATFORM_PC
+        pc_situation_battle(PC_AT_BATTLE_WATCH, 0); // the buttons go
+#endif
         SysTask_CreateOnVWaitQueue(Task_ShowOnlySubBgLayer2, battleInput, 10);
     }
 }

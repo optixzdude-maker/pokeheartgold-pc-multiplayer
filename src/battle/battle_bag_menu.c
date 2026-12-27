@@ -43,6 +43,9 @@
 #include "text.h"
 #include "touchscreen.h"
 #ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
+#ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
 #endif
 
@@ -199,6 +202,9 @@ void BattleBagMenu_Create(BattleBagContext *context) {
     BattleBagMenu *menu;
     BagCursor *bagCursor;
     u8 i;
+#ifdef PLATFORM_PC
+    pc_situation_battle_over(PC_AT_BATTLE_BAG, 0);
+#endif
 
     menu = SysTask_GetData(CreateSysTaskAndEnvironment(BattleBagMenu_Task, sizeof(BattleBagMenu), 100, context->heapID));
     memset(menu, 0, sizeof(BattleBagMenu));
@@ -631,6 +637,9 @@ static int BattleBagMenu_Exit(SysTask *task, BattleBagMenu *menu) {
         BagCursor_Battle_SetPocket(bagCursor, menu->pocket);
     }
     menu->context->done = TRUE;
+#ifdef PLATFORM_PC
+    pc_situation_battle_over(PC_AT_OTHER, 0);
+#endif
     DestroySysTaskAndEnvironment(task);
     return 1;
 }
@@ -783,6 +792,9 @@ static void BattleBagMenu_SetUseItemPagePalette(BattleBagMenu *menu, int page) {
 }
 
 static void BattleBagMenu_ChangePage(BattleBagMenu *menu, u8 page) {
+#ifdef PLATFORM_PC
+    pc_situation_battle_over(PC_AT_BATTLE_BAG, page);
+#endif
     BattleBagMenu_SetUseItemPagePalette(menu, page);
     BattleBagMenu_SetPageBgOffset(menu, page);
     BgFillTilemapBufferAndSchedule(menu->bgConfig, GF_BG_LYR_SUB_0, 0);

@@ -28,6 +28,7 @@
 #include "gpu3d_pc.h"
 #include "render3d.h"
 
+
 #include <string.h>
 
 #define W 256
@@ -52,11 +53,13 @@ typedef struct {
 static Engine s_eng[2];
 
 /* One scanline of a layer: bit 15 set = opaque pixel. */
+#define SIDE  R3D_SIDE      /* more pixels at each side, for one wide picture */
+#define ALL_W R3D_LAYER_W
 typedef struct {
-    u16 bg[4][W];
-    u16 obj[W];
-    u8  obj_prio[W];
-    u8  obj_flags[W];     /* bit0 semi-transparent, bit1 bitmap, bits 4-7 bitmap alpha */
+    u16 bg[4][ALL_W];        /* the screen starts at SIDE */
+    u16 obj[ALL_W];
+    u8  obj_prio[ALL_W];
+    u8  obj_flags[ALL_W];     /* bit0 semi-transparent, bit1 bitmap, bits 4-7 bitmap alpha */
     u8  obj_win[W];
     u8  bg0_alpha[W];     /* 3D layer alpha (BG0 of engine A in 3D mode) */
     BOOL bg0_is_3d;
@@ -93,7 +96,7 @@ static const u8 s_bg_kind[8][4] = {
     { 1, 1, 2, 3 }, { 1, 1, 3, 3 }, { 1, 0, 0, 0 }, { 0, 0, 0, 0 },
 };
 
-static void draw_text_bg(const Engine *e, u32 dispcnt, int bg, int line, u16 *out) {
+static void draw_text_bg(const Engine *e, u32 dispcnt, int bg, int line, u16 *out, int x0, int x1) {
     u16 cnt = r16(e->reg + 0x08 + 2 * bg);
     u32 hofs = r16(e->reg + 0x10 + 4 * bg) & 0x1FF;
     u32 vofs = r16(e->reg + 0x12 + 4 * bg) & 0x1FF;
@@ -114,8 +117,8 @@ static void draw_text_bg(const Engine *e, u32 dispcnt, int bg, int line, u16 *ou
         line -= line % ((mosaic >> 4 & 15) + 1);
     }
     u32 py = ((u32)line + vofs) & hmask;
-    for (int x = 0; x < W; x++) {
-        int sxp = x - (int)(x % mos_h);
+    for (int x = x0; x < x1; x++) {
+        int sxp = x - (int)((u32)(x + 256) % mos_h);
         u32 px = ((u32)sxp + hofs) & wmask;
         u32 block = 0;
         if (size == 1) block = px >> 8;
@@ -142,7 +145,7 @@ static void draw_text_bg(const Engine *e, u32 dispcnt, int bg, int line, u16 *ou
 }
 
 /* Affine and extended BGs (BG2 / BG3). */
-static void draw_affine_bg(Engine *e, u32 dispcnt, int bg, int kind, int line, u16 *out) {
+static void draw_affine_bg(Engine *e, u32 dispcnt, int bg, int kind, int line, u16 *out, int left, int right) {
     int k = bg - 2;
     u16 cnt = r16(e->reg + 0x08 + 2 * bg);
     uintptr_t p = e->reg + 0x20 + 0x10 * k;
@@ -171,7 +174,7 @@ static void draw_affine_bg(Engine *e, u32 dispcnt, int bg, int kind, int line, u
     u32 bmp_base = ((cnt >> 8) & 31) * 0x4000;
     BOOL ext = (dispcnt & (1u << 30)) != 0;
 
-    for (int x = 0; x < W; x++) {
+    for (int x = left; x < right; x++) {
         s32 tx = (x0 + pa * x) >> 8, ty = (y0 + pc * x) >> 8;
         if (wrap) {
             tx &= (s32)bw - 1;
@@ -214,7 +217,7 @@ static const u8 s_obj_size[3][4][2] = {
     { { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } },
 };
 
-static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
+static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l, int side) {
     u16 mosaic = r16(e->reg + 0x4C);
     int mos_h = (mosaic >> 8 & 15) + 1, mos_v = (mosaic >> 12 & 15) + 1;
     for (int i = 0; i < 128; i++) {
@@ -264,11 +267,11 @@ static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
         int pal = a2 >> 12;
         for (int col = 0; col < bw; col++) {
             int sx = x + col, bx = col;
-            if (sx < 0 || sx >= W) {
+            if (sx < -side || sx >= W + side) {
                 continue;
             }
             if (mos) {
-                bx -= sx % mos_h;
+                bx -= (sx + 256) % mos_h;
                 bx = bx < 0 ? 0 : bx;
             }
             int tx, ty;
@@ -317,7 +320,7 @@ static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
                     continue;
                 }
                 if (mode == 2) {
-                    l->obj_win[sx] = 1;
+                    if (sx >= 0 && sx < W) l->obj_win[sx] = 1;
                     continue;
                 }
                 if (bpp8) {
@@ -326,12 +329,12 @@ static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l) {
                     c = e->obj_pal[pal * 16 + idx];
                 }
             }
-            if ((l->obj[sx] & OPAQUE) && l->obj_prio[sx] <= prio) {
+            if ((l->obj[SIDE + sx] & OPAQUE) && l->obj_prio[SIDE + sx] <= prio) {
                 continue;   /* a lower-numbered sprite of higher or equal priority wins */
             }
-            l->obj[sx] = (c & 0x7FFF) | OPAQUE;
-            l->obj_prio[sx] = (u8)prio;
-            l->obj_flags[sx] = (u8)((mode == 1 ? 1 : 0) | (mode == 3 ? 2 | (pal << 4) : 0));
+            l->obj[SIDE + sx] = (c & 0x7FFF) | OPAQUE;
+            l->obj_prio[SIDE + sx] = (u8)prio;
+            l->obj_flags[SIDE + sx] = (u8)((mode == 1 ? 1 : 0) | (mode == 3 ? 2 | (pal << 4) : 0));
         }
     }
 }
@@ -385,12 +388,11 @@ static u32 around_3d(int top, int bot, u16 ctop, u16 cbot, u8 mask, u16 bldcnt, 
     BOOL second = (bldcnt >> (8 + bot)) & 1, first = (bldcnt >> top) & 1;
     s_by_alpha = 0;
     if (top == L_BG0) {
-        if ((mask & 0x20) && second && !(first && effect == 1)) {
+        if ((mask & 0x20) && second) {   /* by its own alpha: see compose_line() */
             s_by_alpha = 1;
             return rgb8(cbot, 16) | 0xFF000000u;
         }
-        if (!(mask & 0x20) || !first || effect == 0 || (effect == 1 && !second)) return 0xFF000000u;
-        if (effect == 1) return rgb8(cbot, evb) | (u32)(eva * 255 / 16) << 24;
+        if (!(mask & 0x20) || !first || effect < 2) return 0xFF000000u;
         return (effect == 2 ? rgb8(0x7FFF, evy) : 0) | (u32)((16 - evy) * 255 / 16) << 24;
     }
     if (bot != L_BG0 || !(mask & 0x20)) return rgb8(ctop, 16);
@@ -404,7 +406,7 @@ static u32 around_3d(int top, int bot, u16 ctop, u16 cbot, u8 mask, u16 bldcnt, 
     return rgb8(ctop, 16);
 }
 
-static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, const BOOL bg_on[4], u16 *out, u32 *over) {
+static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, const BOOL bg_on[4], u16 *out, u32 *over, int x0, int x1) {
     u16 bgcnt[4];
     for (int i = 0; i < 4; i++) {
         bgcnt[i] = r16(e->reg + 0x08 + 2 * i);
@@ -426,7 +428,8 @@ static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, 
     BOOL in_w0v = win0 && in_range(line, win0v >> 8, win0v & 0xFF);
     BOOL in_w1v = win1 && in_range(line, win1v >> 8, win1v & 0xFF);
 
-    for (int x = 0; x < W; x++) {
+    for (int at = x0; at < x1; at++) {
+        const int x = at < 0 ? 0 : at >= W ? W - 1 : at;   /* windows go on as at the edge */
         u8 mask = 0x3F;
         if (any_win) {
             if (in_w0v && in_range(x, win0h >> 8, win0h & 0xFF)) {
@@ -444,35 +447,38 @@ static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, 
         u16 ctop = backdrop, cbot = backdrop;
         int found = 0;
         for (int prio = 0; prio < 4 && found < 2; prio++) {
-            if ((mask & 0x10) && (l->obj[x] & OPAQUE) && l->obj_prio[x] == prio) {
-                if (found == 0) { top = L_OBJ; ctop = l->obj[x] & 0x7FFF; }
-                else { bot = L_OBJ; cbot = l->obj[x] & 0x7FFF; }
+            if ((mask & 0x10) && (l->obj[SIDE + at] & OPAQUE) && l->obj_prio[SIDE + at] == prio) {
+                if (found == 0) { top = L_OBJ; ctop = l->obj[SIDE + at] & 0x7FFF; }
+                else { bot = L_OBJ; cbot = l->obj[SIDE + at] & 0x7FFF; }
                 found++;
             }
             for (int bg = 0; bg < 4 && found < 2; bg++) {
-                if (!bg_on[bg] || (bgcnt[bg] & 3) != prio || !(mask & (1 << bg)) || !(l->bg[bg][x] & OPAQUE)) {
+                if (!bg_on[bg] || (bgcnt[bg] & 3) != prio || !(mask & (1 << bg)) || !(l->bg[bg][SIDE + at] & OPAQUE)) {
                     continue;
                 }
-                if (found == 0) { top = bg; ctop = l->bg[bg][x] & 0x7FFF; }
-                else { bot = bg; cbot = l->bg[bg][x] & 0x7FFF; }
+                if (found == 0) { top = bg; ctop = l->bg[bg][SIDE + at] & 0x7FFF; }
+                else { bot = bg; cbot = l->bg[bg][SIDE + at] & 0x7FFF; }
                 found++;
             }
         }
         if (over != NULL) {
-            over[x] = around_3d(top, bot, ctop, cbot, mask, bldcnt, effect, eva, evb, evy, l->obj_flags[x]);
-            s_layers.rest[line][x] = s_by_alpha ? 0xFF000000u : 0;
+            over[SIDE + at] = around_3d(top, bot, ctop, cbot, mask, bldcnt, effect, eva, evb, evy, l->obj_flags[SIDE + at]);
+            s_layers.rest[line][SIDE + at] = s_by_alpha ? 0xFF000000u : 0;
             continue;
         }
         u16 c = ctop;
         if (mask & 0x20) {
             BOOL bot_is_2nd = (bldcnt >> (8 + bot)) & 1;
-            if (top == L_BG0 && l->bg0_is_3d && l->bg0_alpha[x] < 31 && bot_is_2nd) {
-                /* the 3D layer blends with its own per-pixel alpha */
+            if (top == L_BG0 && l->bg0_is_3d && bot_is_2nd) {
+                /* The 3D layer blends with its own per-pixel alpha, never with
+                 * BLDALPHA: a solid pixel stays as it is. */
                 int a = l->bg0_alpha[x] + 1;
-                c = blend(ctop, cbot, a / 2, 16 - a / 2);
-            } else if (top == L_OBJ && (l->obj_flags[x] & 3) && bot_is_2nd) {
-                if (l->obj_flags[x] & 2) {
-                    int a = (l->obj_flags[x] >> 4) + 1;
+                if (a < 32) {
+                    c = blend(ctop, cbot, a / 2, 16 - a / 2);
+                }
+            } else if (top == L_OBJ && (l->obj_flags[SIDE + at] & 3) && bot_is_2nd) {
+                if (l->obj_flags[SIDE + at] & 2) {
+                    int a = (l->obj_flags[SIDE + at] >> 4) + 1;
                     c = blend(ctop, cbot, a, 16 - a);
                 } else {
                     c = blend(ctop, cbot, eva, evb);
@@ -487,7 +493,7 @@ static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, 
                 }
             }
         }
-        out[x] = c;
+        out[at] = c;
     }
 }
 
@@ -701,10 +707,16 @@ static void render_line(Engine *e, int line, u16 *out) {
     }
 }
 
+static u16 s_side_line[H][ALL_W];
+
+#define side_of(e, bg) (side > 0 && ((r3d_side_layers() | 1) >> (bg) & 1))
+
 static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
     static Line l;
     memset(&l, 0, sizeof l);
     int mode = dispcnt & 7;
+    int side = s_split && e->id == 0 ? (int)r3d_side() + 2 : 0;
+    side = side > SIDE ? SIDE : side;
     BOOL bg_on[4];
     for (int bg = 0; bg < 4; bg++) {
         int kind = s_bg_kind[mode][bg];
@@ -725,29 +737,33 @@ static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
             for (int x = 0; x < W; x++) {
                 int sx = x + hofs;
                 if (sx < 0 || sx >= W || a3[sx] == 0) {
-                    l.bg[0][x] = 0;
+                    l.bg[0][SIDE + x] = 0;
                     continue;
                 }
-                l.bg[0][x] = (c3[sx] & 0x7FFF) | OPAQUE;
+                l.bg[0][SIDE + x] = (c3[sx] & 0x7FFF) | OPAQUE;
                 l.bg0_alpha[x] = a3[sx];
             }
             continue;
         }
         if (kind == 1) {
-            draw_text_bg(e, dispcnt, bg, line, l.bg[bg]);
+            draw_text_bg(e, dispcnt, bg, line, l.bg[bg] + SIDE, side_of(e, bg) ? -side : 0, side_of(e, bg) ? W + side : W);
         } else {
-            draw_affine_bg(e, dispcnt, bg, kind, line, l.bg[bg]);
+            draw_affine_bg(e, dispcnt, bg, kind, line, l.bg[bg] + SIDE, side_of(e, bg) ? -side : 0, side_of(e, bg) ? W + side : W);
         }
     }
     if (dispcnt & (1u << 12)) {
-        draw_objs(e, dispcnt, line, &l);
+        draw_objs(e, dispcnt, line, &l, side_of(e, 4) ? side : 0);
     }
-    compose_line(e, dispcnt, line, &l, bg_on, out, NULL);
+    compose_line(e, dispcnt, line, &l, bg_on, out, NULL, 0, W);
+    if (side > 0) {
+        compose_line(e, dispcnt, line, &l, bg_on, s_side_line[line] + SIDE, NULL, -side, 0);
+        compose_line(e, dispcnt, line, &l, bg_on, s_side_line[line] + SIDE, NULL, W, W + side);
+    }
     if (l.bg0_is_3d && s_split) {
         int hofs = r16(e->reg + 0x10) & 0x1FF;
         s_layers.hofs[line] = (float)(hofs >= 256 ? hofs - 512 : hofs);
-        for (int x = 0; x < W; x++) l.bg[0][x] = OPAQUE;
-        compose_line(e, dispcnt, line, &l, bg_on, NULL, s_layers.over[line]);
+        for (int x = -side; x < W + side; x++) l.bg[0][SIDE + x] = OPAQUE;
+        compose_line(e, dispcnt, line, &l, bg_on, NULL, s_layers.over[line], -side, W + side);
         s_line_split = TRUE;
     }
 }
@@ -781,12 +797,21 @@ void pc_ppu_render_frame(void) {
             s_line_split = FALSE;
             render_line(&s_eng[i], line, s_lines[i][line]);
             if (i == 0 && s_split) {
-                for (int x = 0; x < W; x++) {
-                    u32 c = rgb8(s_lines[0][line][x], 16);
+                /* below, the game leaves the background out: a text box hides it there */
+                int last = r3d_side_last();
+                for (int x = -SIDE; x < W + SIDE; x++) {
+                    if (last > 0 && line > last && (x < 0 || x >= W)) {
+                        s_layers.rest[line][SIDE + x] = s_layers.rest[last][SIDE + x];
+                        s_layers.over[line][SIDE + x] = s_layers.over[last][SIDE + x];
+                        continue;
+                    }
+                    u16 *lines = s_lines[0][line];
+                    BOOL inside = x >= 0 && x < W;
+                    u32 c = rgb8(inside ? lines[x] : s_line_split ? s_side_line[line][SIDE + x] : lines[x < 0 ? 0 : W - 1], 16);
                     if (s_line_split) {
-                        s_layers.rest[line][x] |= c;
+                        s_layers.rest[line][SIDE + x] |= c;
                     } else {
-                        s_layers.rest[line][x] = s_layers.over[line][x] = c;
+                        s_layers.rest[line][SIDE + x] = s_layers.over[line][SIDE + x] = c;
                     }
                 }
             }

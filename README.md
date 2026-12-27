@@ -43,7 +43,7 @@ tactile à la souris, horloge).
 | Start / Select | Entrée / Maj droite | Start / Back |
 | Écran tactile | souris | — |
 
-Raccourcis : Tab avance rapide, F9 disposition des écrans, F11 plein écran,
+Raccourcis : Tab avance rapide, F9 disposition des écrans, Échap réglages, F11 plein écran,
 F12 capture, M son. Tout se change dans `config.ini`. Guide complet :
 [docs/pc_port/README_PC.md](docs/pc_port/README_PC.md).
 

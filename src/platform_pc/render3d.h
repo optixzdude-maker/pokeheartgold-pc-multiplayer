@@ -59,11 +59,16 @@ typedef struct {
     R3dScene        scene;
 } R3dFrame;
 
+/* With one wide picture (gfx_pc.c) up to so many DS pixels are seen at each
+ * side of the DS picture. */
+#define R3D_SIDE    96
+#define R3D_LAYER_W (256 + 2 * R3D_SIDE)
+
 /* The 2D layers around the 3D one, for each DS pixel (RGBA8). With the 3D
  * colour C and its alpha A: rest.a = 0: over.rgb + over.a * C;
  * rest.a = 255: from over.rgb to C by A; where there is no 3D: rest.rgb. */
 typedef struct {
-    uint32_t over[192][256], rest[192][256];
+    uint32_t over[192][R3D_LAYER_W], rest[192][R3D_LAYER_W];   /* the DS picture starts at R3D_SIDE */
     float    hofs[192];              /* BG0HOFS of each line */
     int      bright;                 /* MASTER_BRIGHT: 0 none, 1 up, 2 down */
     float    bright_by;              /* 0..1 */
@@ -76,6 +81,15 @@ typedef void (*R3dDecode)(uint32_t tex, uint32_t pltt, uint32_t *out, uint32_t *
 
 /* Wanted (config: graphics = remastered) and possible here. */
 bool r3d_on(void);
+/* How many are seen now, 0 .. R3D_SIDE. The scenes are kept for as many from
+ * the next frame of the game on. */
+void r3d_set_side(float side);
+float r3d_side(void);
+/* Which backgrounds (bits 0-3) and sprites (bit 4) go on there too, besides
+ * the 3D layer. Lines below `last` are like that one; 0: none. */
+void r3d_set_side_layers(unsigned bits, int last);
+int  r3d_side_last(void);
+unsigned r3d_side_layers(void);
 void r3d_set_wanted(bool wanted);
 /* OpenGL is ready / about to go. */
 bool r3d_init(void);
@@ -87,8 +101,12 @@ void r3d_submit(const R3dFrame *frame, const R3dLayers *layers, R3dDecode decode
 void r3d_cancel(void);
 /* The screen (0, 1) that has a remastered picture, or -1. */
 int  r3d_screen(void);
+/* That picture is going to or coming from black or white. */
+bool r3d_faded(void);
 /* Draws that screen in the current viewport of w x h pixels. */
 void r3d_draw(int w, int h, int filter);
+/* The same, but only this part of the window is painted. */
+void r3d_draw_part(int w, int h, int filter, const int part[4]);
 /* The same as a new picture, top row first (free()); for screenshots. */
 uint32_t *r3d_picture(int w, int h);
 

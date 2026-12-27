@@ -45,7 +45,7 @@ void PokemonSummary_Init3D(PokemonSummary *summary) {
 void PokemonSummary_DrawPokepic(PokemonSummary *summary) {
     NNS_G2dSetupSoftwareSpriteCamera();
     PokepicManager_DrawAll(summary->pokepicManager);
-    *(vu32 *)0x04000540 = 1;
+    G3_SwapBuffers(GX_SORTMODE_MANUAL, GX_BUFFERMODE_Z);
 }
 
 void PokemonSummary_FreePokepicAndCamera(PokemonSummary *summary) {

@@ -29,6 +29,7 @@
 #include <SDL.h>
 
 static PcConfig s_cfg;
+static bool     s_screens_known;
 
 const char *pc_character_name(int character) {
     static const char *const names[PC_CHARACTERS] = { "original", "red", "lucas", "dawn" };
@@ -134,12 +135,13 @@ static const char *const s_default_ini =
     "\n"
     "[display]\n"
     "; start in fullscreen (1 = yes); F11 switches at any time\n"
-    "fullscreen = 0\n"
+    "fullscreen = 1\n"
     "; screens (F9 switches at any time):\n"
+    ";   one          one wide picture: the touch screen's menus open over it\n"
     ";   large_top    big top screen, touch screen and settings at its right\n"
     ";   stacked      top above bottom, like the DS\n"
     ";   side_by_side both screens the same size, next to each other\n"
-    "layout = large_top\n"
+    "screens = one\n"
     "; 3D scenes: remastered (sharp, with sun and shadows) or original (as on the DS)\n"
     "graphics = remastered\n"
     "; 1 = stretch the picture to the whole window (no black bars, but distorted\n"
@@ -303,11 +305,13 @@ static void parse(const char *text) {
             } else if (SDL_strcasecmp(key, "graphics") == 0) {
                 s_cfg.remastered = SDL_strcasecmp(value, "original") != 0;
                 r3d_set_wanted(s_cfg.remastered);
-            } else if (SDL_strcasecmp(key, "layout") == 0) {
-                if (SDL_strcasecmp(value, "stacked") == 0) s_cfg.layout = PC_LAYOUT_STACKED;
+            } else if (SDL_strcasecmp(key, "screens") == 0) {   /* "layout" before there was one picture */
+                s_screens_known = true;
+                if (SDL_strcasecmp(value, "one") == 0) s_cfg.layout = PC_LAYOUT_ONE;
+                else if (SDL_strcasecmp(value, "stacked") == 0) s_cfg.layout = PC_LAYOUT_STACKED;
                 else if (SDL_strcasecmp(value, "side_by_side") == 0) s_cfg.layout = PC_LAYOUT_SIDE_BY_SIDE;
                 else if (SDL_strcasecmp(value, "large_top") == 0) s_cfg.layout = PC_LAYOUT_LARGE_TOP;
-                else pc_warn("config: layout must be large_top, stacked or side_by_side, not '%s'", value);
+                else pc_warn("config: screens must be one, large_top, stacked or side_by_side, not '%s'", value);
             } else if (SDL_strcasecmp(key, "filter") == 0) {
                 s_cfg.filter = -1;
                 for (int f = 0; f < PC_FILTER_COUNT; f++) {
@@ -367,10 +371,15 @@ void pc_config_load(void) {
         if (candidates[i] == NULL || candidates[i][0] == '\0') continue;
         char *text = read_file(candidates[i]);
         if (text != NULL) {
+            s_screens_known = false;
             parse(text);
             free(text);
             SDL_strlcpy(s_path, candidates[i], sizeof s_path);
             pc_log("config: %s", s_path);
+            if (!s_screens_known) {   /* a file from before there was one picture: once, turn it on */
+                pc_config_set("display", "screens", "one");
+                pc_config_set("display", "fullscreen", "1");
+            }
             return;
         }
     }

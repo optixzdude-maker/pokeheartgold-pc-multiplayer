@@ -5,9 +5,11 @@ executable. With it:
 
 - **the Pokemon of generations 5 to 9**: pictures, icons, followers, stats, types,
   cries, moves, evolutions, Pokedex pages. Regional forms too.
-- **in the wild**: 25 of 100 encounters are new ones, a few species for each map,
-  always the same ones, fitting the level (`config.ini`, `[options]`,
-  `new_pokemon = 25`; 0 turns wild ones and those of trainers off).
+- **in the wild**: 25 of 100 encounters are new ones (`config.ini`, `[options]`,
+  `new_pokemon = 25`; 0 turns wild ones and those of trainers off). Each area has
+  5 to 8 species that lived in such a place in their original games, always the
+  same ones (summary below). The stronger ones show themselves only where the
+  level fits.
 - **trainers**: everybody but Red has new Pokemon. Rivals, Gym Leaders, the
   Elite Four, Lance, Team Rocket's executives, Eusine, the Kimono Girls and the
   partners have some chosen by hand next to the ones they are known for
@@ -17,7 +19,7 @@ executable. With it:
   important ones, and 1 in 4 of the others, have a Mega Stone for a Pokemon of
   level 30 or more that can use one. Kept as they were: Red, the very first
   battle with the rival, and Lance's Dragonite in the Rocket hideout.
-- **legendary Pokemon**: 88, each at home on one map (table below). There, 1 in 50
+- **legendary Pokemon**: 88, each at home on one map that fits it (table below). There, 1 in 50
   encounters is the legendary one, from 8 badges (level 50) or 16 badges (level
   65) on, until it is caught.
 - **the moves of generations 5 to 9** (Z-Moves and Max Moves apart), about 400 of
@@ -59,6 +61,35 @@ without `expansion.pak` too. `config.ini`, `[options]`, `visible_encounters = 0`
 or **Visible wilds** in the Settings area brings the original way back. Safari
 Zone, Bug-Catching Contest, fishing, Headbutt and Rock Smash are as they were.
 On the bicycle it is the same: they are there, and random encounters stay off.
+Shiny ones twinkle, as does a shiny Pokemon that follows you or a friend.
+
+## Habitats
+
+`tools/expansion/habitats.txt` says who lives where, by area, on land and on the
+water, and where the legendary ones are. After a change, run
+
+    python3 tools/expansion/habitats.py hg-engine expansion.pak
+
+It writes `src/platform_pc/habitats.inc`, or says what is wrong: every species must
+live somewhere or evolve from one that does, and every map with wild Pokemon needs at
+least 3 for each of its levels. `--show` prints all maps. `expansion.pak` stays the
+same. Of the 489 species and forms, 299 live in the wild, the others evolve from
+those or from older ones. Starters, fossils and the lines of the strongest dragons are rare (`~`).
+
+| Area | Some who live there |
+|---|---|
+| Routes 29 to 31, 46 | Lillipup, Patrat, Fletchling, Lechonk, Pidove, Rookidee, Pikipek |
+| Sprout, Burned and Bell Tower | Litwick, Honedge, Sinistea, Greavard, Yamask, Hisuian Zorua |
+| Dark Cave, Union Cave, Mt. Mortar | Roggenrola, Woobat, Drilbur, Timburr, Noibat, Axew |
+| Ruins of Alph | Golett, Yamask, Sandile, Elgyem |
+| Ilex and Viridian Forest | Sewaddle, Venipede, Phantump, Morelull; Pansage, Pansear, Panpour |
+| Routes 34 and 35, around Goldenrod | Gothita, Solosis, Minccino, Trubbish, Munna |
+| National Park | Flabebe, Cutiefly, Petilil, Cottonee |
+| Ice Path, Seafoam Islands | Cubchoo, Bergmite, Vanillite, Alolan Vulpix, Cetoddle |
+| Route 28, Mt. Silver | the forms of Hisui, Cryogonal, Frosmoth, Frigibax |
+| Route 10, Rock Tunnel | Klink, Joltik, Hisuian Voltorb, Tynamo |
+| Lakes and rivers | Tympole, Ducklett, Chewtle, Dewpider, Basculin |
+| The sea, Whirl Islands | Frillish, Mareanie, Skrelp, Clauncher, Finizen |
 
 ## Simplified
 
@@ -76,96 +107,99 @@ On the bicycle it is the same: they are there, and random encounters stay off.
 
 ## Where the legendary ones are
 
+On Routes 40 and 41, Cinnabar Island, the Lake of Rage and in the Dragon's Den
+they are on the water.
+
 | Pokemon | Place | Level |
 |---|---|---|
-| Victini | Route 29 | 50 |
-| Cobalion | Route 31 | 50 |
-| Terrakion | Route 32 | 50 |
-| Virizion | Route 33 | 50 |
-| Tornadus | Route 34 | 50 |
-| Thundurus | Route 35 | 50 |
-| Reshiram | Route 36 | 50 |
-| Zekrom | Route 37 | 50 |
-| Landorus | Route 38 | 50 |
-| Kyurem | Route 39 | 50 |
-| Keldeo | Route 42 | 50 |
-| Meloetta | Route 43 | 50 |
-| Genesect | Route 44 | 50 |
-| Xerneas | Route 45 | 50 |
-| Yveltal | Route 46 | 50 |
-| Zygarde | Route 47 | 50 |
-| Diancie | Route 48 | 50 |
-| Hoopa | Route 26 | 50 |
-| Volcanion | Route 27 | 50 |
-| Type: Null | Route 28 | 50 |
-| Tapu Koko | Lake of Rage | 50 |
-| Tapu Lele | Ilex Forest | 50 |
-| Tapu Bulu | National Park | 50 |
-| Tapu Fini | Ruins of Alph | 50 |
-| Cosmog | Union Cave (lowest floor) | 50 |
-| Nihilego | Slowpoke Well (lower floor) | 50 |
-| Buzzwole | Burned Tower (basement) | 50 |
-| Pheromosa | Mount Mortar (upper floor) | 50 |
-| Xurkitree | Ice Path (lowest floor) | 50 |
-| Celesteela | Whirl Islands (basement) | 50 |
-| Kartana | Dragon's Den | 50 |
-| Guzzlord | Bell Tower (9F) | 50 |
+| Victini | Route 21 | 50 |
+| Cobalion | Mount Mortar (2F) | 50 |
+| Terrakion | Victory Road (1F) | 50 |
+| Virizion | Viridian Forest | 50 |
+| Tornadus | Route 45 | 50 |
+| Thundurus | Route 10 | 50 |
+| Reshiram | Bell Tower (10F) | 50 |
+| Zekrom | Dragon's Den | 50 |
+| Landorus | Route 48 | 50 |
+| Kyurem | Ice Path (B3F) | 50 |
+| Keldeo | Lake of Rage | 50 |
+| Meloetta | Route 34 | 50 |
+| Genesect | Route 11 | 50 |
+| Xerneas | Ilex Forest | 50 |
+| Yveltal | Dark Cave (Route 45 side) | 50 |
+| Zygarde | Union Cave (B2F) | 50 |
+| Diancie | Mount Moon | 50 |
+| Hoopa | Ruins of Alph | 50 |
+| Volcanion | Cinnabar Island | 50 |
+| Type: Null | Route 7 | 50 |
+| Tapu Koko | Route 40 | 50 |
+| Tapu Lele | Route 41 | 50 |
+| Tapu Bulu | Route 21 | 50 |
+| Tapu Fini | Whirl Islands (B2F) | 50 |
+| Cosmog | Mount Moon | 50 |
+| Nihilego | Diglett's Cave | 50 |
+| Buzzwole | Route 25 | 50 |
+| Pheromosa | Slowpoke Well (B2F) | 50 |
+| Xurkitree | Route 10 | 50 |
+| Celesteela | Route 47 | 50 |
+| Kartana | Route 43 | 50 |
+| Guzzlord | Cerulean Cave (1F) | 50 |
 | Necrozma | Cliff Cave | 50 |
-| Magearna | Tohjo Falls | 50 |
-| Marshadow | Victory Road (3F) | 50 |
-| Poipole | Mount Silver Cave (3F) | 50 |
-| Stakataka | Route 1 | 50 |
-| Blacefalon | Route 2 | 50 |
-| Zeraora | Route 3 | 50 |
-| Meltan | Route 7 | 50 |
-| Melmetal | Route 8 | 50 |
-| Dracozolt | Route 10 | 50 |
-| Arctozolt | Route 11 | 50 |
-| Dracovish | Route 15 | 50 |
-| Arctovish | Route 25 | 50 |
-| Zacian | Viridian Forest | 50 |
-| Zamazenta | Rock Tunnel (lower floor) | 50 |
-| Eternatus | Seafoam Islands (lowest floor) | 50 |
-| Kubfu | Cerulean Cave (basement) | 50 |
-| Zarude | Route 29 | 65 |
-| Regieleki | Route 31 | 65 |
-| Regidrago | Route 32 | 65 |
-| Glastrier | Route 33 | 65 |
-| Spectrier | Route 34 | 65 |
-| Calyrex | Route 35 | 65 |
-| Enamorus | Route 36 | 65 |
-| Great Tusk | Route 37 | 65 |
-| ScreamTail | Route 38 | 65 |
-| BruteBonet | Route 39 | 65 |
-| FluttrMane | Route 42 | 65 |
-| SlithrWing | Route 43 | 65 |
-| SandyShock | Route 44 | 65 |
-| IronTreads | Route 45 | 65 |
-| IronBundle | Route 46 | 65 |
-| Iron Hands | Route 47 | 65 |
-| Iron Neck | Route 48 | 65 |
-| Iron Moth | Route 26 | 65 |
-| IronThorns | Route 27 | 65 |
-| Wo-Chien | Route 28 | 65 |
-| Chien-Pao | Lake of Rage | 65 |
-| Ting-Lu | Ilex Forest | 65 |
-| Chi-Yu | National Park | 65 |
-| RoarinMoon | Ruins of Alph | 65 |
-| Iron Valor | Union Cave (lowest floor) | 65 |
-| Koraidon | Slowpoke Well (lower floor) | 65 |
-| Miraidon | Burned Tower (basement) | 65 |
-| WalkngWake | Mount Mortar (upper floor) | 65 |
-| IronLeaves | Ice Path (lowest floor) | 65 |
-| Okidogi | Whirl Islands (basement) | 65 |
-| Munkidori | Dragon's Den | 65 |
-| Fezanditi | Bell Tower (9F) | 65 |
-| Ogerpon | Cliff Cave | 65 |
-| GouginFire | Tohjo Falls | 65 |
-| RagingBolt | Victory Road (3F) | 65 |
-| IronBolder | Mount Silver Cave (3F) | 65 |
-| Iron Crown | Route 1 | 65 |
-| Terapagos | Route 2 | 65 |
-| Pecharunt | Route 3 | 65 |
+| Magearna | Route 35 | 50 |
+| Marshadow | Bell Tower (9F) | 50 |
+| Poipole | Cerulean Cave (2F) | 50 |
+| Stakataka | Rock Tunnel (1F) | 50 |
+| Blacefalon | Burned Tower (B1F) | 50 |
+| Zeraora | Route 10 | 50 |
+| Meltan | Route 9 | 50 |
+| Melmetal | Route 9 | 50 |
+| Dracozolt | Ruins of Alph | 50 |
+| Arctozolt | Seafoam Islands (B1F) | 50 |
+| Dracovish | Lake of Rage | 50 |
+| Arctovish | Seafoam Islands (B4F) | 50 |
+| Zacian | Ilex Forest | 50 |
+| Zamazenta | Viridian Forest | 50 |
+| Eternatus | Victory Road (3F) | 50 |
+| Kubfu | Mount Mortar (2F) | 50 |
+| Zarude | Viridian Forest | 65 |
+| Regieleki | Rock Tunnel (B1F) | 65 |
+| Regidrago | Dragon's Den | 65 |
+| Glastrier | Seafoam Islands (B4F) | 65 |
+| Spectrier | Route 8 | 65 |
+| Calyrex | Mount Silver | 65 |
+| Enamorus | National Park | 65 |
+| Great Tusk | Victory Road (1F) | 65 |
+| ScreamTail | Route 48 | 65 |
+| BruteBonet | Union Cave (B2F) | 65 |
+| FluttrMane | Mount Moon | 65 |
+| SlithrWing | Mount Silver Cave (1F) | 65 |
+| SandyShock | Diglett's Cave | 65 |
+| IronTreads | Rock Tunnel (1F) | 65 |
+| IronBundle | Mount Silver Cave (3F) | 65 |
+| Iron Hands | Cerulean Cave (1F) | 65 |
+| Iron Neck | Victory Road (2F) | 65 |
+| Iron Moth | Mount Silver Cave (1F) | 65 |
+| IronThorns | Rock Tunnel (B1F) | 65 |
+| Wo-Chien | Route 44 | 65 |
+| Chien-Pao | Ice Path (B3F) | 65 |
+| Ting-Lu | Dark Cave (Route 45 side) | 65 |
+| Chi-Yu | Burned Tower (B1F) | 65 |
+| RoarinMoon | Victory Road (3F) | 65 |
+| Iron Valor | Cliff Cave | 65 |
+| Koraidon | Cerulean Cave (B1F) | 65 |
+| Miraidon | Cerulean Cave (B1F) | 65 |
+| WalkngWake | Whirl Islands (B2F) | 65 |
+| IronLeaves | Ilex Forest | 65 |
+| Okidogi | Route 38 | 65 |
+| Munkidori | Slowpoke Well (B2F) | 65 |
+| Fezanditi | Route 5 | 65 |
+| Ogerpon | Route 37 | 65 |
+| GouginFire | Mount Silver Cave (3F) | 65 |
+| RagingBolt | Mount Silver | 65 |
+| IronBolder | Mount Mortar (2F) | 65 |
+| Iron Crown | Victory Road (2F) | 65 |
+| Terapagos | Cerulean Cave (B1F) | 65 |
+| Pecharunt | Cerulean Cave (2F) | 65 |
 
 ## Getting the file
 

@@ -59,10 +59,11 @@ typedef struct {
     u32  tex;           /* TEXIMAGE_PARAM */
     u32  pltt;          /* PLTT_BASE */
     int  vx1, vy1, vx2, vy2;   /* viewport */
+    BOOL aside;         /* only seen in a wide picture, by render3d.c */
     int  whole;         /* the same one, not clipped, in the list for render3d.c; -1 */
 } Poly;
 
-#define MAX_POLYS 4096
+#define MAX_POLYS 8192
 
 /* ------------------------------------------------------------- state */
 
@@ -91,6 +92,7 @@ static int   s_prim_count, s_strip_count;
 
 /* For the remastered graphics: all polygons before clipping, also those out of
  * view, with what they are; filled only while these graphics are on. */
+#define WIDE() (1.0f + r3d_side() / 128.0f)   /* the picture's width: 1 is that of the DS */
 #define MAX_WHOLE 24576
 static R3dPoly  s_whole[2][MAX_WHOLE];
 static int      s_whole_n[2], s_whole_build;   /* the list being filled: 0 / 1 */
@@ -258,8 +260,9 @@ static void do_lighting(float nx, float ny, float nz) {
 
 /* -------------------------------------------------------- polygons */
 
-static int clip_plane(Vtx *in, int n, Vtx *out, int axis, float sign) {
-    /* keeps sign*coord <= w */
+/* keeps sign*coord <= w, times `wide` at the sides */
+static int clip_plane(Vtx *in, int n, Vtx *out, int axis, float sign, float wide) {
+    sign = axis == 0 ? sign / wide : sign;
     int m = 0;
     for (int i = 0; i < n; i++) {
         Vtx *a = &in[i], *b = &in[(i + 1) % n];
@@ -322,8 +325,17 @@ static void emit_polygon(const Vtx *v, int n) {
     int m = n;
     memcpy(a, v, sizeof(Vtx) * n);
     for (int axis = 0; axis < 3 && m > 0; axis++) {
-        m = clip_plane(a, m, b, axis, 1.0f);
-        m = clip_plane(b, m, a, axis, -1.0f);
+        m = clip_plane(a, m, b, axis, 1.0f, 1.0f);
+        m = clip_plane(b, m, a, axis, -1.0f, 1.0f);
+    }
+    BOOL aside = m < 3 && whole >= 0 && r3d_side() > 0 && s_vx1 == 0 && s_vx2 == 255;
+    if (aside) {   /* only seen beside the DS picture */
+        m = n;
+        memcpy(a, v, sizeof(Vtx) * n);
+        for (int axis = 0; axis < 3 && m > 0; axis++) {
+            m = clip_plane(a, m, b, axis, 1.0f, WIDE());
+            m = clip_plane(b, m, a, axis, -1.0f, WIDE());
+        }
     }
     if (m < 3 || s_build_n >= MAX_POLYS) {
         return;
@@ -332,6 +344,7 @@ static void emit_polygon(const Vtx *v, int n) {
     memcpy(p->v, a, sizeof(Vtx) * m);
     p->n = m;
     p->whole = whole;
+    p->aside = aside;
     p->attr = s_attr;
     p->tex = s_tex_param;
     p->pltt = s_pltt;
@@ -430,13 +443,14 @@ static void box_test(const u32 *p) {
     Mat c;
     clip_matrix(&c);
     int out_mask_all = 0x3F;
+    float wide = WIDE();
     for (int i = 0; i < 8; i++) {
         float vx = x + ((i & 1) ? w : 0), vy = y + ((i & 2) ? h : 0), vz = z + ((i & 4) ? d : 0);
         float cx = vx * c.m[0][0] + vy * c.m[1][0] + vz * c.m[2][0] + c.m[3][0];
         float cy = vx * c.m[0][1] + vy * c.m[1][1] + vz * c.m[2][1] + c.m[3][1];
         float cz = vx * c.m[0][2] + vy * c.m[1][2] + vz * c.m[2][2] + c.m[3][2];
         float cw = vx * c.m[0][3] + vy * c.m[1][3] + vz * c.m[2][3] + c.m[3][3];
-        int mask = (cx > cw) | (cx < -cw) << 1 | (cy > cw) << 2 | (cy < -cw) << 3 | (cz > cw) << 4 | (cz < -cw) << 5;
+        int mask = (cx > cw * wide) | (cx < -cw * wide) << 1 | (cy > cw) << 2 | (cy < -cw) << 3 | (cz > cw) << 4 | (cz < -cw) << 5;
         out_mask_all &= mask;
     }
     volatile u32 *gxstat = (volatile u32 *)(uintptr_t)0x04000600;
@@ -1263,6 +1277,7 @@ BOOL pc_gpu3d_submit(const R3dLayers *layers) {
         f.opaque += i < s_opaque_n;
         order[f.visible++] = (u16)p->whole;
     }
+    f.near_w *= r3d_side() > 0 ? 0.8f : 1.0f;   /* those cut at the old edge go on */
     f.near_w = f.near_w < 1e-3f || f.near_w > 1e20f ? 1e-3f : f.near_w;
     f.serial = s_swaps;
     f.polys = s_whole[s_whole_build ^ 1];
@@ -1318,7 +1333,9 @@ void pc_gpu3d_render(void) {
     pc_vram_texture_palette(s_tex_pal);
     sort_polys(s_ready_swap & 1);
     for (int i = 0; i < s_ready_n; i++) {
-        raster_poly(&s_ready[s_order[i]], wbuffer, disp3dcnt, i >= s_opaque_n);
+        if (!s_ready[s_order[i]].aside) {
+            raster_poly(&s_ready[s_order[i]], wbuffer, disp3dcnt, i >= s_opaque_n);
+        }
     }
     apply_edges(disp3dcnt, cid, cd);
     apply_fog(disp3dcnt, wbuffer);

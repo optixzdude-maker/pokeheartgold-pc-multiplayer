@@ -59,13 +59,13 @@ disposition des écrans, **F10** fermer/ouvrir le couvercle (veille), **F11**
 plein écran ; fermez la fenêtre pour quitter. Réinitialisation : L+R+Start+Select, comme
 sur la console.
 
-**Zone de réglages** (en bas à droite, à la souris) : volume, vitesse des
+**Zone de réglages** (Échap, à la souris) : volume, vitesse des
 dialogues (`Fast` par défaut), Exp. All (toute l'équipe gagne de l'expérience,
 activé par défaut), plein écran, liste des touches, jeu en ligne. Les choix sont
 gardés dans `config.ini`.
 
 Tout se change dans `config.ini` (touches, manette, raccourcis, vitesse de
-l'avance rapide, plein écran, disposition `large_top` / `stacked` /
+l'avance rapide, plein écran, disposition `one` (une seule image large) / `large_top` / `stacked` /
 `side_by_side`, étirement, taille de fenêtre, filtre d'image).
 
 ### Options de lancement
@@ -128,12 +128,28 @@ language.
 Arrows = D-pad, X/Z/S/A = A/B/X/Y, Q/W = L/R, Enter = Start, Right Shift or
 Backspace = Select, mouse = touch screen. Gamepads use Nintendo positions
 (east = A, south = B). Hotkeys: Tab fast-forward (hold), F8 fast-forward
-toggle, F6 multiplayer, M mute, F12 screenshot, F9 screen layout, F10 lid (sleep), F11
+toggle, F6 multiplayer, M mute, F12 screenshot, F9 screen layout, Esc settings, F10 lid (sleep), F11
 fullscreen; close the window to quit. Soft reset: L+R+Start+Select.
+
+### One wide picture
+
+The game starts in full screen (F11) as **one picture**: the world fills the
+screen and shows more to the left and right than the DS did, battles too, and
+what the touch screen had opens over it when it is needed: the menu at the
+right, the battle's buttons in a row at the bottom, the Bag, team, Pokedex,
+boxes and shops as windows over the blurred world. The buttons and the mouse
+work as before; a **MENU** button appears at the top right while the mouse
+moves. Any window shape from 4:3 to 21:9 is filled without stretching. **F9** goes through the
+other layouts (`[display]`, `screens = one / stacked / side_by_side /
+large_top`). The wider world needs the remastered graphics; with the original
+ones the sides are dark. A room smaller than the picture has black around it.
+`src/platform_pc/one_screen.c` says what goes where, `situation.c` what the
+game is showing.
 
 ### Settings area
 
-At the bottom right, with the mouse:
+**Esc** opens and closes it (with `large_top` it is always at the bottom right),
+with the mouse:
 
 - **Settings**: volume, sound, dialogue speed (**Fast** by default; **Normal** follows
   TEXT SPEED in the game's options), Exp. All, visible wild Pokemon, graphics, full screen.
@@ -150,9 +166,7 @@ the rest of the team half of them. A held Exp. Share then adds nothing.
 Whirlpool, Waterfall and Rock Climb work without a Pokemon that knows them. Fly and
 Flash are in the menu of every Pokemon in the team.
 
-Choices are kept in `config.ini`, where everything else can be set too. With the
-other screen layouts (F9) there is no room for this area: F6 shows it over the
-top screen.
+Choices are kept in `config.ini`, where everything else can be set too. **F6** opens the Online tab.
 
 The area, the Online tab and the messages look like the game's options screen and
 use its font, read from your ROM.

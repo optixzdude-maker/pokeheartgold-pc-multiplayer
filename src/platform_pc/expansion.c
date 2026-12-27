@@ -35,7 +35,7 @@
 #define X_HIDDEN       0xF013
 #define HIDDEN_ONE_IN  10 /* wild Pokemon that have their hidden ability */
 #define PACK_VERSION   2
-#define WILD_PER_MAP   6
+#define WILD_PER_MAP   8
 #define FIRST_SIDE_EFFECT 145
 #define FIRST_COMMAND  1225
 
@@ -298,11 +298,34 @@ int pc_expansion_move_kind(int move) {
     return p != NULL ? *p : 0;
 }
 
+typedef struct {
+    u16 species;
+    u8 form, weight;
+} Home;
+
+typedef struct {
+    u16 map, water, first, count;
+} Habitat;
+
+#include "habitats.inc"
+
+#define COUNT(array) ((int)(sizeof(array) / sizeof((array)[0])))
+
+/* where habitats.txt has it, else where the pack has it */
+static int LegendHome(int species, int map) {
+    for (int i = 0; i < COUNT(sLegendHomes); i++) {
+        if (sLegendHomes[i][0] == species) {
+            return sLegendHomes[i][1];
+        }
+    }
+    return map;
+}
+
 BOOL pc_expansion_legend(int map, int index, int *species, int *level) {
     u32 size = 0;
     const u16 *p = s_count == 0 ? NULL : Find(X_LEGENDS, 0, &size);
     for (u32 i = 0; i < size / 6; i++, p += 3) {
-        if (p[1] == map && index-- == 0) {
+        if (LegendHome(p[0], p[1]) == map && index-- == 0) {
             *species = p[0];
             *level = p[2];
             return TRUE;
@@ -341,10 +364,40 @@ BOOL pc_expansion_fairy_move(int move) {
 
 int pc_new_pokemon(void); /* config_pc.c */
 
-static int WildOfMap(const WildEntry *w, u32 size, int map, int level, BOOL water, int found[WILD_PER_MAP]) {
+typedef struct {
+    int entry, weight; /* in the pack's list */
+} Found;
+
+/* the pack's entry of each of sHomes, -1: it has none */
+static const s16 *HomeEntries(const WildEntry *w, u32 size) {
+    static s16 entries[COUNT(sHomes)];
+    static BOOL made;
+    for (int i = 0; !made && i < COUNT(sHomes); i++) {
+        entries[i] = -1;
+        for (u32 k = 0; k < size / sizeof *w; k++) {
+            if (w[k].species == sHomes[i].species && w[k].form == sHomes[i].form) {
+                entries[i] = (s16)k;
+                break;
+            }
+        }
+    }
+    made = TRUE;
+    return entries;
+}
+
+static const Habitat *HabitatOf(int map, BOOL water) {
+    for (int i = 0; i < COUNT(sHabitats); i++) {
+        if (sHabitats[i].map == map && sHabitats[i].water == (water != 0)) {
+            return &sHabitats[i];
+        }
+    }
+    return NULL;
+}
+
+/* a map without a list of its own: the few whose number, mixed with the map's, comes first */
+static int WildByNumber(const WildEntry *w, u32 size, int map, int level, BOOL water, Found found[WILD_PER_MAP]) {
     u32 best[WILD_PER_MAP];
     int n = 0;
-    /* the few whose number, mixed with the map's, comes first */
     for (u32 i = 0; i < size / sizeof *w; i++) {
         u32 h = ((w[i].species + w[i].form * 4096u) * 2654435761u) ^ ((u32)map * 2246822519u);
         int k;
@@ -365,18 +418,37 @@ static int WildOfMap(const WildEntry *w, u32 size, int map, int level, BOOL wate
             found[m] = found[m - 1];
         }
         best[k] = h;
-        found[k] = (int)i;
+        found[k] = (Found) { (int)i, 1 };
+    }
+    return n;
+}
+
+/* Who lives there (tools/expansion/habitats.txt) and is not too strong for the level.
+   The same for every player: nothing here may depend on more than the map and the level. */
+static int WildOfMap(const WildEntry *w, u32 size, int map, int level, BOOL water, Found found[WILD_PER_MAP]) {
+    const Habitat *habitat = HabitatOf(map, water);
+    const s16 *entries;
+    int n = 0;
+    if (habitat == NULL) {
+        return WildByNumber(w, size, map, level, water, found);
+    }
+    entries = HomeEntries(w, size);
+    for (int i = habitat->first; i < habitat->first + habitat->count && n < WILD_PER_MAP; i++) {
+        if (entries[i] >= 0 && w[entries[i]].level <= level) {
+            found[n++] = (Found) { entries[i], sHomes[i].weight };
+        }
     }
     return n;
 }
 
 BOOL pc_expansion_is_wild(int map, int level, BOOL water, int species) {
     u32 size = 0;
-    int found[WILD_PER_MAP], n;
+    Found found[WILD_PER_MAP];
+    int n;
     const WildEntry *w = s_count == 0 || pc_new_pokemon() <= 0 ? NULL : Find(X_WILD, 0, &size);
     n = w == NULL ? 0 : WildOfMap(w, size, map, level, water, found);
     while (n > 0) {
-        if (w[found[--n]].species == species) {
+        if (w[found[--n].entry].species == species) {
             return TRUE;
         }
     }
@@ -385,16 +457,24 @@ BOOL pc_expansion_is_wild(int map, int level, BOOL water, int species) {
 
 int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form) {
     u32 size = 0;
-    int found[WILD_PER_MAP], n;
+    Found found[WILD_PER_MAP];
+    int n, total = 0, pick;
     const WildEntry *w = s_count == 0 ? NULL : Find(X_WILD, 0, &size);
     if (w == NULL || (int)(random % 100) >= pc_new_pokemon()) {
         return 0;
     }
     n = WildOfMap(w, size, map, level, water, found);
-    if (n == 0) {
+    for (int i = 0; i < n; i++) {
+        total += found[i].weight;
+    }
+    if (total == 0) {
         return 0;
     }
-    w += found[random / 100 % n];
+    pick = (int)(random / 100 % (u32)total);
+    for (n = 0; pick >= found[n].weight; n++) {
+        pick -= found[n].weight;
+    }
+    w += found[n].entry;
     *form = w->form;
     return w->species;
 }

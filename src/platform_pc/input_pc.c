@@ -181,6 +181,18 @@ static void update_touch(int wx, int wy) {
     }
 }
 
+static void next_layout(void) {
+    static const char *const names[PC_LAYOUT_COUNT] = { "stacked", "side_by_side", "large_top", "one" };
+    PcLayout layout = (PcLayout)((pc_gfx_layout() + 1) % PC_LAYOUT_COUNT);
+    pc_gfx_set_layout(layout);
+    pc_config_set("display", "screens", names[layout]);
+}
+
+static void toggle_fullscreen(void) {
+    pc_gfx_toggle_fullscreen();
+    pc_config_set("display", "fullscreen", pc_gfx_fullscreen() ? "1" : "0");
+}
+
 static void apply_speed(void) {
     int ff = pc_config()->fastForwardSpeed;
     pc_os_set_speed((s_ff_held || s_ff_toggled) ? ff : 1);
@@ -261,9 +273,9 @@ bool pc_input_poll(void) {
             int h = key_to_hotkey(ev.key.keysym.sym);
             switch (h) {
             case PC_HOTKEY_QUIT:          keep_running = false; break;
-            case PC_HOTKEY_SWAP_SCREENS:  pc_gfx_set_layout((PcLayout)((pc_gfx_layout() + 1) % PC_LAYOUT_COUNT)); break;
+            case PC_HOTKEY_SWAP_SCREENS:  next_layout(); break;
             case PC_HOTKEY_LID:           s_lid_closed = !s_lid_closed; break;
-            case PC_HOTKEY_FULLSCREEN:    pc_gfx_toggle_fullscreen(); break;
+            case PC_HOTKEY_FULLSCREEN:    toggle_fullscreen(); break;
             case PC_HOTKEY_FAST_FORWARD:  s_ff_held = true; apply_speed(); break;
             case PC_HOTKEY_FAST_FORWARD_TOGGLE:
                 s_ff_toggled = !s_ff_toggled;
@@ -283,7 +295,12 @@ bool pc_input_poll(void) {
                 ui_toggle_online();
                 s_kbd_buttons = 0;   /* the tab takes the keyboard */
                 break;
-            default:                      break;
+            default:
+                if (ev.key.keysym.sym == SDLK_ESCAPE && key_to_buttons(SDLK_ESCAPE) == 0) {
+                    ui_open();
+                    s_kbd_buttons = 0;
+                }
+                break;
             }
             s_kbd_buttons |= key_to_buttons(ev.key.keysym.sym);
             break;
@@ -305,6 +322,7 @@ bool pc_input_poll(void) {
             if (ev.button.button == SDL_BUTTON_LEFT) {
                 s_mouse_down = false;
                 s_touch.touching = false;
+                pc_gfx_touch_end();
             }
             break;
         case SDL_MOUSEMOTION:

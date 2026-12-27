@@ -20,6 +20,9 @@
 #include "communication_core.h"
 #include "comm_state.h"
 #include "wfc_user_info_warning.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 FS_EXTERN_OVERLAY(intro_title);
 FS_EXTERN_OVERLAY(OVY_36);
@@ -138,6 +141,9 @@ void Main_ResetOverlayManager(void) {
 }
 
 static void Main_RunOverlayManager(void) {
+#ifdef PLATFORM_PC
+    pc_situation_frame();
+#endif
     if (gMainOverlayState.overlayManager == NULL) {
         if (gMainOverlayState.queuedMainOverlayTemplate == NULL) {
             return;

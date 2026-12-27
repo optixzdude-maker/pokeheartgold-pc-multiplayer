@@ -36,6 +36,9 @@
 #include "task.h"
 #include "text.h"
 #include "touchscreen.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 // The touch YES/NO buttons of ScrCmd_GetMenuChoice and the touch multichoice list of ScrCmd_MenuExec. Scripts wait
 // for TOUCHSCREEN_CHOICE_MENU_STATE_DONE or for *result != SCRIPT_MENU_RESULT_WAITING.
@@ -175,6 +178,11 @@ void TouchscreenChoiceMenu_SetCallback(SysTask *task, BOOL (*callback)(struct Sc
 
 static void TouchscreenChoiceMenu_Task(SysTask *task, void *taskData) {
     TouchscreenChoiceMenuData *data = taskData;
+#ifdef PLATFORM_PC
+    pc_situation_field_page(data->state >= TOUCHSCREEN_CHOICE_MENU_STATE_SHOW_YES_NO && data->state <= TOUCHSCREEN_CHOICE_MENU_STATE_YES_NO_END ? 1
+        : data->state >= TOUCHSCREEN_CHOICE_MENU_STATE_SHOW_LIST && data->state <= TOUCHSCREEN_CHOICE_MENU_STATE_LIST_WRITE_RESULT          ? 2
+                                                                                                                                            : 0);
+#endif
 
     if (!FieldSystem_TaskIsRunning(data->fieldSystem)) {
         if (data->fieldSystem->startMenuState == 2) {

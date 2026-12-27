@@ -32,6 +32,9 @@
 #include "text.h"
 #include "touchscreen.h"
 #include "yes_no_prompt.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 // Bottom-screen counterpart of the field mart: the item list, the
 // quantity/price panel and the purchase messages, driven by the MartData of the shop task.
@@ -527,6 +530,9 @@ static void TouchMartApp_HandleAction(TouchMartAppData *data, int action) {
 }
 
 static void TouchMartApp_LoadMainTilemap(TouchMartAppData *data, enum TouchMartScreen screen) {
+#ifdef PLATFORM_PC
+    pc_situation_field_page(screen);
+#endif
     void *raw;
     NNSG2dScreenData *screenData;
     switch (screen) {

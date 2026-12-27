@@ -240,7 +240,7 @@ bool     pc_save_flush(void);
 #define PC_SCREEN_H 192
 
 typedef enum { PC_SCREEN_TOP = 0, PC_SCREEN_BOTTOM = 1 } PcScreen;
-typedef enum { PC_LAYOUT_STACKED = 0, PC_LAYOUT_SIDE_BY_SIDE = 1, PC_LAYOUT_LARGE_TOP = 2, PC_LAYOUT_COUNT } PcLayout;
+typedef enum { PC_LAYOUT_STACKED = 0, PC_LAYOUT_SIDE_BY_SIDE = 1, PC_LAYOUT_LARGE_TOP = 2, PC_LAYOUT_ONE = 3, PC_LAYOUT_COUNT } PcLayout;
 
 bool     pc_gfx_init(const char *title, int scale);
 void     pc_gfx_shutdown(void);
@@ -266,6 +266,7 @@ void     pc_gfx_toggle_fullscreen(void);
 void     pc_gfx_set_title(const char *title);
 /* Window pixel -> bottom-screen pixel. Returns false outside the screen. */
 bool     pc_gfx_window_to_touch(int wx, int wy, uint16_t *tx, uint16_t *ty);
+void     pc_gfx_touch_end(void);
 bool     pc_gfx_window_to_ui(int wx, int wy, int *x, int *y);   /* settings area (ui_pc.c) */
 bool     pc_gfx_fullscreen(void);
 void     pc_gfx_on_resize(void);

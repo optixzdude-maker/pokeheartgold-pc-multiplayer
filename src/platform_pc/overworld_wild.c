@@ -19,6 +19,7 @@
 #include "constants/maps.h"
 #include "constants/field/map_load.h"
 #include "constants/movements.h"
+#include "constants/sndseq.h"
 #include "constants/species.h"
 
 #include "field_system.h"
@@ -38,6 +39,8 @@
 #include "player_data.h"
 #include "pokemon.h"
 #include "script_pokemon_util.h"
+#include "sound_playback.h"
+#include "sound_playback_internal.h"
 #include "sys_flags.h"
 
 #include "expansion.h"
@@ -54,6 +57,7 @@
 #define SPAWN_Z      7
 #define HIDE_TILES   13
 #define SHOW_TILES   11
+#define HEAR_TILES   6     /* a shiny one is on the screen */
 #define TRY_EVERY    30    /* frames */
 #define LIFE         2400  /* frames, half of it by chance */
 #define RECREATE     4     /* frames between removing an object and creating one with its id */
@@ -80,6 +84,7 @@ typedef struct {
     BOOL water;
     int age, wait, untilTold, steps;
     int objectWait;
+    BOOL heard;        /* the sound of a shiny one */
     /* what it is */
     u16 species, item;
     u8 form, gender, shiny, level;
@@ -453,6 +458,7 @@ static void TryNew(FieldSystem *fieldSystem) {
     w->wait = 60;
     w->steps = 0;
     w->untilTold = 0;
+    w->heard = FALSE;
     w->item = GetMonData(&w->mon, MON_DATA_HELD_ITEM, NULL);
     w->form = GetMonData(&w->mon, MON_DATA_FORM, NULL);
     w->gender = GetMonData(&w->mon, MON_DATA_GENDER, NULL);
@@ -531,6 +537,10 @@ void PcWild_Update(FieldSystem *fieldSystem) {
                 CreateObject(fieldSystem, w);
             }
             continue;
+        }
+        if (w->shiny && !w->heard && IsHere(fieldSystem, w, HEAR_TILES)) {
+            w->heard = TRUE;
+            PlaySE_SetVolume(SEQ_SE_PL_KIRAKIRA, 80);
         }
         if (!IsFree(object)) {
             continue;

@@ -15,6 +15,9 @@
 #include "screen_fade.h"
 #include "sys_task_api.h"
 #include "systask_environment.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 FS_EXTERN_OVERLAY(OVY_27);
 FS_EXTERN_OVERLAY(touch_save_app);
@@ -235,6 +238,9 @@ static void BottomScreenApps_UnloadApp(BottomScreenAppManager *manager) {
 
 static void Task_BottomScreenApps(SysTask *task, void *env) {
     BottomScreenAppManager *manager = env;
+#ifdef PLATFORM_PC
+    pc_situation_field_app(manager->appId);
+#endif
     switch (manager->state) {
     case BOTTOM_SCREEN_APP_STATE_INIT:
         BottomScreenApps_InitApp(manager);

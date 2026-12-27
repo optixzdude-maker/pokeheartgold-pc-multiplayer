@@ -67,6 +67,7 @@
 #include "vram_transfer_manager.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/field_sun.h"
+#include "platform_pc/shiny_sparkle.h"
 #endif
 
 enum FieldMapInitState {
@@ -624,6 +625,9 @@ static void FieldMap_Render3D(FieldSystem *fieldSystem) {
     PcField_Draw(PC_DRAW_SPRITE);
 #endif
     BillboardLists_Draw();
+#ifdef PLATFORM_PC
+    PcSparkle_Draw(fieldSystem);
+#endif
 
     // Same here.
     MIi_CpuCopyFast((u32 *)&projMtx, (u32 *)&NNS_G3dGlb.projMtx, sizeof(MtxFx44));

@@ -516,6 +516,10 @@ static BOOL OptionsApp_Setup(OptionsApp_Data *data) {
 static BOOL OptionsApp_Free(OptionsApp_Data *data) {
     switch (data->setupAndFreeState) {
     case 0:
+#ifdef PLATFORM_PC
+        // The DS stops this one frame later: until then it read the freed background data.
+        Main_SetVBlankIntrCB(NULL, NULL);
+#endif
         GF_DestroyVramTransferManager();
         OptionsApp_FreeWindows(data);
 

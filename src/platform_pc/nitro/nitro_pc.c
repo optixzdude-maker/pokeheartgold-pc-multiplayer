@@ -11,6 +11,7 @@
 #include "gpu3d_pc.h"
 #include "snd_pc.h"
 #include "vram_pc.h"
+#include "../situation.h"
 
 #include <stdio.h>
 
@@ -321,6 +322,7 @@ static void render_frame(u32 frame) {
         memset(pc_gfx_framebuffer(PC_SCREEN_BOTTOM), 0, PC_SCREEN_W * PC_SCREEN_H * 4);
     }
     pc_hw_set_vcount(0);
+    pc_situation_log(frame);
     dump_frame(frame);
     /* While fast-forwarding, only some frames reach the window: the screen
      * keeps a normal refresh rate while game time runs faster. */

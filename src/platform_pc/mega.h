@@ -12,6 +12,8 @@
 /* The move menu of a player: call when it opens, then every frame while it waits.
  * PcMegaMenu_Answer adds the choice to the answer. */
 void PcMegaMenu_Open(BattleSystem *battleSystem, int battlerId, int monIndex);
+/* What START does is said in the text box. */
+BOOL PcMegaMenu_IsOffered(void);
 void PcMegaMenu_Update(BattleSystem *battleSystem);
 u32 PcMegaMenu_Answer(int battlerId, u32 input);
 

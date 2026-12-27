@@ -203,7 +203,13 @@ static void drag_volume(int x) {
     pc_audio_set_muted(false);
 }
 
+static const UiRect k_quit = { 190, 171, 60, 20 };
+
 static void click_settings(int x, int y) {
+    if (ui_inside(&k_quit, x, y)) {
+        SDL_Event quit = { .type = SDL_QUIT };
+        SDL_PushEvent(&quit);
+    }
     if (ui_inside(&k_slider, x, y)) {
         s_on_slider = true;
         drag_volume(x);
@@ -216,7 +222,10 @@ static void click_settings(int x, int y) {
         if (on_switch(ROW_SOUND, i, x, y)) pc_audio_set_muted(i == 1);
         if (on_switch(ROW_EXP, i, x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
         if (on_switch(ROW_WILD, i, x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
-        if (on_switch(ROW_FULL, i, x, y) && pc_gfx_fullscreen() != (i == 0)) pc_gfx_toggle_fullscreen();
+        if (on_switch(ROW_FULL, i, x, y) && pc_gfx_fullscreen() != (i == 0)) {
+            pc_gfx_toggle_fullscreen();
+            pc_config_set("display", "fullscreen", i == 0 ? "1" : "0");
+        }
     }
 }
 
@@ -259,7 +268,8 @@ static void draw_settings(uint32_t *fb) {
     for (int i = 0; i < 2; i++) {
         ui_button(fb, &k_graphics[i], k_graphics_names[i], r3d_on() == (i == 1) ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
-    ui_print(fb, 8, 173, s_pack ? "Expansion pack: installed" : "New Pokemon: run get-expansion", 99, UI_WHITE);
+    ui_print(fb, 8, 173, s_pack ? "Expansion pack: installed" : "New Pokemon: get-expansion", 99, UI_WHITE);
+    ui_button(fb, &k_quit, "QUIT", UI_BUTTON_GREY);
     for (int i = 0; i < ROW_COUNT; i++) {
         if (ui_hover(0, ROW_Y(i), PC_SCREEN_W, ROW_H)) ui_red_frame(fb, 0, ROW_Y(i) - 2, PC_SCREEN_W, ROW_H + 4);
     }
@@ -506,6 +516,10 @@ void ui_toggle_online(void) {
     }
 }
 
+void ui_open(void) {
+    s_open = pc_gfx_layout() != PC_LAYOUT_LARGE_TOP;
+}
+
 static void press(int x, int y) {
     if (y < TAB_H) {
         s_waiting = NULL;
@@ -553,6 +567,10 @@ bool ui_event(const SDL_Event *ev) {
         if (!shown() || !pc_gfx_window_to_ui(ev->button.x, ev->button.y, &x, &y)) {
             mp_ui_set_typing(false);   /* back to the game */
             s_waiting = NULL;
+            if (ui_over_top() && pc_gfx_layout() == PC_LAYOUT_ONE) {
+                s_open = false;   /* that click only closes the area */
+                return true;
+            }
             return false;
         }
         s_pressed = true;

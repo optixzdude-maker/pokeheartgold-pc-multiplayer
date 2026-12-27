@@ -45,6 +45,8 @@ bool ui_hover(int x, int y, int w, int h);
 bool ui_event(const SDL_Event *ev);
 /* F6: goes to the Online tab, ready to type; again: back to the game. */
 void ui_toggle_online(void);
+/* Esc: the area over the game, where it is not always shown. */
+void ui_open(void);
 /* The area must be drawn over the top screen (layouts without room for it). */
 bool ui_over_top(void);
 void ui_draw(uint32_t *fb);

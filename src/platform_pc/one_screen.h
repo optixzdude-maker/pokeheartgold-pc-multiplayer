@@ -1,0 +1,39 @@
+/* one_screen.h - both DS screens as one wide picture: the world fills it, and
+ * what the touch screen shows is put over it where it is needed. gfx_pc.c draws
+ * the pieces and turns clicks on them back into touches. */
+#ifndef PHG_ONE_SCREEN_H
+#define PHG_ONE_SCREEN_H
+
+#include <stdbool.h>
+
+#define PC_PIECES 24
+
+/* A part of a DS screen and where it goes. The picture is 192 units high, as a
+ * DS screen, and as wide as the window's shape gives. */
+typedef struct {
+    int   screen;             /* 0 top, 1 touch screen, -1 only a colour */
+    float sx, sy, sw, sh;     /* in DS pixels */
+    float x, y, w, h;         /* in units */
+    float round;              /* radius of the corners, units */
+    float alpha;              /* 0..1 */
+    bool  shadow;
+    unsigned colour;          /* of -1: r | g << 8 | b << 16 */
+} PcPiece;
+
+typedef struct {
+    bool     world;           /* the top screen fills the picture, wider than on the DS */
+    unsigned side_layers;     /* its backgrounds that go on at the sides: r3d_set_side_layers */
+    int      side_last;
+    float    dim;             /* what is behind the pieces: 0 as it is, 1 black */
+    int      count;
+    PcPiece  piece[PC_PIECES];/* the last ones in front */
+} PcPicture;
+
+/* What to show now in a picture so wide. Once per frame. */
+void pc_one_screen(float width, PcPicture *out);
+/* The mouse was used in the last seconds. */
+bool pc_gfx_mouse_awake(void);
+/* gfx_pc.c asks this function. */
+void pc_gfx_set_one_screen(void (*choose)(float width, PcPicture *out));
+
+#endif /* PHG_ONE_SCREEN_H */

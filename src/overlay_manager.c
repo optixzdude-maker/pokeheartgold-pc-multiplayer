@@ -1,6 +1,10 @@
 #include "overlay_manager.h"
 
 #include "poke_overlay.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#include "platform_pc/situation_apps.h"
+#endif
 
 OverlayManager *OverlayManager_New(const OverlayManagerTemplate *template, void *args, enum HeapID heapID) {
     OverlayManager *ret;
@@ -42,7 +46,20 @@ void *OverlayManager_GetArgs(OverlayManager *man) {
     return man->args;
 }
 
+#ifdef PLATFORM_PC
+static BOOL OverlayManager_RunApp(OverlayManager *man);
+
 BOOL OverlayManager_Run(OverlayManager *man) {
+    pc_situation_run_app(man);
+    BOOL done = OverlayManager_RunApp(man);
+    pc_situation_ran();
+    return done;
+}
+
+static BOOL OverlayManager_RunApp(OverlayManager *man) {
+#else
+BOOL OverlayManager_Run(OverlayManager *man) {
+#endif
     switch (man->exec_state) {
     case 0:
         if (man->template.ovy_id != FS_OVERLAY_ID_NONE) {

@@ -55,6 +55,9 @@
 #include "touchscreen.h"
 #include "vram_transfer_manager.h"
 #include "wireless_status_icon.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 // The evolution scene: the old and the new Pokemon's pictures flash and swap scale while particles play, then the
 // Pokemon's data is updated and any moves it learns at its new level are taught.
@@ -691,6 +694,9 @@ void EvolutionScene_Delete(EvolutionTaskData *data) {
 }
 
 static void EvolutionScene_Run(EvolutionTaskData *data) {
+#ifdef PLATFORM_PC
+    pc_situation_show(PC_AT_EVOLUTION);
+#endif
     if (data->scaleOscillation) {
         if ((data->scaleOscillation & 1) == 0) {
             Pokepic_AddAttr(data->oldPokepic, POKEPIC_AFFINEW, -data->scaleStep);
