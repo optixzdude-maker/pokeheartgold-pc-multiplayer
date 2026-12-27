@@ -60,6 +60,7 @@ static int BattleSystem_GetBattlerIDBySide(BattleSystem *battleSystem, BattleCon
 static void BattlerSetAbility(BattleContext *ctx, u8 battlerID, int ability);
 static void BattlerSetItem(BattleContext *ctx, u8 battlerId, u16 item);
 #ifdef PLATFORM_PC
+#include "platform_pc/battle_wide.h"
 #include "platform_pc/expansion.h"
 #include "platform_pc/mp/mp_coop.h"
 #include "platform_pc/new_moves.h"
@@ -6336,6 +6337,9 @@ static void Task_GetExp(SysTask *task, void *inData) {
 
         BattleSystem_SetHpBarPriority(data->battleSystem, 1);
 
+#ifdef PLATFORM_PC
+        pc_battle_wide_stats(TRUE);
+#endif
         LoadUserFrameGfx1Tiles(bgConfig, 2, 1, 0, HEAP_ID_BATTLE);
         PaletteData_LoadNarc(palette, NARC_a_0_3_8, GetUserFrameGfx1PaletteMember(), HEAP_ID_BATTLE, PLTTBUF_MAIN_BG, 0x20, 8 * 0x10);
         AddWindowParameterized(bgConfig, window, GF_BG_LYR_MAIN_2, 0x11, 0x7, 14, 12, 11, 9 + 1);
@@ -6413,6 +6417,9 @@ static void Task_GetExp(SysTask *task, void *inData) {
         if (data->ctx->selectedMonIndex[expBattler] != slot) {
             BattleSystem_UnloadLevelUpNameplate(data->battleSystem, data);
         }
+#ifdef PLATFORM_PC
+        pc_battle_wide_stats(FALSE);
+#endif
 
         Heap_Free(data->ctx->prevLevelStats);
         data->state = STATE_GET_EXP_CHECK_LEARN_MOVE;

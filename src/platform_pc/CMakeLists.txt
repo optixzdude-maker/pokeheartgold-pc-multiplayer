@@ -20,6 +20,7 @@ add_library(phg_platform STATIC
     save_pc.c
     gfx_pc.c
     render3d.c
+    battle_wide.c
     png_pc.c
     audio_pc.c
     log_pc.c
@@ -29,6 +30,7 @@ add_library(phg_platform STATIC
     mp/mp_client.c
     mp/mp_ui.c
     ui_pc.c
+    wide_ui.c
     situation.c
 )
 target_include_directories(phg_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -213,12 +215,20 @@ add_executable(pokeheartgold
     situation_apps.c
     shiny_sparkle.c
     one_screen.c
+    wide_battle.c
+    wide_menu.c
+    wide_menu_items.c
+    wide_menu_party.c
+    wide_menu_battle.c
+    wide_menu_field.c
+    wide_chosen.c
     new_dex.c
     new_evolutions.c
     new_moves.c
     new_trainers.c
     mega.c
     field_sun.c
+    weather_pc.c
     overworld_wild.c
     autosave.c
     powers.c

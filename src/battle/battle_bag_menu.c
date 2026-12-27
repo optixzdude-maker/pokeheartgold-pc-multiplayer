@@ -44,6 +44,7 @@
 #include "touchscreen.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/situation.h"
+#include "platform_pc/wide_menu.h"
 #endif
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
@@ -242,6 +243,44 @@ enum {
     BATTLE_BAG_STATE_EXIT,
 };
 
+#ifdef PLATFORM_PC
+// The wide picture has the items in two rows of three (platform_pc/wide_menu_battle.c).
+static const DpadMenuBox sWideItemListBoxes[] = {
+    { 8,   16,  120, 48,  0,        3, 0, 1 },
+    { 136, 16,  248, 48,  1,        4, 0, 2 },
+    { 8,   64,  120, 96,  2,        5, 1, 2 },
+    { 136, 64,  248, 96,  0,        6, 3, 4 },
+    { 8,   112, 120, 144, 1,        6, 3, 5 },
+    { 136, 112, 248, 144, 2,        6, 4, 5 },
+    { 224, 160, 248, 184, 0x80 | 5, 6, 6, 6 },
+};
+
+static const DpadMenuBox *BattleBagMenu_GetItemListBoxes(void) {
+    return pc_wide_menus() ? sWideItemListBoxes : gBattleBagPageCursorBoxes[BATTLE_BAG_PAGE_ITEM_LIST];
+}
+
+// What the wide picture tells about the item under the cursor.
+static void BattleBagMenu_UpdateWidePicture(BattleBagMenu *menu) {
+    static u16 sItem;
+    int position = menu->cursor != NULL ? BattleDpadCursor_GetPosition(menu->cursor) : 6;
+    u16 item = menu->page == BATTLE_BAG_PAGE_ITEM_LIST && position < 6 ? BattleBagMenu_GetItemOnPage(menu, position) : ITEM_NONE;
+
+    g_pc_battle_bag.plain = menu->context->isTutorial || menu->state == BATTLE_BAG_STATE_CLOSE_MESSAGE
+        || menu->state == BATTLE_BAG_STATE_WAIT_MESSAGE || menu->state == BATTLE_BAG_STATE_WAIT_MESSAGE_INPUT;
+    if (item == sItem) {
+        return;
+    }
+    sItem = item;
+    pc_wide_lines(g_pc_battle_bag.about, NULL, 0);
+    if (item != ITEM_NONE) {
+        String *string = String_New(130, menu->context->heapID);
+        GetItemDescIntoString(string, item, (enum HeapID)(u16)menu->context->heapID);
+        pc_wide_lines(g_pc_battle_bag.about, string->data, string->size);
+        String_Delete(string);
+    }
+}
+#endif
+
 static void BattleBagMenu_Task(SysTask *task, void *data) {
     BattleBagMenu *menu = data;
     int state = menu->state;
@@ -297,6 +336,9 @@ static void BattleBagMenu_Task(SysTask *task, void *data) {
     }
     BattleBagMenu_UpdateButtonAnim(menu);
     SpriteSystem_DrawSprites(menu->spriteManager);
+#ifdef PLATFORM_PC
+    BattleBagMenu_UpdateWidePicture(menu);
+#endif
 }
 
 static int BattleBagMenu_Setup(BattleBagMenu *menu) {
@@ -378,6 +420,9 @@ static int BattleBagMenu_HandleItemListInput(BattleBagMenu *menu) {
     if (input == TOUCH_MENU_NO_INPUT) {
         int wasActive = BattleDpadCursor_IsActive(menu->cursor);
         int prevPosition = BattleDpadCursor_GetPosition(menu->cursor);
+#ifdef PLATFORM_PC
+        menu->cursor->boxes = BattleBagMenu_GetItemListBoxes();
+#endif
         input = BattleDpadCursor_HandleInput(menu->cursor);
         int position = BattleDpadCursor_GetPosition(menu->cursor);
         if (input == BATTLE_DPAD_INPUT_CANCEL) {
@@ -385,6 +430,17 @@ static int BattleBagMenu_HandleItemListInput(BattleBagMenu *menu) {
         } else if (wasActive == 1 && prevPosition == position) {
             // left/right against the edge of the item grid turns the page
             u32 keys = gSystem.newAndRepeatedKeys;
+#ifdef PLATFORM_PC
+            if (pc_wide_menus()) {
+                if ((keys & PAD_KEY_LEFT) && (position == 0 || position == 3)) {
+                    input = 7;
+                }
+                if ((keys & PAD_KEY_RIGHT) && (position == 2 || position == 5)) {
+                    input = 8;
+                }
+                keys = 0;
+            }
+#endif
             if ((keys & PAD_KEY_LEFT) && (position == 0 || position == 2 || position == 4)) {
                 input = 7;
             }
@@ -916,10 +972,16 @@ static void BattleBagMenu_PrintItemName(BattleBagMenu *menu, int slot, int entry
     u32 x;
 
     FillWindowPixelBuffer(&windows[window], 0);
+#ifdef PLATFORM_PC
+    pc_wide_name(g_pc_item_menu.name[entry], NULL, 0);
+#endif
     if (menu->pocketItems[menu->pocket][slot].id != ITEM_NONE) {
         string = NewString_ReadMsgData(menu->msgData, gBattleBagItemEntryMsgIds[entry].name);
         BufferItemName(menu->msgFormat, 0, menu->pocketItems[menu->pocket][slot].id);
         StringExpandPlaceholders(menu->msgFormat, menu->string, string);
+#ifdef PLATFORM_PC
+        pc_wide_name(g_pc_item_menu.name[entry], menu->string->data, menu->string->size);
+#endif
         width = FontID_String_GetWidth(fontId, menu->string, 0);
         x = (GetWindowWidth(&windows[window]) * 8 - width) / 2;
         ((AddTextPrinterWithColorFunc)AddTextPrinterParameterizedWithColor)(&windows[window], fontId, menu->string, x, 7, TEXT_SPEED_NOTRANSFER, color, NULL);
@@ -1298,6 +1360,11 @@ static void BattleBagMenu_FreeCursor(BattleBagMenu *menu) {
 
 static void BattleBagMenu_SetPageCursor(BattleBagMenu *menu, int page) {
     BattleDpadCursor_SetBoxes(menu->cursor, gBattleBagPageCursorBoxes[page]);
+#ifdef PLATFORM_PC
+    if (page == BATTLE_BAG_PAGE_ITEM_LIST) {
+        menu->cursor->boxes = BattleBagMenu_GetItemListBoxes();
+    }
+#endif
     switch (page) {
     case BATTLE_BAG_PAGE_POCKET_MENU:
         BattleDpadCursor_SetPosition(menu->cursor, menu->pocket);

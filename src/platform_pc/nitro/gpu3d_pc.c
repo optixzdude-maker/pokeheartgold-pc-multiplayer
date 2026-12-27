@@ -433,7 +433,7 @@ static void swap_buffers(u32 param) {
     s_whole_build ^= 1;
     s_whole_n[s_whole_build] = 0;
     s_scene_ready = s_scene_build;
-    s_scene_build.sun = 0;
+    s_scene_build.sun = s_scene_build.field = 0;
 }
 
 static void box_test(const u32 *p) {
@@ -747,6 +747,7 @@ void pc_gpu3d_reset(void) {
     s_whole_n[0] = s_whole_n[1] = 0;
     s_tag = R3D_OTHER;
     s_scene_build.sun = s_scene_ready.sun = 0;
+    s_scene_build.field = s_scene_ready.field = 0;
     r3d_cancel();
     s_have_frame = FALSE;
     s_pending_addr = 0;

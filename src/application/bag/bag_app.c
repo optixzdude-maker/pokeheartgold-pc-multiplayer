@@ -49,6 +49,10 @@
 #include "wireless_status_icon.h"
 #include "yes_no_prompt.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_menu.h"
+#endif
+
 // Bag application: entry points, input states, item actions (use, trash, register, give, sell),
 // sub-screen layouts, 3D bag model and camera, windows.
 
@@ -59,6 +63,44 @@ enum BagAppNavDirection {
     BAG_NAV_LEFT,
     BAG_NAV_RIGHT,
 };
+
+#ifdef PLATFORM_PC
+// The wide picture has the items in two rows of three (platform_pc/wide_menu_items.c).
+static const u8 sWideButtonNav[][4] = {
+    { 16, 8,  7,  1  },
+    { 16, 8,  0,  2  },
+    { 16, 8,  1,  3  },
+    { 16, 9,  2,  4  },
+    { 16, 9,  3,  5  },
+    { 16, 10, 4,  6  },
+    { 16, 10, 5,  7  },
+    { 16, 10, 6,  0  },
+    { 17, 11, 14, 9  },
+    { 17, 12, 8,  10 },
+    { 17, 13, 9,  15 },
+    { 8,  16, 14, 12 },
+    { 9,  16, 11, 13 },
+    { 10, 16, 12, 15 },
+    { 11, 17, 16, 16 },
+    { 11, 17, 16, 16 },
+    { 13, 17, 16, 16 },
+};
+
+static const u8 sWideMoveNav[][4] = {
+    { 16, 11, 14, 9  },
+    { 16, 12, 8,  10 },
+    { 16, 13, 9,  15 },
+    { 8,  16, 14, 12 },
+    { 9,  16, 11, 13 },
+    { 10, 16, 12, 15 },
+    { 11, 8,  16, 16 },
+    { 11, 8,  16, 16 },
+    { 13, 8,  16, 16 },
+};
+
+#define gBagAppButtonNavTable (pc_wide_menus() ? sWideButtonNav : gBagAppButtonNavTable)
+#define gBagAppMoveNavTable   (pc_wide_menus() ? sWideMoveNav : gBagAppMoveNavTable)
+#endif
 
 enum {
     BAG_STATE_WAIT_FADE_IN,
@@ -556,6 +598,9 @@ static void BagApp_LoadBgGraphics(BagApp *app) {
 }
 
 void BagApp_LoadInfoPanelTilemap(BagApp *app, int mode) {
+#ifdef PLATFORM_PC
+    g_pc_item_menu.move = mode != 1;
+#endif
     if (mode == 1) {
         GfGfxLoader_LoadScrnData(NARC_a_0_1_5, 0x36, app->bgConfig, GF_BG_LYR_MAIN_2, 0, 0, FALSE, HEAP_ID_6);
     } else {
@@ -1469,6 +1514,11 @@ static void BagApp_SetupItemMenu(BagApp *app) {
             app->itemActions[i] = gItemActionFuncs[choices.actions[i]];
         }
     }
+#ifdef PLATFORM_PC
+    for (i = 0; i < 5; i++) {
+        g_pc_item_menu.action[i] = choices.actions[i] != BAG_ITEM_ACTION_NONE;
+    }
+#endif
     BagApp_PrintItemSelectedMessage(app, choices.actions, 5);
     BagApp_DrawItemMenu(app, choices.actions);
     Heap_Free(itemData);
@@ -1476,6 +1526,11 @@ static void BagApp_SetupItemMenu(BagApp *app) {
 
 static void BagApp_DrawItemMenu(BagApp *app, const u8 *actions) {
     app->menuCursor = 0;
+#ifdef PLATFORM_PC
+    while (pc_wide_menus() && app->menuCursor < 4 && actions[app->menuCursor] == BAG_ITEM_ACTION_NONE) {
+        app->menuCursor++;
+    }
+#endif
     BagApp_SetCursorPosition(app, gItemMenuCursorButtons[app->menuCursor]);
     BagApp_ShowItemMenuSprites(app, actions);
     BagApp_PrintItemMenuLabel(&app->dynWindows[13], app->menuStrings, actions[0]);
@@ -1483,6 +1538,20 @@ static void BagApp_DrawItemMenu(BagApp *app, const u8 *actions) {
     BagApp_PrintItemMenuLabel(&app->dynWindows[15], app->menuStrings, actions[2]);
     BagApp_PrintItemMenuLabel(&app->dynWindows[16], app->menuStrings, actions[3]);
 }
+
+#ifdef PLATFORM_PC
+// All choices in one row: LEFT and RIGHT go to the next one there is.
+static u32 BagApp_GetWideItemMenuCursor(u32 from) {
+    int step = gSystem.newKeys & PAD_KEY_LEFT ? 4 : gSystem.newKeys & PAD_KEY_RIGHT ? 1 : 0;
+    u32 next = from;
+    if (step != 0) {
+        do {
+            next = (next + step) % 5;
+        } while (next != from && !g_pc_item_menu.action[next]);
+    }
+    return next;
+}
+#endif
 
 static int BagApp_HandleItemMenuInput(BagApp *app) {
     u32 old = app->menuCursor, next = old;
@@ -1497,6 +1566,11 @@ static int BagApp_HandleItemMenuInput(BagApp *app) {
     } else if (gSystem.newKeys & PAD_KEY_RIGHT) {
         next = gBagAppItemMenuNavTable[old][BAG_NAV_RIGHT];
     }
+#ifdef PLATFORM_PC
+    if (pc_wide_menus()) {
+        next = BagApp_GetWideItemMenuCursor(old);
+    }
+#endif
     if (next != old) {
         app->menuCursor = next;
         BagApp_SetCursorPosition(app, gItemMenuCursorButtons[next]);
@@ -2724,6 +2798,9 @@ static void BagApp_LoadSubScreenLayout(BagApp *app, u32 layout, int count, int s
     void *buffer;
 
     GF_ASSERT(layout <= 4);
+#ifdef PLATFORM_PC
+    g_pc_item_menu.page = layout;
+#endif
     switch (layout) {
     case 0:
         buffer = GfGfxLoader_GetScrnData(NARC_a_0_1_5, 0x2B, FALSE, &screen, HEAP_ID_6);

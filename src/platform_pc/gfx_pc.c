@@ -15,9 +15,11 @@
  */
 #include "platform_pc.h"
 #include "mp/mp_ui.h"
+#include "battle_wide.h"
 #include "one_screen.h"
 #include "render3d.h"
 #include "ui_pc.h"
+#include "wide_ui.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -139,7 +141,7 @@ static const char *k_piece_fs =
     "out vec4 o_color;\n"
     "uniform sampler2D u_screen;\n"
     "uniform vec4 u_from;\n"
-    "uniform vec2 u_px, u_scale;\n"
+    "uniform vec2 u_px, u_scale, u_size;\n"
     "uniform int u_mode;\n"                    /* 0 nearest, 1 sharp, 2 smooth, 5 a shadow, 6 a blurred picture */
     "uniform float u_round, u_alpha, u_soft;\n"
     "uniform vec3 u_colour;\n"
@@ -156,13 +158,13 @@ static const char *k_piece_fs =
     "        o_color = vec4(sum / 25.0 * u_alpha, 1.0);\n"
     "        return;\n"
     "    }\n"
-    "    vec2 t = clamp(v_texel, u_from.xy + 0.5, u_from.xy + u_from.zw - 0.5);\n"
+    "    vec2 to = u_from.xy + u_from.zw, t = clamp(v_texel, min(u_from.xy, to) + 0.5, max(u_from.xy, to) - 0.5);\n"   /* sw < 0: mirrored */
     "    if (u_mode == 0) t = floor(t) + 0.5;\n"
     "    else if (u_mode != 2) {\n"
     "        vec2 k = max(u_scale, vec2(1.0)), c = fract(t) - 0.5, r = 0.5 - 0.5 / k;\n"
     "        t = floor(t) + (c - clamp(c, -r, r)) * k + 0.5;\n"
     "    }\n"
-    "    vec4 c = texture(u_screen, t / vec2(256.0, 192.0));\n"
+    "    vec4 c = texture(u_screen, t / u_size);\n"
     "    o_color = vec4(c.rgb, c.a * a);\n"
     "}\n";
 
@@ -174,6 +176,8 @@ static void    (*s_one_screen)(float width, PcPicture *out);
 static PcPicture s_picture;
 static float     s_wide = 256, s_unit = 1, s_left, s_above;   /* units, window pixels per unit, the picture's corner */
 static int       s_held = -1;     /* the piece where the finger went down */
+static int       s_held_zone;     /* on the canvas: where */
+static GLuint    s_canvas_tex;
 
 static int s_filter = PC_FILTER_SHARP;
 static const char *const k_filter_names[PC_FILTER_COUNT] = { "nearest", "sharp", "smooth", "scanlines", "lcd" };
@@ -188,6 +192,10 @@ int pc_gfx_filter(void) {
 
 const char *pc_gfx_filter_name(int filter) {
     return filter >= 0 && filter < PC_FILTER_COUNT ? k_filter_names[filter] : "?";
+}
+
+float pc_gfx_picture_width(void) {
+    return s_wide;
 }
 
 static bool load_gl(void) {
@@ -480,7 +488,7 @@ static void draw_piece(const PcPiece *p, int mode, float soft, int dw, int dh, f
     p_glUniform4f(p_glGetUniformLocation(s_piece_prog, "u_from"), p->sx, p->sy, p->sw, p->sh);
     p_glUniform4f(p_glGetUniformLocation(s_piece_prog, "u_at"), 2 * x / (float)dw - 1, 1 - 2 * y / (float)dh, 2 * w / (float)dw, 2 * h / (float)dh);
     p_glUniform2f(p_glGetUniformLocation(s_piece_prog, "u_px"), w, h);
-    p_glUniform2f(p_glGetUniformLocation(s_piece_prog, "u_scale"), p->w * u / p->sw, p->h * u / p->sh);
+    p_glUniform2f(p_glGetUniformLocation(s_piece_prog, "u_scale"), SDL_fabsf(p->w * u / p->sw), SDL_fabsf(p->h * u / p->sh));
     p_glUniform1f(p_glGetUniformLocation(s_piece_prog, "u_round"), p->round * u);
     p_glUniform1f(p_glGetUniformLocation(s_piece_prog, "u_soft"), soft);
     p_glUniform1f(p_glGetUniformLocation(s_piece_prog, "u_alpha"), p->alpha);
@@ -489,9 +497,15 @@ static void draw_piece(const PcPiece *p, int mode, float soft, int dw, int dh, f
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
+/* The size of the texture that the next pieces are parts of. */
+static void piece_size(float w, float h) {
+    p_glUniform2f(p_glGetUniformLocation(s_piece_prog, "u_size"), w, h);
+}
+
 static void use_pieces(int dw, int dh) {
     glViewport(0, 0, dw, dh);
     p_glUseProgram(s_piece_prog);
+    piece_size(PC_SCREEN_W, PC_SCREEN_H);
     p_glBindVertexArray(s_vao);
     p_glActiveTexture(GL_TEXTURE0);
     glEnable(GL_BLEND);
@@ -584,8 +598,15 @@ static void present_one(int dw, int dh, float ky) {
             PcPiece wide = all;
             float cut = PC_SCREEN_H * (1 - PC_SCREEN_W / s_wide);
             wide.x = 0, wide.w = s_wide, wide.sy = cut / 2, wide.sh = PC_SCREEN_H - cut;
-            draw_piece(&wide, 2, 0, dw, dh, ky);
-            if (one_colour(s_fb[0]) == 0) {
+            if (picture->side_layers & PC_WIDE_SPRITES) {   /* the way into a battle: it goes on mirrored */
+                wide = (PcPiece){ .sx = side, .sw = -side - 1, .sh = PC_SCREEN_H, .w = side + 1, .h = PC_SCREEN_H, .alpha = 1 };
+                draw_piece(&wide, mode, 0, dw, dh, ky);
+                wide.sx = PC_SCREEN_W + 1, wide.x = side + PC_SCREEN_W - 1;
+                draw_piece(&wide, mode, 0, dw, dh, ky);
+            } else {
+                draw_piece(&wide, 2, 0, dw, dh, ky);
+            }
+            if (one_colour(s_fb[0]) == 0 && !(picture->side_layers & PC_WIDE_SPRITES)) {
                 PcPiece dark = wide;
                 dark.alpha = 0.8f;
                 draw_piece(&dark, 5, 0, dw, dh, ky);
@@ -615,6 +636,21 @@ static void present_one(int dw, int dh, float ky) {
         }
         if (p->screen < 0) {
             draw_piece(p, 5, 0, dw, dh, ky);
+            continue;
+        }
+        if (p->screen == PC_PIECE_CANVAS) {
+            if (s_canvas_tex == 0) {
+                glGenTextures(1, &s_canvas_tex);
+                glBindTexture(GL_TEXTURE_2D, s_canvas_tex);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, WIDE_W, WIDE_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+            }
+            glBindTexture(GL_TEXTURE_2D, s_canvas_tex);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, WIDE_W, WIDE_H, GL_RGBA, GL_UNSIGNED_BYTE, wide_canvas());
+            piece_size(WIDE_W, WIDE_H);
+            draw_piece(p, mode, 0, dw, dh, ky);
+            piece_size(PC_SCREEN_W, PC_SCREEN_H);
             continue;
         }
         if (p->screen == 0 && picture->world) {   /* from the window, where it is already */
@@ -784,11 +820,20 @@ bool pc_gfx_window_to_touch(int wx, int wy, uint16_t *tx, uint16_t *ty) {
         for (int i = s_picture.count - 1; i >= 0 && s_held < 0; i--) {
             const PcPiece *p = &s_picture.piece[i];
             if (x >= p->x && y >= p->y && x < p->x + p->w && y < p->y + p->h) {
-                if (p->screen != 1) {
+                if (p->screen == PC_PIECE_CANVAS) {
+                    s_held_zone = wide_zone_at(x, y);
+                    if (s_held_zone < 0) {
+                        continue;   /* it is clear there, or a picture */
+                    }
+                } else if (p->screen != 1) {
                     return false;
                 }
                 s_held = i;
             }
+        }
+        if (s_held >= 0 && s_held < s_picture.count && s_picture.piece[s_held].screen == PC_PIECE_CANVAS) {
+            wide_zone_touch(s_held_zone, x, y, tx, ty);
+            return true;
         }
         if (s_held < 0 || s_held >= s_picture.count || s_picture.piece[s_held].screen != 1) {
             return false;

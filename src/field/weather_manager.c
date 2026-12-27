@@ -16,6 +16,10 @@
 #include "sound_playback.h"
 #include "sprite_transfer.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/weather_pc.h"
+#endif
+
 static void WeatherTask_ChangeWeather(SysTask *task, void *data);
 static void WeatherTask_ChangeWeatherOverlapped(SysTask *task, void *data);
 static BOOL Weather_ShouldOverlapChange(u32 weather, u32 nextWeather);
@@ -939,6 +943,9 @@ static void WeatherSystem_StopNow(WeatherSystem *weatherSystem, int weather) {
 }
 
 static void WeatherSystem_Unload(WeatherSystem *weatherSystem, u32 weather) {
+#ifdef PLATFORM_PC
+    PcWeather_End(weather);
+#endif
     WeatherEntry *entry = &weatherSystem->entries[weather];
 
     if (entry->bgGfxId != WEATHER_GFX_NONE) {
@@ -1687,6 +1694,9 @@ static void WeatherTask_Rain(SysTask *task, void *data) {
     WeatherWork *work = data;
 
     WeatherParticleTaskData *taskData = work->taskData;
+#ifdef PLATFORM_PC
+    BOOL startsFull = work->state == WEATHER_STATE_START_FULL;
+#endif
 
     switch (work->state) {
     case WEATHER_STATE_FADE_IN_INIT:
@@ -1769,6 +1779,9 @@ static void WeatherTask_Rain(SysTask *task, void *data) {
     }
 
     if (work->state != WEATHER_STATE_END && work->state != WEATHER_STATE_FADE_IN_INIT) {
+#ifdef PLATFORM_PC
+        PcWeather_Run(work->weatherSystem->fieldSystem, work->entry - sWeatherEntries, work->state == WEATHER_STATE_FADE_OUT, startsFull);
+#endif
         WeatherObject_ForEach(&work->linkedListDummy, Rain_UpdateDrop);
         WeatherWork_ScrollObjectsInt(work, NULL, NULL);
         WeatherWork_Nop(work);
@@ -1776,6 +1789,11 @@ static void WeatherTask_Rain(SysTask *task, void *data) {
 }
 
 static void Rain_AddDrops(WeatherWork *work, int count) {
+#ifdef PLATFORM_PC
+    if (PcWeather_Draws()) {
+        return;
+    }
+#endif
     for (int i = 0; i < count; i++) {
         WeatherObject *object = WeatherSystem_AddObject(work, 32);
         if (object == NULL) {
@@ -1850,6 +1868,9 @@ static void WeatherTask_Snow(SysTask *task, void *data) {
     WeatherWork *work = data;
 
     WeatherParticleTaskData *taskData = work->taskData;
+#ifdef PLATFORM_PC
+    BOOL startsFull = work->state == WEATHER_STATE_START_FULL;
+#endif
 
     switch (work->state) {
     case WEATHER_STATE_FADE_IN_INIT:
@@ -1931,6 +1952,9 @@ static void WeatherTask_Snow(SysTask *task, void *data) {
     }
 
     if (work->state != WEATHER_STATE_END && work->state != WEATHER_STATE_FADE_IN_INIT) {
+#ifdef PLATFORM_PC
+        PcWeather_Run(work->weatherSystem->fieldSystem, work->entry - sWeatherEntries, work->state == WEATHER_STATE_FADE_OUT, startsFull);
+#endif
         WeatherObject_ForEach(&work->linkedListDummy, Snow_UpdateFlake);
         WeatherWork_ScrollObjectsInt(work, NULL, NULL);
         WeatherWork_Nop(work);
@@ -1941,6 +1965,11 @@ static const int sSnowFallSpeeds[] = { 2, 2, 2, 2 };
 static const int sSnowSlowdownIntervals[] = { 16, 32, 16, 10 };
 
 static void Snow_AddFlakes(WeatherWork *work, int count) {
+#ifdef PLATFORM_PC
+    if (PcWeather_Draws()) {
+        return;
+    }
+#endif
     int table0[4];
 #ifdef PLATFORM_PC
     memcpy(table0, sSnowSlowdownIntervals, sizeof(table0)); // MWCC array assignment
@@ -2025,6 +2054,9 @@ static void WeatherTask_DiamondDust(SysTask *task, void *data) {
     WeatherWork *work = data;
 
     WeatherParticleTaskData *taskData = work->taskData;
+#ifdef PLATFORM_PC
+    BOOL startsFull = work->state == WEATHER_STATE_START_FULL;
+#endif
 
     switch (work->state) {
     case WEATHER_STATE_FADE_IN_INIT:
@@ -2098,6 +2130,9 @@ static void WeatherTask_DiamondDust(SysTask *task, void *data) {
     }
 
     if (work->state != WEATHER_STATE_END && work->state != WEATHER_STATE_FADE_IN_INIT) {
+#ifdef PLATFORM_PC
+        PcWeather_Run(work->weatherSystem->fieldSystem, work->entry - sWeatherEntries, work->state == WEATHER_STATE_FADE_OUT, startsFull);
+#endif
         WeatherObject_ForEach(&work->linkedListDummy, DiamondDust_UpdateSparkle);
         WeatherWork_ScrollObjectsInt(work, NULL, NULL);
         WeatherWork_Nop(work);
@@ -2105,6 +2140,11 @@ static void WeatherTask_DiamondDust(SysTask *task, void *data) {
 }
 
 static void DiamondDust_AddSparkles(WeatherWork *work, int count) {
+#ifdef PLATFORM_PC
+    if (PcWeather_Draws()) {
+        return;
+    }
+#endif
     VecFx32 vec;
     for (int i = 0; i < count; i++) {
         WeatherObject *object = WeatherSystem_AddObject(work, 32);
@@ -2221,6 +2261,9 @@ static void WeatherTask_Mist(SysTask *task, void *data) {
     WeatherWork *work = data;
     WeatherMistTaskData *taskData = work->taskData;
 
+#ifdef PLATFORM_PC
+    PcWeather_Mist(work->entry - sWeatherEntries, work->state != WEATHER_STATE_END);
+#endif
     switch (work->state) {
     case WEATHER_STATE_FADE_IN_INIT:
         WeatherFog_Start(&taskData->fogChange, &taskData->fogTableFade, work->weatherSystem->fieldSystem->fog, GX_FOGSLOPE_0x0200, 0x7555, 0x7fff, 1, work->fogMode);

@@ -28,6 +28,9 @@
 #include "type_icon_resources.h"
 #include "vram_transfer_manager.h"
 #include "yes_no_prompt.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_menu.h"
+#endif
 
 // Bag application: item list, message boxes, quantity and money windows, sprites (cursor, item icons,
 // pocket tabs, buttons).
@@ -354,11 +357,17 @@ void BagApp_DrawItemList(BagApp *app, int scroll, int unused, BOOL dim) {
     for (i = 0; i < BAG_ITEMS_PER_PAGE; i++) {
         FillWindowPixelBuffer(&app->dynWindows[first + i], 0);
         ClearWindowTilemapAndScheduleTransfer(&app->dynWindows[last + i]);
+#ifdef PLATFORM_PC
+        pc_wide_name(g_pc_item_menu.name[i], NULL, 0);
+#endif
     }
     count = 0;
     k = BagApp_GetNthItemSlotIndex(pocket, app->bagView->pocketIndex, scroll);
     for (; k < gListPocketCapacities[app->bagView->pocketIndex]; k++) {
         if (pocket->slots[k].id != ITEM_NONE && pocket->slots[k].quantity != 0) {
+#ifdef PLATFORM_PC
+            pc_wide_name(g_pc_item_menu.name[count], app->itemNames[k]->data, app->itemNames[k]->size);
+#endif
             if (!dim) {
                 BagApp_PrintItemListEntry(app, &app->dynWindows[first + count], app->itemNames[k], pocket, k);
             } else if (k == app->moveSource) {

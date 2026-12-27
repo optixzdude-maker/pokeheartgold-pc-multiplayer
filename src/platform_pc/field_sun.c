@@ -44,6 +44,11 @@ void PcField_BeginScene(FieldSystem *fieldSystem) {
     GF_RTC_CopyTime(&time);
     scene.hour = (float)time.hour + (float)time.minute / 60.0f;
     scene.sun = MapHeader_IsOutdoors(fieldSystem->location->mapId) ? Clearness(WeatherManager_GetWeather(fieldSystem->mapSystems->weatherManager)) : 0.0f;
+    const fx32 *proj = (const fx32 *)&NNS_G3dGlb.projMtx;
+    for (int i = 0; i < 16; i++) {
+        scene.proj[i / 4][i % 4] = (float)proj[i] * one;
+    }
+    scene.field = 1;
     pc_gpu3d_scene(&scene);
 }
 

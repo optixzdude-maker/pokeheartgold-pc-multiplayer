@@ -109,6 +109,35 @@ static int put_text(uint32_t *fb, int x, int y, const char *s, size_t n, uint32_
     return x;
 }
 
+uint16_t ui_character(char c) {
+    return (uint16_t)(glyph_of(c) + 1);
+}
+
+int ui_glyph(uint32_t *fb, int width, int height, int x, int y, uint16_t character, uint32_t ink, uint32_t shadow) {
+    uint32_t widths = 0, count = 0;
+    const uint8_t *font = game_font(&widths, &count);
+    uint32_t g = character - 1u;
+    if (font == NULL) {
+        return 6;
+    }
+    if (g >= count) {
+        g = glyph_of('?');
+    }
+    const uint8_t *tiles = font + 16 + g * 64;
+    for (int k = 0; fb != NULL && k < 256; k++) {
+        int px = k % 16, py = k / 16;
+        const uint8_t *row = tiles + (py / 8 * 2 + px / 8) * 16 + py % 8 * 2;
+        int v = (row[0] | row[1] << 8) >> (14 - px % 8 * 2) & 3;
+        if ((v == 1 || v == 2) && x + px >= 0 && x + px < width && y + py >= 0 && y + py < height) {
+            uint32_t *to = &fb[(y + py) * width + x + px];
+            if (v == 1 || (*to != ink && shadow != 0)) {   /* letters may stand close */
+                *to = v == 1 ? ink : shadow;
+            }
+        }
+    }
+    return font[widths + g];
+}
+
 int ui_print(uint32_t *fb, int x, int y, const char *s, size_t n, uint32_t c) {
     return put_text(fb, x, y, s, n, c);
 }

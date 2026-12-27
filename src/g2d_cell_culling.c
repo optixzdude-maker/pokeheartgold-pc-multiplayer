@@ -2,6 +2,10 @@
 
 #include "global.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/battle_wide.h"
+#endif
+
 // A cell whose cellAttr bit 11 is set is followed by its bounding rectangle.
 typedef struct CellWithBounds {
     NNSG2dCellData cell;
@@ -45,6 +49,10 @@ BOOL GF_G2dIsCellVisible(const NNSG2dCellData *cell_, const MtxFx32 *mtx, const 
         right = left;
         left = tmp;
     }
+#ifdef PLATFORM_PC
+    left -= pc_wide_sprites_side() * FX32_ONE;   // a wide picture shows more
+    right += pc_wide_sprites_side() * FX32_ONE;
+#endif
     if (bottom > 0 && top < rect->sizeView.y && right > 0 && left < rect->sizeView.x) {
         return TRUE;
     }

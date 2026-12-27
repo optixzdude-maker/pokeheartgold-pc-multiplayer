@@ -32,6 +32,9 @@
 #include "font_sprite.h"
 #include "palette_blink.h"
 #include "vram_transfer_manager.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_menu.h"
+#endif
 
 #define NAME_SCREEN_CONTROL_DAKU            0xD001 // unused
 #define NAME_SCREEN_CONTROL_HANDAKU         0xD002 // unused
@@ -571,6 +574,9 @@ BOOL NamingScreenApp_Main(OverlayManager *ovyMan, int *pState) {
             NamingScreen_PrepareBattleMessage(data, ovyMan);
             FillWindowPixelBuffer(&data->windows[9], 15);
             DrawFrameAndWindow2(&data->windows[9], FALSE, 256, 10);
+#ifdef PLATFORM_PC
+            pc_wide_line(g_pc_naming.question, NELEMS(g_pc_naming.question), NULL, 0);
+#endif
             data->battleMessageTextPrinterId = AddTextPrinterParameterized(&data->windows[9], 1, data->battleMsgString, 0, 0, 1, NULL);
             CopyWindowToVram(&data->windows[9]);
             data->pageSwitchState = NS_PAGESWITCH_STATE_WAIT_BATTLE_MESSAGE;
@@ -1344,6 +1350,9 @@ static void NamingScreen_InitWindows(NamingScreenAppData *data, OverlayManager *
     AddWindowParameterized(data->bgConfig, &data->windows[9], GF_BG_LYR_SUB_0, 2, 19, 27, 4, 12, 0x084);
     FillWindowPixelBuffer(&data->windows[9], 15);
     NamingScreen_PrintMessageOnWindowLeftAlign(&data->windows[9], data->type, data->promptString);
+#ifdef PLATFORM_PC
+    pc_wide_line(g_pc_naming.question, NELEMS(g_pc_naming.question), data->promptString->data, data->promptString->size);
+#endif
 
     OverlayManager_GetArgs(ovyMan);
 

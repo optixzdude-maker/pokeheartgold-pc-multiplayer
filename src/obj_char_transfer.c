@@ -3,6 +3,9 @@
 #include "global.h"
 
 #include "vram_transfer_manager.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/battle_wide.h"
+#endif
 
 typedef enum ObjCharTransferTaskState {
     OBJ_CHAR_TRANSFER_TASK_INIT,
@@ -56,6 +59,9 @@ static BOOL ObjCharTransferTask_ReserveAndTransfer(ObjCharTransferTask *task);
 static ObjCharTransferTask *ObjCharTransfer_GetTaskByImageProxy(const NNSG2dImageProxy *proxyIn);
 static BOOL ObjCharTransferTask_ReserveFromHead(ObjCharTransferTask *task);
 static BOOL ObjCharTransferTask_ReserveFromTail(ObjCharTransferTask *task);
+#ifdef PLATFORM_PC
+static int ObjCharTransfer_IdAt(u32 offset);
+#endif
 static void ObjCharTransferTask_Reset(ObjCharTransferTask *task);
 static ObjCharTransferTask *ObjCharTransfer_GetTaskByID(int resId);
 static GXOBJVRamModeChar ObjCharTransferTask_SetMappingTypeFromHW(ObjCharTransferTask *task, NNS_G2D_VRAM_TYPE vram);
@@ -107,6 +113,9 @@ void ObjCharTransfer_InitEx(const ObjCharTransferTemplate *template, GXOBJVRamMo
         int numBlocksSub = ObjCharTransfer_CalcBlockNumLimit(template->sizeSub, sObjCharTransferTasksManager->blockSizeSub);
         ObjCharTransfer_InitBlocksTransferBuffers(numBlocksMain, numBlocksSub, template->heapID);
     }
+#ifdef PLATFORM_PC
+    pc_battle_wide_set_chars(ObjCharTransfer_IdAt);
+#endif
 }
 
 void ObjCharTransfer_Destroy(void) {
@@ -441,9 +450,25 @@ static BOOL ObjCharTransferTask_ReserveFromHead(ObjCharTransferTask *task) {
     if (ret) {
         ObjCharTransferTask_SetBaseAddrs(task, offsetMain, offsetSub);
         ObjCharTransfer_ReserveVramSpace(task->charData->szByte, task->vram);
+#ifdef PLATFORM_PC
+        task->sizeMain = task->charData->szByte;   // for ObjCharTransfer_IdAt; the game uses it only for the others
+#endif
     }
     return ret;
 }
+
+#ifdef PLATFORM_PC
+// Whose tiles are there in the main screen's memory
+static int ObjCharTransfer_IdAt(u32 offset) {
+    for (int i = 0; sObjCharTransferTasksManager != NULL && i < sObjCharTransferTasksManager->max; i++) {
+        const ObjCharTransferTask *task = &sObjCharTransferTasksManager->tasks[i];
+        if (task->state != OBJ_CHAR_TRANSFER_TASK_INIT && (task->vram & NNS_G2D_VRAM_TYPE_2DMAIN) && offset - task->baseAddrMain < task->sizeMain) {
+            return task->resId;
+        }
+    }
+    return -1;
+}
+#endif
 
 static BOOL ObjCharTransferTask_ReserveFromTail(ObjCharTransferTask *task) {
     u32 offsetMain;

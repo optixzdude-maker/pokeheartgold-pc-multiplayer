@@ -27,7 +27,7 @@
 #include "vram_pc.h"
 #include "gpu3d_pc.h"
 #include "render3d.h"
-
+#include "battle_wide.h"
 
 #include <string.h>
 
@@ -173,9 +173,13 @@ static void draw_affine_bg(Engine *e, u32 dispcnt, int bg, int kind, int line, u
     }
     u32 bmp_base = ((cnt >> 8) & 31) * 0x4000;
     BOOL ext = (dispcnt & (1u << 30)) != 0;
+    BOOL mirror = mode == 3 && pc_wide_sprites_side() > 0;   /* a picture of the screen: at the sides it goes on mirrored */
 
     for (int x = left; x < right; x++) {
         s32 tx = (x0 + pa * x) >> 8, ty = (y0 + pc * x) >> 8;
+        if (mirror && (x < 0 || x >= W)) {
+            tx = tx < 0 ? -1 - tx : tx >= W ? 2 * W - 1 - tx : tx;
+        }
         if (wrap) {
             tx &= (s32)bw - 1;
             ty &= (s32)bh - 1;
@@ -217,7 +221,10 @@ static const u8 s_obj_size[3][4][2] = {
     { { 8, 16 }, { 8, 32 }, { 16, 32 }, { 32, 64 } },
 };
 
+static int s_dock[128];   /* in a wide battle: how far each sprite goes to the side */
+
 static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l, int side) {
+    const BOOL wide = side > 0 && pc_wide_sprites_side() > 0, battle = side > 0 && pc_battle_wide_side() > 0;
     u16 mosaic = r16(e->reg + 0x4C);
     int mos_h = (mosaic >> 8 & 15) + 1, mos_v = (mosaic >> 12 & 15) + 1;
     for (int i = 0; i < 128; i++) {
@@ -243,9 +250,10 @@ static void draw_objs(const Engine *e, u32 dispcnt, int line, Line *l, int side)
             continue;
         }
         int x = a1 & 0x1FF;
-        if (x >= 256) {
+        if (x >= (wide ? 384 : 256)) {   /* no sprite is wider than 128 */
             x -= 512;
         }
+        x += battle ? s_dock[i] : 0;
         /* Mosaic (attribute 0 bit 12): blocks on a grid of the screen, not of
          * the sprite; one cut by the sprite's edge shows its first pixel. */
         BOOL mos = (a0 >> 12) & 1;
@@ -428,13 +436,15 @@ static void compose_line(const Engine *e, u32 dispcnt, int line, const Line *l, 
     BOOL in_w0v = win0 && in_range(line, win0v >> 8, win0v & 0xFF);
     BOOL in_w1v = win1 && in_range(line, win1v >> 8, win1v & 0xFF);
 
+    const int last = pc_wide_sprites_side() > 0 ? W - 1 : W;   /* the DS leaves out the last column of a whole window */
     for (int at = x0; at < x1; at++) {
         const int x = at < 0 ? 0 : at >= W ? W - 1 : at;   /* windows go on as at the edge */
         u8 mask = 0x3F;
         if (any_win) {
-            if (in_w0v && in_range(x, win0h >> 8, win0h & 0xFF)) {
+            /* 255, the last one that can be said, means the edge there */
+            if (in_w0v && in_range(x, win0h >> 8, (win0h & 0xFF) + (at >= last && (win0h & 0xFF) == 255))) {
                 mask = winin & 0x3F;
-            } else if (in_w1v && in_range(x, win1h >> 8, win1h & 0xFF)) {
+            } else if (in_w1v && in_range(x, win1h >> 8, (win1h & 0xFF) + (at >= last && (win1h & 0xFF) == 255))) {
                 mask = (winin >> 8) & 0x3F;
             } else if (winobj && l->obj_win[x]) {
                 mask = (winout >> 8) & 0x3F;
@@ -709,6 +719,97 @@ static void render_line(Engine *e, int line, u16 *out) {
 
 static u16 s_side_line[H][ALL_W];
 
+/* ------------------------------------------------- a battle, as wide as the picture */
+
+/* The colours of a text background, 512 x 256, as numbers of the palette. */
+static void whole_bg(const Engine *e, u32 map, u32 chars, BOOL bpp8, u8 *out) {
+    for (u32 y = 0; y < 256; y++) {
+        for (u32 x = 0; x < 512; x += 8) {
+            u16 entry = v16(e, FALSE, map + (x >> 8) * 0x800 + (y >> 3) * 64 + ((x & 255) >> 3) * 2);
+            u32 row = entry & 0x800 ? 7 - (y & 7) : y & 7, at = chars + (entry & 0x3FF) * (bpp8 ? 64 : 32) + row * (bpp8 ? 8 : 4);
+            for (u32 i = 0; i < 8; i++) {
+                u32 tx = entry & 0x400 ? 7 - i : i;
+                u8 c = bpp8 ? v8(e, FALSE, at + tx) : v8(e, FALSE, at + tx / 2) >> (tx & 1) * 4 & 15;
+                *out++ = bpp8 || c == 0 ? c : (u8)((entry >> 12) * 16 + c);
+            }
+        }
+    }
+}
+
+static void battle_begin(const Engine *e, u32 dispcnt) {
+    static u8 s_map[2][0x1000], s_chars[2][0x10000], s_picture[512 * 256];
+    for (int i = 0; i < 128; i++) {
+        const u16 *o = e->oam + i * 4;
+        int y = o[0] & 0xFF;
+        BOOL hidden = (o[0] & 0x300) == 0x200;
+        u32 at = (u32)(o[2] & 0x3FF) * (32u << ((dispcnt >> 20) & 3));
+        s_dock[i] = hidden ? 0 : pc_battle_wide_dock(at, y >= H ? y - 256 : y);
+    }
+    for (int bg = 2; bg < 4; bg++) {
+        u16 cnt = r16(e->reg + 0x08 + 2 * bg);
+        if (!((dispcnt >> (8 + bg)) & 1) || !(cnt & 0x4000) || !pc_battle_wide_wanted(bg)) {
+            continue;
+        }
+        BOOL bpp8 = (cnt >> 7) & 1;
+        u32 chars = ((cnt >> 2) & 15) * 0x4000 + ((dispcnt >> 24) & 7) * 0x10000, map = ((cnt >> 8) & 31) * 0x800 + ((dispcnt >> 27) & 7) * 0x10000;
+        u32 size = bpp8 ? 0x10000 : 0x8000;
+        if (chars + size > e->bg_mask + 1 || map + 0x1000 > e->bg_mask + 1) {
+            size = 0;
+            continue;
+        }
+        const u8 *now_map = (const u8 *)(e->bg_vram + map), *now_chars = (const u8 *)(e->bg_vram + chars);
+        if (pc_battle_wide_at(bg, -1, 0) >= 0 && memcmp(now_map, s_map[bg - 2], 0x1000) == 0 && memcmp(now_chars, s_chars[bg - 2], size) == 0) {
+            continue;
+        }
+        memcpy(s_map[bg - 2], now_map, 0x1000);
+        memcpy(s_chars[bg - 2], now_chars, size);
+        whole_bg(e, map, chars, bpp8, s_picture);
+        pc_battle_wide_finish(bg, s_picture);
+    }
+}
+
+/* What the background shows where its map has nothing for it: at the sides, and
+ * in between when it shakes. */
+static void battle_bg(const Engine *e, int bg, int line, u16 *out, int side) {
+    int hofs = r16(e->reg + 0x10 + 4 * bg) & 0x1FF, y = (line + r16(e->reg + 0x12 + 4 * bg)) & 0x1FF;
+    y &= r16(e->reg + 0x08 + 2 * bg) & 0x8000 ? 0x1FF : 0xFF;
+    hofs = hofs >= 256 ? hofs - 512 : hofs;
+    for (int x = -side; x < W + side; x++) {
+        int c = pc_battle_wide_at(bg, x + hofs, y);
+        if (c >= 0) {
+            out[x] = c == 0 ? 0 : (e->bg_pal[c] & 0x7FFF) | OPAQUE;
+        }
+    }
+}
+
+/* The text box, two columns of tiles at the left and three at the right of its
+ * text: those go to the edges, with the text. */
+#define BOX_TOP   144
+#define BOX_TEXT  16
+#define BOX_RIGHT 232
+static void battle_box(const Engine *e, int line, u16 *out, int side) {
+    int y = (line + r16(e->reg + 0x16)) & 0xFF;
+    if (y < BOX_TOP || y >= H || !(out[8] & OPAQUE) || !(out[W - 8] & OPAQUE)) {
+        return;
+    }
+    u16 row[W], fill = 0;
+    memcpy(row, out, sizeof row);
+    BOOL frame = y < BOX_TOP + 8 || y >= H - 8;
+    for (int x = BOX_TEXT, votes = 0; x < BOX_RIGHT; x++) {   /* the colour of most of it: the paper */
+        if (votes == 0) fill = row[x];
+        votes += row[x] == fill ? 1 : -1;
+    }
+    for (int x = -side; x < W + side; x++) {
+        if (x < BOX_RIGHT - side) {
+            out[x] = row[x + side];
+        } else if (x >= BOX_RIGHT + side) {
+            out[x] = row[x - side];
+        } else {
+            out[x] = frame ? row[BOX_RIGHT - 8 + ((x + side) & 7)] : fill;
+        }
+    }
+}
+
 #define side_of(e, bg) (side > 0 && ((r3d_side_layers() | 1) >> (bg) & 1))
 
 static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
@@ -747,6 +848,16 @@ static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
         }
         if (kind == 1) {
             draw_text_bg(e, dispcnt, bg, line, l.bg[bg] + SIDE, side_of(e, bg) ? -side : 0, side_of(e, bg) ? W + side : W);
+            if (side > 0 && pc_battle_wide_side() > 0) {
+                if (bg == 2 && pc_battle_wide_stats_open()) {
+                    int by = pc_battle_wide_side();
+                    memmove(l.bg[2] + SIDE + by - side, l.bg[2] + SIDE - side, (size_t)(W + 2 * side - by) * sizeof(u16));
+                } else if (bg >= 2) {
+                    battle_bg(e, bg, line, l.bg[bg] + SIDE, side);
+                } else if (r3d_side_layers() & PC_BATTLE_BOX) {
+                    battle_box(e, line, l.bg[bg] + SIDE, pc_battle_wide_side());
+                }
+            }
         } else {
             draw_affine_bg(e, dispcnt, bg, kind, line, l.bg[bg] + SIDE, side_of(e, bg) ? -side : 0, side_of(e, bg) ? W + side : W);
         }
@@ -790,6 +901,9 @@ void pc_ppu_render_frame(void) {
         pc_vram_obj_ext_palettes(i, s_eng[i].obj_ext);
         affine_reload(&s_eng[i], TRUE);
     }
+    if (s_split && pc_battle_wide_side() > 0) {
+        battle_begin(&s_eng[0], r32(0x04000000));
+    }
     for (int line = 0; line < H; line++) {
         pc_hw_set_vcount((u16)line);
         for (int i = 0; i < 2; i++) {
@@ -807,7 +921,14 @@ void pc_ppu_render_frame(void) {
                     }
                     u16 *lines = s_lines[0][line];
                     BOOL inside = x >= 0 && x < W;
-                    u32 c = rgb8(inside ? lines[x] : s_line_split ? s_side_line[line][SIDE + x] : lines[x < 0 ? 0 : W - 1], 16);
+                    int beside = x < 0 ? 0 : W - 1;
+                    if (!s_line_split && pc_wide_sprites_side() > 0 && (x < 2 || x >= W - 2)) {
+                        /* on the way into a battle, a picture of the screen: it goes on mirrored, but for
+                         * the two columns at each edge, that have dark ones */
+                        inside = FALSE;
+                        beside = x < 2 ? 3 - x : 2 * W - 5 - x;
+                    }
+                    u32 c = rgb8(inside ? lines[x] : s_line_split ? s_side_line[line][SIDE + x] : lines[beside], 16);
                     if (s_line_split) {
                         s_layers.rest[line][SIDE + x] |= c;
                     } else {

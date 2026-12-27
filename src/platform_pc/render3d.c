@@ -88,9 +88,14 @@ static GLuint s_ms_fbo, s_ms_tex[3], s_ms_depth;
 static int    s_samples;
 static GLuint s_fbo, s_color;                      /* the result */
 static GLuint s_sun_fbo, s_sun_map;
-static GLuint s_layer_tex[2];
+static GLuint s_layer_tex[3];                      /* over, rest, the air */
 static int    s_w, s_h;
 static R3dFrame s_drawn;   /* what s_color shows; serial 0: nothing */
+static uint32_t s_drawn_step;   /* and the splashes in it */
+
+static bool (*s_ask_weather)(const R3dScene *scene, float side, R3dWeather *out);
+static R3dWeather s_weather;    /* air NULL: none */
+static GLuint s_splash_tex;
 
 /* ------------------------------------------------------------- shaders */
 
@@ -271,7 +276,10 @@ static const char k_final_fs[] =
     "#version 330 core\n"
     "in vec2 v_uv;\n"
     "out vec4 o_color;\n"
-    "uniform sampler2D u_scene, u_over, u_rest;\n"
+    "uniform sampler2D u_scene, u_over, u_rest, u_air;\n"
+    "uniform bool u_weather;\n"
+    "uniform vec3 u_tint;\n"
+    "uniform float u_grey, u_flash;\n"
     "uniform float u_hofs[192];\n"
     "uniform int u_bright, u_filter;\n"
     "uniform float u_bright_by, u_scale, u_side;\n"
@@ -281,6 +289,11 @@ static const char k_final_fs[] =
     "    float x = v_uv.x + u_hofs[t.y] / (256.0 + 2.0 * u_side);\n"
     "    if (x >= 0.0 && x <= 1.0) c = texture(u_scene, vec2(x, 1.0 - v_uv.y));\n"
     "    c.rgb /= max(c.a, 1e-3);\n"
+    "    if (u_weather) {\n"
+    "        vec4 air = texelFetch(u_air, t, 0);\n"
+    "        c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.55, 0.15))), u_grey * (1.0 - u_flash)) * mix(u_tint, vec3(1.0, 1.04, 1.12), u_flash);\n"
+    "        c.rgb = min(c.rgb * (1.0 - air.a) + air.rgb + vec3(0.13, 0.15, 0.2) * u_flash, 1.0);\n"
+    "    }\n"
     "    vec3 r = rest.a > 0.5 ? mix(over.rgb, c.rgb, c.a) : min(over.rgb + over.a * c.rgb, 1.0);\n"
     "    return mix(rest.rgb, r, min(c.a * (rest.a > 0.5 ? 16.0 : 1.5), 1.0));\n"
     "}\n"
@@ -522,8 +535,8 @@ bool r3d_init(void) {
     }
     p_glBindVertexArray(0);
 
-    glGenTextures(2, s_layer_tex);
-    for (int i = 0; i < 2; i++) plain_texture(s_layer_tex[i], GL_RGBA8, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    glGenTextures(3, s_layer_tex);
+    for (int i = 0; i < 3; i++) plain_texture(s_layer_tex[i], GL_RGBA8, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
 
     glGenTextures(1, &s_sun_map);
     plain_texture(s_sun_map, GL_DEPTH_COMPONENT32F, SHADOW_SIZE, SHADOW_SIZE, GL_DEPTH_COMPONENT, GL_FLOAT, GL_LINEAR);
@@ -558,7 +571,9 @@ void r3d_shutdown(void) {
     free_targets();
     for (int i = 0; i < s_texture_count; i++) glDeleteTextures(1, &s_textures[i].id);
     s_texture_count = 0;
-    glDeleteTextures(2, s_layer_tex);
+    glDeleteTextures(3, s_layer_tex);
+    glDeleteTextures(1, &s_splash_tex);
+    s_splash_tex = 0;
     glDeleteTextures(1, &s_sun_map);
     p_glDeleteFramebuffers(1, &s_sun_fbo);
     p_glDeleteBuffers(1, &s_vbo);
@@ -951,15 +966,128 @@ static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun) {
     p_glColorMaski(1, 1, 1, 1, 1);
 }
 
+/* ------------------------------------------------------------- the rain */
+
+/* Rings on water lie flat, on the squares of one unit that the ground is made
+ * of; small crowns on the ground face the camera, as people do. */
+#define CELL 16
+static void splash_texture(void) {
+    static const char *const k_crown[R3D_SPLASH_FRAMES][6] = {   /* the last row is on the ground */
+        { "       ", "       ", "       ", "   o   ", "  o#o  ", "  o#o  " },
+        { "       ", "   o   ", " o   o ", " #   # ", "  # #  ", "  o#o  " },
+        { "o     o", "   .   ", "#     #", "       ", " o   o ", "  . .  " },
+        { "       ", ".     .", "       ", "o     o", "       ", " .   . " },
+    };
+    static uint32_t px[CELL][CELL * 2 * R3D_SPLASH_FRAMES];
+    for (int f = 0; f < R3D_SPLASH_FRAMES; f++) {
+        for (int y = 0; y < 6; y++) {
+            for (int x = 0; x < 7; x++) {
+                char c = k_crown[f][y][x];
+                px[CELL - 7 + y][f * CELL + 4 + x] = c == '#' ? 0xFFFFFFFF : c == 'o' ? 0xA0A0A0A0 : c == '.' ? 0x60606060 : 0;
+            }
+        }
+        static const float k_ring[R3D_SPLASH_FRAMES][2] = { { 0.9f, 1.1f }, { 1.9f, 2.3f }, { 3.55f, 4.2f }, { 5.6f, 6.1f } };   /* thin ones without gaps, but the last */
+        const uint32_t strong = 0xE0 - 0x2C * (uint32_t)f;
+        for (int y = 1; y < CELL - 1; y++) {
+            for (int x = 1; x < CELL - 1; x++) {
+                float d = sqrtf((float)((x - 7) * (x - 7) + (y - 7) * (y - 7)));
+                px[y][(R3D_SPLASH_FRAMES + f) * CELL + x] = d >= k_ring[f][0] && d < k_ring[f][1] ? strong * 0x01010101u : 0;
+            }
+        }
+    }
+    glGenTextures(1, &s_splash_tex);
+    plain_texture(s_splash_tex, GL_RGBA8, CELL * 2 * R3D_SPLASH_FRAMES, CELL, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, CELL * 2 * R3D_SPLASH_FRAMES, CELL, GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+
+/* Behind all other vertices; where they start. */
+static int add_splashes(const R3dFrame *f) {
+    const int first = s_vertex_count;
+    if (s_vertex_count + 6 * s_weather.splashes > s_vertex_room) {
+        s_vertex_room = s_vertex_count + 6 * s_weather.splashes + 32768;
+        s_vertices = realloc(s_vertices, sizeof *s_vertices * (size_t)s_vertex_room);
+        if (s_vertices == NULL) pc_fatal("out of memory (graphics)");
+    }
+    for (int i = 0; i < s_weather.splashes; i++) {
+        const R3dSplash *s = &s_weather.splash[i];
+        Vertex v[4];
+        for (int k = 0; k < 4; k++) {
+            const float x = (float)(k & 1), y = (float)(k >> 1);
+            float at[3] = { s->pos[0], s->pos[1] + 0.3f, s->pos[2] }, eye[4] = { 0, 0, 0, 1 };
+            if (s->ring) {
+                at[0] += x * CELL - 7.5f;
+                at[2] += y * CELL - 7.5f;
+            }
+            for (int c = 0; c < 3; c++) {
+                eye[c] = at[0] * f->scene.view[0][c] + at[1] * f->scene.view[1][c] + at[2] * f->scene.view[2][c] + f->scene.view[3][c];
+            }
+            if (!s->ring) {
+                eye[0] += x * CELL - 7.5f;
+                eye[1] += (1 - y) * CELL - 1;
+            }
+            memset(&v[k], 0, sizeof v[k]);
+            for (int c = 0; c < 4; c++) {
+                for (int j = 0; j < 4; j++) v[k].clip[c] += eye[j] * f->scene.proj[j][c];
+            }
+            memcpy(v[k].world, at, sizeof at);
+            v[k].color[0] = 0.92f, v[k].color[1] = 0.97f, v[k].color[2] = 1;
+            v[k].uv[0] = ((float)s->frame + (s->ring ? R3D_SPLASH_FRAMES : 0) + x) * CELL;
+            v[k].uv[1] = y * CELL;
+        }
+        static const int k_order[6] = { 0, 1, 2, 2, 1, 3 };
+        for (int k = 0; k < 6; k++) s_vertices[s_vertex_count++] = v[k_order[k]];
+    }
+    return first;
+}
+
+/* After the scene: people and houses in front hide them. */
+static void draw_splashes(int first) {
+    if (s_vertex_count == first) return;
+    const GLuint prog = s_scene_prog;
+    if (s_splash_tex == 0) splash_texture();
+    p_glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, s_splash_tex);
+    float wide = 256 + 2 * s_side;
+    p_glUniform4f(U(prog, "u_view"), 256 / wide, 1, 0, 0);
+    p_glUniform2f(U(prog, "u_size"), CELL * 2 * R3D_SPLASH_FRAMES, CELL);
+    p_glUniform1i(U(prog, "u_mode"), 0);
+    p_glUniform1i(U(prog, "u_pass"), 2);
+    p_glUniform1i(U(prog, "u_fog"), 0);
+    p_glUniform1f(U(prog, "u_alpha"), s_weather.splash_alpha);
+    p_glUniform1f(U(prog, "u_ref"), -1);
+    p_glUniform1f(U(prog, "u_sun"), 0);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_STENCIL_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glDepthMask(GL_FALSE);
+    glDepthFunc(GL_LEQUAL);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1.0f, -4.0f);
+    p_glEnablei(GL_BLEND, 0);
+    p_glEnablei(GL_BLEND, 2);
+    p_glColorMaski(1, 0, 0, 0, 0);
+    glDrawArrays(GL_TRIANGLES, first, s_vertex_count - first);
+    p_glColorMaski(1, 1, 1, 1, 1);
+    glDisable(GL_BLEND);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+/* They change with the scene, 30 times a second; alone only when it stands still. */
+static bool splashes_old(void) {
+    return s_weather.step - s_drawn_step > 2;
+}
+
 static void draw_scene(void) {
     const R3dFrame *f = s_frame;
     s_version++;
     bool other = compare_memory(f->tex_img, s_img, IMG_SIZE, IMG_PAGE, s_img_version);
     other = compare_memory(f->tex_pal, s_pal, PAL_SIZE, PAL_PAGE, s_pal_version) || other;
-    if (!other && f->serial != 0 && memcmp(f, &s_drawn, sizeof *f) == 0) {
+    if (!other && f->serial != 0 && !splashes_old() && memcmp(f, &s_drawn, sizeof *f) == 0) {
         return;   /* most scenes change 30 times a second, not 60 */
     }
     s_drawn = *f;
+    s_drawn_step = s_weather.step;
 
     /* what casts shadows, seen or not; then what is seen, in order */
     Sun sun = { .strength = 0 };
@@ -976,6 +1104,7 @@ static void draw_scene(void) {
     for (int i = 0; i < f->visible; i++) {
         add_poly(f, f->order[i], i != 0 && i != f->opaque);
     }
+    int first_splash = add_splashes(f);
     p_glBindVertexArray(s_vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(Vertex) * (size_t)s_vertex_count), s_vertices, GL_STREAM_DRAW);
@@ -1053,6 +1182,7 @@ static void draw_scene(void) {
     for (int i = first_visible; i < s_batch_count; i++) {
         draw_batch(f, &s_batches[i], &sun);
     }
+    draw_splashes(first_splash);
 
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
@@ -1092,6 +1222,10 @@ void r3d_submit(const R3dFrame *frame, const R3dLayers *layers, R3dDecode decode
     s_new_scene = s_new_layers = true;
 }
 
+void r3d_set_weather(bool (*ask)(const R3dScene *scene, float side, R3dWeather *out)) {
+    s_ask_weather = ask;
+}
+
 void r3d_cancel(void) {
     s_frame = NULL;
     s_layers = NULL;
@@ -1113,7 +1247,11 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const
         s_ready = false;
         return;
     }
-    if (s_new_scene) {
+    s_weather.air = NULL;
+    if (s_ask_weather == NULL || s_frame->scene.field <= 0 || !s_ask_weather(&s_frame->scene, s_side, &s_weather)) {
+        memset(&s_weather, 0, sizeof s_weather);
+    }
+    if (s_new_scene || splashes_old()) {
         draw_scene();
         s_new_scene = false;
     }
@@ -1126,16 +1264,25 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const
         }
         s_new_layers = false;
     }
+    if (s_weather.air != NULL) {
+        p_glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, s_layer_tex[2]);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, s_weather.air);
+    }
     p_glBindFramebuffer(GL_FRAMEBUFFER, target);
     glViewport(x, y, w, h);
-    const GLuint prog = s_final_prog, textures[3] = { s_color, s_layer_tex[0], s_layer_tex[1] };
+    const GLuint prog = s_final_prog, textures[4] = { s_color, s_layer_tex[0], s_layer_tex[1], s_layer_tex[2] };
     p_glUseProgram(prog);
-    static const char *const k_names[3] = { "u_scene", "u_over", "u_rest" };
-    for (int i = 2; i >= 0; i--) {
+    static const char *const k_names[4] = { "u_scene", "u_over", "u_rest", "u_air" };
+    for (int i = 3; i >= 0; i--) {
         p_glActiveTexture(GL_TEXTURE0 + (GLenum)i);
         glBindTexture(GL_TEXTURE_2D, textures[i]);
         p_glUniform1i(U(prog, k_names[i]), i);
     }
+    p_glUniform1i(U(prog, "u_weather"), s_weather.air != NULL);
+    p_glUniform3fv(U(prog, "u_tint"), 1, s_weather.tint);
+    p_glUniform1f(U(prog, "u_grey"), s_weather.grey);
+    p_glUniform1f(U(prog, "u_flash"), s_weather.flash);
     p_glUniform1fv(U(prog, "u_hofs"), 192, s_layers->hofs);
     p_glUniform1i(U(prog, "u_bright"), s_layers->bright);
     p_glUniform1f(U(prog, "u_bright_by"), s_layers->bright_by);

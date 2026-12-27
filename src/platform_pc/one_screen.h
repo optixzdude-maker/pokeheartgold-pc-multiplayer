@@ -7,11 +7,12 @@
 #include <stdbool.h>
 
 #define PC_PIECES 24
+#define PC_PIECE_CANVAS 2    /* of wide_ui.h, in its own pixels */
 
 /* A part of a DS screen and where it goes. The picture is 192 units high, as a
  * DS screen, and as wide as the window's shape gives. */
 typedef struct {
-    int   screen;             /* 0 top, 1 touch screen, -1 only a colour */
+    int   screen;             /* 0 top, 1 touch screen, -1 only a colour, PC_PIECE_CANVAS */
     float sx, sy, sw, sh;     /* in DS pixels */
     float x, y, w, h;         /* in units */
     float round;              /* radius of the corners, units */
@@ -33,6 +34,8 @@ typedef struct {
 void pc_one_screen(float width, PcPicture *out);
 /* The mouse was used in the last seconds. */
 bool pc_gfx_mouse_awake(void);
+/* How wide the picture is, in units. */
+float pc_gfx_picture_width(void);
 /* gfx_pc.c asks this function. */
 void pc_gfx_set_one_screen(void (*choose)(float width, PcPicture *out));
 

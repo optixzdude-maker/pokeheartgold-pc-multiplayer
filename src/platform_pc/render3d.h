@@ -44,6 +44,8 @@ typedef struct {
     float extent;        /* about how far one sees from there */
     float sun;           /* 0..1 strength of the shadows */
     float hour;          /* 0..24 */
+    float field;         /* 1: it is the overworld */
+    float proj[4][4];    /* camera to clip space, row vectors */
 } R3dScene;
 
 typedef struct {
@@ -79,6 +81,23 @@ typedef struct {
     int      screen;                 /* 0 top, 1 bottom */
 } R3dLayers;
 
+/* What comes down in the overworld (weather_pc.c). */
+#define R3D_SPLASH_FRAMES 4
+typedef struct {
+    float   pos[3];                  /* on the ground */
+    uint8_t ring, frame;             /* a ring on water, or a small crown; 0 .. R3D_SPLASH_FRAMES - 1 */
+} R3dSplash;
+
+typedef struct {
+    float            tint[3], grey;  /* the light: times the colours, and how much of them goes away */
+    float            flash;          /* lightning, 0..1 */
+    const uint32_t  *air;            /* 192 rows of R3D_LAYER_W pixels between the scene and the 2D layers, RGBA8 with alpha times colour */
+    const R3dSplash *splash;         /* drawn in the scene */
+    int              splashes;
+    float            splash_alpha;
+    uint32_t         step;           /* another one when the splashes changed */
+} R3dWeather;
+
 /* Texture decoder (gpu3d_pc.c): sw * th texels RGBA8 with alpha times colour;
  * says which palette bytes it used. */
 typedef void (*R3dDecode)(uint32_t tex, uint32_t pltt, uint32_t *out, uint32_t *pal_lo, uint32_t *pal_hi);
@@ -90,7 +109,7 @@ bool r3d_on(void);
 void r3d_set_side(float side);
 float r3d_side(void);
 /* Which backgrounds (bits 0-3) and sprites (bit 4) go on there too, besides
- * the 3D layer. Lines below `last` are like that one; 0: none. */
+ * the 3D layer (more bits: battle_wide.h). Lines below `last` are like that one; 0: none. */
 void r3d_set_side_layers(unsigned bits, int last);
 int  r3d_side_last(void);
 unsigned r3d_side_layers(void);
@@ -98,6 +117,9 @@ void r3d_set_wanted(bool wanted);
 /* OpenGL is ready / about to go. */
 bool r3d_init(void);
 void r3d_shutdown(void);
+
+/* Asks this function before a picture of the overworld is drawn; false: fine weather. */
+void r3d_set_weather(bool (*ask)(const R3dScene *scene, float side, R3dWeather *out));
 
 /* A frame to show; the memory must stay as it is until the next one. */
 void r3d_submit(const R3dFrame *frame, const R3dLayers *layers, R3dDecode decode);

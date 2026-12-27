@@ -12,6 +12,9 @@
 #include "sys_task.h"
 #include "sys_task_api.h"
 #include "systask_environment.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/battle_wide.h"
+#endif
 
 FS_EXTERN_OVERLAY(OVY_114);
 FS_EXTERN_OVERLAY(OVY_115);
@@ -61,6 +64,9 @@ static void Task_RunEncounterEffect(SysTask *task, void *data);
 
 static void Task_RunEncounterEffect(SysTask *task, void *data) {
     EncounterEffectTask *effect = data;
+#ifdef PLATFORM_PC
+    pc_battle_wide_transition();
+#endif
     gEncounterEffectFuncs[gEncounterEffectState.effect](task, effect);
     gEncounterEffectState.frameCount++;
     OS_GetTick();

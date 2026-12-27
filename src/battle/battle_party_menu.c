@@ -53,6 +53,7 @@
 #include "ui_util.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/situation.h"
+#include "platform_pc/wide_chosen.h"
 #endif
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
@@ -587,6 +588,17 @@ enum {
     BATTLE_PARTY_STATE_EXIT,
 };
 
+#ifdef PLATFORM_PC
+// The one the cursor is on stands at the side of the wide picture (platform_pc/wide_menu_battle.c).
+static void BattlePartyMenu_UpdateWidePicture(BattlePartyMenu *menu) {
+    int slot = menu->context->selectedMon;
+    if (menu->state == BATTLE_PARTY_STATE_PARTY_LIST && menu->cursor != NULL && BattleDpadCursor_IsActive(menu->cursor)) {
+        slot = BattleDpadCursor_GetPosition(menu->cursor);
+    }
+    pc_wide_choose(slot < PARTY_SIZE && menu->mons[slot].species != SPECIES_NONE ? menu->mons[slot].mon : NULL, menu->context->heapID);
+}
+#endif
+
 static void BattlePartyMenu_Task(SysTask *task, void *data) {
     BattlePartyMenu *menu = data;
 
@@ -678,6 +690,9 @@ static void BattlePartyMenu_Task(SysTask *task, void *data) {
     BattlePartyMenu_UpdateMonIcons(menu);
     SpriteSystem_DrawSprites(menu->spriteManager);
     BattlePartyMenu_UpdateButtonAnim(menu);
+#ifdef PLATFORM_PC
+    BattlePartyMenu_UpdateWidePicture(menu);
+#endif
 }
 
 static int BattlePartyMenu_Setup(BattlePartyMenu *menu) {

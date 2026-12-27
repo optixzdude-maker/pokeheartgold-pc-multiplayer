@@ -27,6 +27,23 @@
 
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
+#include "platform_pc/wide_battle.h"
+
+// What the wide picture draws itself (wide_battle.c): the names, and where the cursor is.
+static void PcBattleMenu_SetName(uint16_t *to, String *from) {
+    int n = 0;
+    for (int i = 0; from != NULL && i < from->size && n < 23 && from->data[i] != EOS; i++) {
+        if (from->data[i] == EXT_CTRL_CODE_BEGIN) { // the colour of the sign of male or female
+            i += 2 + from->data[i + 2];
+        } else {
+            to[n++] = from->data[i];
+        }
+    }
+    to[n] = 0xFFFF;
+}
+
+// With all buttons in one row, LEFT and RIGHT go through `order` (the values in `grid`, the original arrangement).
+static u32 BattleCursor_CheckKeyInputPc(BattleMenuCursor *cursor, int xMax, int yMax, const u8 *grid, const s8 *order, int count);
 #endif
 
 static void BattleInput_FreeDefaultResources(BattleInput *battleInput);
@@ -1503,6 +1520,10 @@ void BattleInput_ChangeMenu(NARC *narc0, NARC *narc1, BattleInput *battleInput, 
     SpriteSystem_LoadPaletteBufferFromOpenNarc(BattleSystem_GetPaletteData(battleInput->battleSystem), PLTTBUF_SUB_OBJ, spriteSystem, spriteManager, narc1, 72, 0, 7, NNS_G2D_VRAM_TYPE_2DSUB, 20023);
 
     battleInput->curMenuId = menuId;
+#ifdef PLATFORM_PC
+    g_pc_battle_menu.cursor = FALSE;
+    g_pc_battle_menu.sliding = 0;
+#endif
 
     G2S_SetBlendAlpha(GX_BLEND_PLANEMASK_BG1, 15, 8, 12);
     BattleInput_FreePersistentResources(battleInput);
@@ -1855,6 +1876,9 @@ static void Task_BattleMenuScrollHorizontal(SysTask *task, void *data) {
 }
 
 static void BattleInput_InitMenuSlideIn(BattleInput *battleInput, int battlerId) {
+#ifdef PLATFORM_PC
+    g_pc_battle_menu.sliding = 1;
+#endif
     battleInput->isTouchDisabled = TRUE;
 
     G2S_SetWndOutsidePlane(GX_WND_PLANEMASK_BG0 | GX_WND_PLANEMASK_BG1 | GX_WND_PLANEMASK_BG2 | GX_WND_PLANEMASK_BG3, 1);
@@ -2088,6 +2112,17 @@ static void BattleInput_CreateFightMenuObjects(BattleInput *battleInput, int men
     BattleInput_CreateTextObject(battleInput, &battleInput->textObj[MENUTXT_CANCEL], strCancel, 4, MAKE_TEXT_COLOR(10, 11, 12), 2, 20023, 128, 175, 1, NULL);
     String_Delete(strCancel);
 
+#ifdef PLATFORM_PC
+    for (i = 0; i < MAX_MON_MOVES; i++) {
+        String *name = GetMoveName(fightMenu->moveNo[i], HEAP_ID_BATTLE);
+        PcBattleMenu_SetName(g_pc_battle_menu.move[i].name, name);
+        String_Delete(name);
+        g_pc_battle_menu.move[i].number = fightMenu->moveNo[i];
+        g_pc_battle_menu.move[i].pp = fightMenu->pp[i];
+        g_pc_battle_menu.move[i].most = fightMenu->ppMax[i];
+    }
+#endif
+
     int moveType;
 
     for (i = 0; i < MAX_MON_MOVES; i++) {
@@ -2280,6 +2315,9 @@ static void BattleInput_CreateTargetMenuObjects(BattleInput *battleInput, int me
 
     for (i = MENUTXT_MON_NAME_1; i < MENUTXT_MON_NAME_4 + 1; i++) {
         battlerId = battlerIds[2 + i];
+#ifdef PLATFORM_PC
+        g_pc_battle_menu.target[i].there = g_pc_battle_menu.target[i].hit = menu->targetMons[battlerId].exists == 1 && monsHit[i] == 1;
+#endif
 
         if ((menu->targetMons[battlerId].exists == 1) && (monsHit[i] == 1)) {
             if (menu->targetMons[battlerId].gender == MON_MALE) {
@@ -2295,6 +2333,9 @@ static void BattleInput_CreateTargetMenuObjects(BattleInput *battleInput, int me
 
             BufferBoxMonNickname(messageFormat, 0, boxMon);
             StringExpandPlaceholders(messageFormat, strPokemonName, strGenderMarker);
+#ifdef PLATFORM_PC
+            PcBattleMenu_SetName(g_pc_battle_menu.target[i].name, strPokemonName);
+#endif
 
             if (i & 1) {
                 monNameColor = MAKE_TEXT_COLOR(1, 2, 3); // Opponent
@@ -3499,6 +3540,9 @@ static void Task_BattleMenuSlideIn(SysTask *task, void *data) {
         break;
     case 1:
         menuSlideIn->battleInput->isTouchDisabled = FALSE;
+#ifdef PLATFORM_PC
+        g_pc_battle_menu.sliding = 0;
+#endif
         SysTask_Destroy(menuSlideIn->vblankTask);
         HBlankInterruptDisable();
         GXS_SetVisibleWnd(GX_WNDMASK_NONE);
@@ -3734,6 +3778,38 @@ static void Task_BattleMenuMessageWaitForTouchResponse(SysTask *task, void *data
     }
 }
 
+#ifdef PLATFORM_PC
+static void PcBattleMenu_SetCursor(BattleInput *battleInput) {
+    const BattleMenuCursor *cursor = &battleInput->menuCursor;
+    PcBattleMenu *m = &g_pc_battle_menu;
+    int x = cursor->menuX, y = cursor->menuY;
+
+    m->cursor = cursor->enabled;
+    m->all = FALSE;
+    switch (battleInput->curMenuId) {
+    case BATTLE_MENU_FIGHT:
+        m->chosen = x < 2 && y < 3 ? sCursorArrayFightMenu[y][x] : 0;
+        break;
+    case BATTLE_MENU_TARGET:
+        switch (battleInput->monTargetType) {
+        case TARGET_ALL_OPPONENTS:
+        case TARGET_ALL_NOT_PLAYER_LEFT:
+        case TARGET_ALL:
+        case TARGET_ALL_ALLIES:
+        case TARGET_ALL_NOT_PLAYER_RIGHT:
+            m->all = TRUE;
+            m->chosen = y > 0 ? CURSOR_INPUT_TARGET_CANCEL : 0;
+            break;
+        default:
+            m->chosen = x < 2 && y < 3 ? sTargetMenuButtonInputArray[y][x] : 0;
+        }
+        break;
+    default:
+        m->chosen = x < 3 && y < 2 ? sCursorArrayMainMenu[y][x] : 0;
+    }
+}
+#endif
+
 static int BattleInput_CheckCursorInput(BattleInput *battleInput) {
     BattleMenuCursor *cursor;
     const BattleMenuTemplate *menu;
@@ -3744,6 +3820,10 @@ static int BattleInput_CheckCursorInput(BattleInput *battleInput) {
     if (menu->funcCursor == NULL) {
         return TOUCH_MENU_NO_INPUT;
     }
+
+#ifdef PLATFORM_PC
+    PcBattleMenu_SetCursor(battleInput);
+#endif
 
     if (cursor->enabled == FALSE) {
         if ((battleInput->keyPressed == TRUE) || (gSystem.newKeys & (PAD_BUTTON_A | PAD_BUTTON_B | PAD_BUTTON_X | PAD_BUTTON_Y | PAD_KEY_RIGHT | PAD_KEY_LEFT | PAD_KEY_UP | PAD_KEY_DOWN))) {
@@ -3791,8 +3871,17 @@ static int BattleInput_CursorMove_MainMenu(BattleInput *battleInput, int shouldI
         input = sCursorArrayMainMenu[cursor->menuY][cursor->menuX];
 
         if ((input == CURSOR_INPUT_RUN) && (gSystem.newKeys & PAD_KEY_UP)) {
-
+#ifdef PLATFORM_PC
+            key = 0;
+#endif
         } else {
+#ifdef PLATFORM_PC
+            if (pc_wide_battle_row()) {
+                static const s8 order[] = { CURSOR_INPUT_FIGHT, CURSOR_INPUT_POKEMON, CURSOR_INPUT_BAG, CURSOR_INPUT_RUN };
+                key = BattleCursor_CheckKeyInputPc(cursor, 3, 2, sCursorArrayMainMenu[0], order, 4);
+                break;
+            }
+#endif
             key = BattleCursor_CheckKeyInput(cursor, 3, 2, sCursorArrayMainMenu[0]);
 
             if ((key == 0) && (input == CURSOR_INPUT_FIGHT)) {
@@ -3933,6 +4022,17 @@ static int BattleInput_CursorMove_FightMenu(BattleInput *battleInput, int justEn
     }
 
     MI_CpuCopy8(sCursorArrayFightMenu, cursorArray, 6);
+#ifdef PLATFORM_PC
+    if (pc_wide_battle_row()) {
+        static const s8 order[] = { CURSOR_INPUT_MOVE_1, CURSOR_INPUT_MOVE_2, CURSOR_INPUT_MOVE_3, CURSOR_INPUT_MOVE_4, CURSOR_INPUT_FIGHT_CANCEL };
+        for (i = 0; i < MAX_MON_MOVES; i++) {
+            if (menu->moveNo[i] == MOVE_NONE) {
+                cursorArray[i / 2][i % 2] = 0xff;
+            }
+        }
+        keyPressed = BattleCursor_CheckKeyInputPc(cursor, 2, 3, cursorArray[0], order, 5);
+    } else
+#endif
     keyPressed = BattleCursor_CheckKeyInput(cursor, 2, 3, cursorArray[0]);
 
     switch (keyPressed) {
@@ -4184,6 +4284,18 @@ static int BattleInput_CursorMove_TargetMenu(BattleInput *battleInput, int justE
         return TOUCH_MENU_NO_INPUT;
     }
 
+#ifdef PLATFORM_PC
+    if (pc_wide_battle_row()) {
+        static const s8 order[] = { CURSOR_INPUT_TARGET_OPPONENT_LEFT, CURSOR_INPUT_TARGET_OPPONENT_RIGHT, CURSOR_INPUT_TARGET_PLAYER_LEFT, CURSOR_INPUT_TARGET_PLAYER_RIGHT, CURSOR_INPUT_TARGET_CANCEL };
+        static const s8 orderAll[] = { 0, 1 };
+        static const u8 all[] = { 0, 1 };
+        if (multiTarget == FALSE) {
+            keyPressed = BattleCursor_CheckKeyInputPc(cursor, menuMaxX, menuMaxY, buttonInputArray[0], order, 5);
+        } else {
+            keyPressed = BattleCursor_CheckKeyInputPc(cursor, menuMaxX, menuMaxY, all, orderAll, 2);
+        }
+    } else
+#endif
     if (multiTarget == FALSE) {
         keyPressed = BattleCursor_CheckKeyInput(cursor, menuMaxX, menuMaxY, buttonInputArray[0]);
     } else {
@@ -4304,6 +4416,36 @@ static int BattleInput_CursorMove_TwoOptionsMenu(BattleInput *battleInput, int j
 
     return TOUCH_MENU_NO_INPUT;
 }
+
+#ifdef PLATFORM_PC
+static u32 BattleCursor_CheckKeyInputPc(BattleMenuCursor *cursor, int xMax, int yMax, const u8 *grid, const s8 *order, int count) {
+    if (gSystem.newKeys & (PAD_KEY_LEFT | PAD_KEY_RIGHT)) {
+        int step = gSystem.newKeys & PAD_KEY_LEFT ? -1 : 1, at = 0, x = cursor->menuX, y = cursor->menuY;
+        if (x >= xMax) {
+            x = xMax - 1;
+        }
+        if (y >= yMax) {
+            y = yMax - 1;
+        }
+        // The arrangement without what cannot be chosen: a button that went away counts as the first.
+        while (at < count - 1 && order[at] != grid[xMax * y + x]) {
+            at++;
+        }
+        for (at += step; at >= 0 && at < count; at += step) {
+            for (int i = 0; i < xMax * yMax; i++) {
+                if (grid[i] == (u8)order[at]) {
+                    cursor->menuX = i % xMax;
+                    cursor->menuY = i / xMax;
+                    PlaySE(SEQ_SE_DP_SELECT);
+                    return step < 0 ? PAD_KEY_LEFT : PAD_KEY_RIGHT;
+                }
+            }
+        }
+        return 0;
+    }
+    return gSystem.newKeys & PAD_BUTTON_A ? PAD_BUTTON_A : gSystem.newKeys & PAD_BUTTON_B ? PAD_BUTTON_B : 0;
+}
+#endif
 
 static u32 BattleCursor_CheckKeyInput(BattleMenuCursor *cursor, int xMax, int yMax, const u8 *moveData) {
     int y, x;

@@ -33,6 +33,8 @@
 #include "vram_transfer_manager.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/mp/mp_coop.h"
+#include "platform_pc/wide_chosen.h"
+#include "platform_pc/wide_menu.h"
 #endif
 
 FS_EXTERN_OVERLAY(OVY_94);
@@ -436,7 +438,16 @@ void PartyMenu_SetTopScreenSelectionPanelVisibility(PartyMenu *partyMenu, BOOL s
 }
 
 static void PartyMenu_UpdateTopScreenPanelYCoordFrame(PartyMenu *partyMenu) {
+#ifdef PLATFORM_PC
+    // At the side of the wide picture (platform_pc/wide_menu_party.c) it is always there.
+    if (pc_wide_menus() && partyMenu->partyMonIndex != PARTY_MON_SELECTION_CONFIRM) { // which also stands for "done": the last one stays
+        BOOL aMon = partyMenu->partyMonIndex < Party_GetCount(partyMenu->args->party);
+        pc_wide_choose(aMon ? Party_GetMonByIndex(partyMenu->args->party, partyMenu->partyMonIndex) : NULL, HEAP_ID_PARTY_MENU);
+    }
+    if (partyMenu->topScreenPanelShow || pc_wide_menus()) {
+#else
     if (partyMenu->topScreenPanelShow) {
+#endif
         partyMenu->topScreenPanelYPos += 12;
         if (partyMenu->topScreenPanelYPos > 40) {
             partyMenu->topScreenPanelYPos = 40;

@@ -34,6 +34,7 @@
 #include "yes_no_prompt.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/situation.h"
+#include "platform_pc/wide_menu.h"
 #endif
 
 // Bottom-screen counterpart of the field mart: the item list, the
@@ -642,6 +643,9 @@ static void TouchMartApp_PrintItemList(TouchMartAppData *data) {
     for (; i < TOUCH_MART_ITEMS_PER_PAGE; i++) {
         FillWindowPixelBuffer(window, 0);
         window++;
+#ifdef PLATFORM_PC
+        pc_wide_name(g_pc_item_menu.name[i], NULL, 0);
+#endif
     }
 
     count = data->martData->numItems - data->martData->pageStart;
@@ -659,6 +663,9 @@ static void TouchMartApp_PrintItemList(TouchMartAppData *data) {
             index = i + martData->pageStart;
             itemId = martData->itemIds[index];
             string = NewString_ReadMsgData(data->itemNameMsgData, itemId);
+#ifdef PLATFORM_PC
+            pc_wide_name(g_pc_item_menu.name[i], string->data, string->size);
+#endif
             TouchMartApp_PrintItemName(data, window, string, i);
             String_Delete(string);
             if (TouchMartApp_IsItemPurchasable(data->martData, index, itemId)) {

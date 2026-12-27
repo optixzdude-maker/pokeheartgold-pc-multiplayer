@@ -26,6 +26,9 @@
 #include "communication_club_link.h"
 #include "seal_data.h"
 #include "mart_bag_task.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_menu.h"
+#endif
 
 static void RocketHQ_UpdateElectrodePropAnimation(FieldSystem *fieldSystem, u8 index);
 static void MartTask_InitMartMessageData(MartData *data);
@@ -578,6 +581,23 @@ static const u8 sMartCursorNeighbors[9][4] = {
     { 4, 0, 8, 8 },
     { 5, 1, 8, 8 }
 };
+
+#ifdef PLATFORM_PC
+// The wide picture has the items in two rows of three (platform_pc/wide_menu_items.c).
+static const u8 sWideCursorNeighbors[9][4] = {
+    { 8, 3, 6, 1 },
+    { 8, 4, 0, 2 },
+    { 8, 5, 1, 7 },
+    { 0, 8, 6, 4 },
+    { 1, 8, 3, 5 },
+    { 2, 8, 4, 7 },
+    { 3, 0, 8, 8 },
+    { 3, 0, 8, 8 },
+    { 5, 0, 8, 8 }
+};
+
+#define sMartCursorNeighbors (pc_wide_menus() ? sWideCursorNeighbors : sMartCursorNeighbors)
+#endif
 
 static int MartData_HandleItemListInput(MartData *data) {
     u8 neighbor;

@@ -38,6 +38,7 @@
 #include "touchscreen.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/situation.h"
+#include "platform_pc/wide_menu.h"
 #endif
 
 // The touch YES/NO buttons of ScrCmd_GetMenuChoice and the touch multichoice list of ScrCmd_MenuExec. Scripts wait
@@ -254,6 +255,13 @@ static void TouchscreenChoiceMenu_ShowList(TouchscreenChoiceMenuData *data) {
         ScheduleWindowCopyToVram(&data->listWindows[i]);
     }
     data->itemCount = count;
+#ifdef PLATFORM_PC
+    g_pc_choice.count = count;
+    for (i = 0; i < count; i++) {
+        g_pc_choice.at[i].x = gTouchscreenChoiceMenuListCursorX[count - 2][i * 3];
+        g_pc_choice.at[i].y = gTouchscreenChoiceMenuListCursorY[count - 2][i * 3];
+    }
+#endif
 }
 
 static void TouchscreenChoiceMenu_HideList(TouchscreenChoiceMenuData *data) {

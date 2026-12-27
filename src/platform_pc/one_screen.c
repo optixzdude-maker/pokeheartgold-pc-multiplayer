@@ -5,10 +5,15 @@
 
 #include <string.h>
 
+#include "battle_wide.h"
 #include "mega.h"
 #include "platform_pc.h"
 #include "render3d.h"
 #include "situation.h"
+#include "weather_pc.h"
+#include "wide_battle.h"
+#include "wide_menu.h"
+#include "wide_ui.h"
 
 #define H 192.0f
 
@@ -170,10 +175,9 @@ static const Button k_targets[] = {
     { 9, 153, 238, 39, 4, 150, 8, 92, 54 },
 };
 
-/* The ground and the sprites go on at the sides; the text box hides it below. */
+/* All goes on at the sides, see battle_wide.h. */
 static void battle(void) {
-    s_out->side_layers = 1 << 3 | 1 << 4;
-    s_out->side_last = 143;
+    s_out->side_layers = 1 << 2 | 1 << 3 | 1 << 4 | PC_BATTLE_WIDE | PC_BATTLE_BOX;
 }
 
 void pc_one_screen(float width, PcPicture *out) {
@@ -188,9 +192,16 @@ void pc_one_screen(float width, PcPicture *out) {
         s_last = at;
     }
     memset(out, 0, sizeof *out);
+    if (at < PC_AT_BATTLE_COMMAND || at > PC_AT_BATTLE_TARGET) {
+        pc_wide_battle(at, 0, width, out);   /* the row is gone */
+    }
     s_out = out;
     s_w = width;
     out->world = true;
+    out->side_layers = PcWeather_SideLayers();
+    if (pc_wide_menu(at, pc_situation_page(), width, out)) {
+        return;
+    }
     switch (at) {
     case PC_AT_FIELD:
         if (pc_gfx_mouse_awake()) {   /* what opens the menu, for the mouse */
@@ -203,7 +214,8 @@ void pc_one_screen(float width, PcPicture *out) {
     case PC_AT_FIELD_BUSY:
         break;
     case PC_AT_FIELD_MENU: {
-        PcPiece *p = add(1, 3, 0, 162, 188, s_w - 156, 6, 150);
+        const bool wide = s_w >= WIDE_LEAST;   /* dot for dot */
+        PcPiece *p = wide ? add(1, 3, 0, 162, 188, (float)(int)(s_w - 166), 2, 162) : add(1, 3, 0, 162, 188, s_w - 156, 6, 150);
         p->round = 3;
         p->shadow = true;
         out->side_layers = 0xE;   /* the band with the help */
@@ -235,23 +247,32 @@ void pc_one_screen(float width, PcPicture *out) {
         break;
     case PC_AT_BATTLE_COMMAND:
         battle();
-        row(k_command, 4);
+        if (!pc_wide_battle(at, pc_situation_page(), width, out)) {
+            row(k_command, 4);
+        }
         break;
     case PC_AT_BATTLE_MOVES:
         battle();
         if (PcMegaMenu_IsOffered()) {   /* what START does */
-            PcPiece *p = add(0, 0, 145, 256, 46, 3, 112, 164);
+            PcPiece *p = add(0, (256 - s_w) / 2, 145, s_w, 46, 3, 113, s_w * 0.6f);   /* the text box: it goes over the whole width */
             p->round = 3;
             p->shadow = true;
         }
-        row(k_moves, 5);
+        if (!pc_wide_battle(at, 0, width, out)) {
+            row(k_moves, 5);
+        }
         break;
     case PC_AT_BATTLE_TARGET:
         battle();
-        row(k_targets, 5);
+        if (!pc_wide_battle(at, 0, width, out)) {
+            row(k_targets, 5);
+        }
         break;
     case PC_AT_BATTLE_YESNO:   /* two wide buttons, above the question */
         battle();
+        if (pc_wide_battle_answers(width, out)) {
+            break;
+        }
         for (int i = 0; i < 2; i++) {
             PcPiece *p = add(1, 38, 40 + 72 * (float)i, 180, 56, s_w - 110, 72 + 36 * (float)i, 104);
             p->round = 5;
@@ -272,9 +293,11 @@ void pc_one_screen(float width, PcPicture *out) {
         }
         two(0, 0.5f);
         break;
-    case PC_AT_CUTSCENE:
-    case PC_AT_EVOLUTION:
+    case PC_AT_EVOLUTION:  /* the text box of a battle */
     case PC_AT_HATCH:
+        battle();
+        break;
+    case PC_AT_CUTSCENE:
         break;
     case PC_AT_PARTY:      /* the item that the chosen one holds */
         list_below(144, 45);
@@ -294,5 +317,8 @@ void pc_one_screen(float width, PcPicture *out) {
         out->world = false;
         two(1, 0.6f);
         break;
+    }
+    if (pc_battle_wide_in_transition() && at <= PC_AT_FIELD_BUSY) {   /* bands, blocks and balls that lead into a battle */
+        out->side_layers = 0x1E | PC_WIDE_SPRITES;
     }
 }

@@ -1453,6 +1453,17 @@ BOOL MapLoadManager_GetMapSlotAt(MapLoadManager *mapLoadManager, int x, int z, u
     return TRUE;
 }
 
+#ifdef PLATFORM_PC
+// The heights and permissions of the map of this tile can be asked for now.
+BOOL MapLoadManager_IsTileReady(MapLoadManager *mapLoadManager, int x, int z) {
+    u8 slot;
+    if (x < 0 || z < 0 || x >= mapLoadManager->width * 32 || z >= mapLoadManager->height * 32 || !MapLoadManager_GetMapSlotAt(mapLoadManager, x, z, &slot)) {
+        return FALSE;
+    }
+    return mapLoadManager->maps[slot] != NULL && mapLoadManager->maps[slot]->modelLoaded && mapLoadManager->maps[slot]->matrixIndex != -1;
+}
+#endif
+
 Bdhc *MapLoadManager_GetBdhc(MapLoadManager *mapLoadManager, u8 mapSlot) {
     return mapLoadManager->maps[mapSlot]->bdhc;
 }

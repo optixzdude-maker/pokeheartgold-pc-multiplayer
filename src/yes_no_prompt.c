@@ -8,6 +8,16 @@
 #include "sys_task_api.h"
 #include "system.h"
 #include "sound_playback.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_menu.h"
+#endif
+
+#ifdef PLATFORM_PC
+#define YESNO_IN_A_ROW (g_pc_yes_no.row && pc_wide_menus())
+#define YESNO_ROW_KEYS (YESNO_IN_A_ROW ? PAD_KEY_LEFT | PAD_KEY_RIGHT : 0)
+#else
+#define YESNO_ROW_KEYS 0
+#endif
 
 struct YesNoPromptButtonTemplate {
     BgConfig *bgConfig;
@@ -90,6 +100,13 @@ static void YesNoPrompt_InitFromTemplate_Internal(YesNoPrompt *yesno, const YesN
     }
     yesno->width = dimensions[template->shapeParam][0];
     yesno->height = dimensions[template->shapeParam][1];
+#ifdef PLATFORM_PC
+    g_pc_yes_no.there = yesno->bgId >= GF_BG_LYR_SUB_0;
+    g_pc_yes_no.x = yesno->x * 8;
+    g_pc_yes_no.y = yesno->y * 8;
+    g_pc_yes_no.w = yesno->width * 8;
+    g_pc_yes_no.h = yesno->height * 8;
+#endif
     YesNoPrompt_InitPixelDataFromTemplate(yesno, template);
     YesNoPrompt_InitPlttFromTemplate(yesno, template);
     YesNoPrompt_InitButtonsFromTemplate(yesno, template);
@@ -152,6 +169,14 @@ static BOOL YesNoPrompt_HandleButtonInput(YesNoPrompt *yesno, int joyInput) {
         PlaySE(SEQ_SE_DP_BUTTON9);
         return TRUE;
     }
+#ifdef PLATFORM_PC
+    if (YESNO_IN_A_ROW) { // YES at the left, NO at the right
+        joyInput &= ~(PAD_KEY_UP | PAD_KEY_DOWN);
+        if (joyInput & (yesno->cursorPos == 0 ? PAD_KEY_RIGHT : PAD_KEY_LEFT)) {
+            joyInput |= PAD_KEY_DOWN;
+        }
+    }
+#endif
     if (joyInput & (PAD_KEY_UP | PAD_KEY_DOWN)) {
         yesno->cursorPos ^= 1;
         YesNoPrompt_HighlightSelectedButton(yesno);
@@ -166,7 +191,7 @@ static BOOL YesNoPrompt_HandleInput_Internal(YesNoPrompt *yesno) {
         yesno->inTouchMode = TRUE;
         return TRUE;
     }
-    if (yesno->inTouchMode == TRUE && gSystem.newKeys & (PAD_BUTTON_A | PAD_BUTTON_B | PAD_KEY_UP | PAD_KEY_DOWN)) {
+    if (yesno->inTouchMode == TRUE && gSystem.newKeys & (PAD_BUTTON_A | PAD_BUTTON_B | PAD_KEY_UP | PAD_KEY_DOWN | YESNO_ROW_KEYS)) {
         yesno->inTouchMode = FALSE;
         YesNoPrompt_HighlightSelectedButton(yesno);
         return FALSE;
@@ -206,6 +231,9 @@ MenuInputState YesNoPrompt_IsInTouchMode(YesNoPrompt *yesno) {
 }
 
 void YesNoPrompt_Reset(YesNoPrompt *yesno) {
+#ifdef PLATFORM_PC
+    g_pc_yes_no.there = FALSE;
+#endif
     TouchHitboxController_Destroy(yesno->touchHitboxController);
     for (int i = 0; i < 2; ++i) {
         YesNoPromptButton_Clear(&yesno->buttons[i]);

@@ -34,6 +34,10 @@ void ui_fill(uint32_t *fb, int x0, int y0, int w, int h, uint32_t c);
  * Returns the x after the text. */
 int  ui_print(uint32_t *fb, int x, int y, const char *s, size_t n, uint32_t c);
 int  ui_text_width(const char *s, size_t n);
+/* One letter of the game's font (its own character code) in a picture of
+ * width x height, or none (NULL). Returns how wide it is. */
+int  ui_glyph(uint32_t *fb, int width, int height, int x, int y, uint16_t character, uint32_t ink, uint32_t shadow);
+uint16_t ui_character(char c);
 /* The n-th row; `split`: a darker part for the label at the left. */
 void ui_row(uint32_t *fb, int x, int y, int w, int h, int n, bool split);
 void ui_red_frame(uint32_t *fb, int x, int y, int w, int h);
