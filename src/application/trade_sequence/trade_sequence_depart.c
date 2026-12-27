@@ -20,6 +20,9 @@
 #include "sys_task.h"
 #include "sys_task_api.h"
 #include "text.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_ui.h"
+#endif
 
 // Scene 1 of the trade animation: the Poke Ball model circles up off the top screen, rises through the bottom
 // screen while light streaks fall, then the screen fades to white.
@@ -523,6 +526,11 @@ static void TradeSequenceDepart_CreateStreaks(TradeSequenceDepart *depart) {
     SetMTRNGSeed(0x35947D1);
     for (i = 0; i < TRADE_SEQUENCE_DEPART_NUM_STREAKS; i++) {
         x = MTRandom() % 232 + 12;
+#ifdef PLATFORM_PC
+        if (pc_wide_picture() > 256) { // over the whole wide picture
+            x = 128 + (x - 128) * pc_wide_picture() / 256;
+        }
+#endif
         y = (int)(MTRandom() % 452) - 28;
         depart->streaks[i].head = TradeSequence_CreateSprite(depart->ts, &header, x, y, 0, NNS_G2D_VRAM_TYPE_2DMAIN);
         y += 56;

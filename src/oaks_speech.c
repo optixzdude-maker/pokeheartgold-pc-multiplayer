@@ -28,6 +28,9 @@
 #include "touchscreen.h"
 #include "sound_playback.h"
 #include "yes_no_prompt.h"
+#ifdef PLATFORM_PC
+#include "wide_title.h"
+#endif
 
 FS_EXTERN_OVERLAY(OVY_36);
 
@@ -566,6 +569,9 @@ BOOL OakSpeech_Init(OverlayManager *ovyMan, int *pState) {
 BOOL OakSpeech_Main(OverlayManager *ovyMan, int *pState) {
     OakSpeechData *data = OverlayManager_GetData(ovyMan);
     BOOL ret = FALSE;
+#ifdef PLATFORM_PC
+    pc_title_mark(PC_TITLE_OAK, data->state);
+#endif
     switch (*pState) {
     case 0:
         SetMasterBrightnessByColor(PM_LCD_TOP, RGB_BLACK);

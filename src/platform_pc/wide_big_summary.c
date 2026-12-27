@@ -61,6 +61,8 @@ bool pc_wide_summary(float width, PcPicture *out) {
     const int state = g_pc_big.summary.state, at = g_pc_big.summary.page;
     static bool s_details;    /* what the chosen move does is there */
     static bool s_ribbon;     /* ...or the chosen ribbon */
+    /* a move to forget: its four and the new one, or the button; no tabs and no team */
+    const bool forget = g_pc_big.summary.mode == POKEMON_SUMMARY_MODE_FORGET_MOVE;
     if (at == POKEMON_SUMMARY_PAGE_CONDITION) {
         return false;
     }
@@ -73,18 +75,25 @@ bool pc_wide_summary(float width, PcPicture *out) {
         s_team_known = false;
     }
     const uint32_t colour = wide_pixel(1, 2, 2), pale = wide_pixel(0, 200, 27), dark = wide_pixel(0, 200, 29);
-    const int right = w - MON_W - TEAM_W - 2, bottom = rows - 29;
+    const int right = w - MON_W - (forget ? 6 : TEAM_W + 2), bottom = rows - (forget ? 8 : 29);
     wide_fill(0, 0, w, rows, pale);
     page(right, bottom, colour, pale);
     /* the tabs hang on the page's lower edge */
-    wide_big_part(1, 0, 163, 146, 27, 0, bottom);
-    if (at >= 0 && at < 3) {             /* and the one of this page points into it */
+    if (!forget) {
+        wide_big_part(1, 0, 163, 146, 27, 0, bottom);
+    }
+    if (at >= 0 && at < 3 && !forget) {             /* and the one of this page points into it */
         const int middle = at == 0 ? 24 : at == 1 ? 71 : 120;
         wide_copy(1, middle - 7, 158, 15, 5, middle - 7, bottom - 5);
     }
 
     const int inside = right - 5, high = 166, top = 20 + (bottom - 5 - 20 - high) / 2;
-    if (s_details) {
+    if (forget) {
+        const int x = (inside - 258) / 2, y = (bottom - 5 - 187) / 2;
+        wide_big_part(1, 0, 3, 130, 187, x, y);
+        wide_copy(1, 128, 5, 128, 157, x + 128, y + 2);
+        wide_fill(x + 256, y + 2, 2, 157, dark);
+    } else if (s_details) {
         const int x = (inside - 258) / 2;
         wide_big_part(1, 0, 3, 128, 155, x, top);
         wide_copy(1, 128, 5, 128, 157, x + 128, top + 2);
@@ -112,7 +121,8 @@ bool pc_wide_summary(float width, PcPicture *out) {
         }
     }
     const bool there = !s_details && !s_ribbon;
-    if (g_pc_big.summary.kind != POKEMON_SUMMARY_BOX_MON_ARRAY && (there || s_team_known)) {
+    if (forget) {
+    } else if (g_pc_big.summary.kind != POKEMON_SUMMARY_BOX_MON_ARRAY && (there || s_team_known)) {
         team(right + 2, (rows - 28 - 192) / 2 > 0 ? (rows - 28 - 192) / 2 : 0, there, pale);
     } else if (g_pc_big.summary.kind == POKEMON_SUMMARY_BOX_MON_ARRAY && there) {
         wide_big_part(1, 193, 38, 43, 92, right + 1, (rows - 28 - 92) / 2);

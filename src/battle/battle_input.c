@@ -3804,6 +3804,10 @@ static void PcBattleMenu_SetCursor(BattleInput *battleInput) {
             m->chosen = x < 2 && y < 3 ? sTargetMenuButtonInputArray[y][x] : 0;
         }
         break;
+    case BATTLE_MENU_PAL_PARK_INITIAL:
+    case BATTLE_MENU_PAL_PARK:
+        m->chosen = y > 0 ? CURSOR_INPUT_RUN : CURSOR_INPUT_FIGHT;
+        break;
     default:
         m->chosen = x < 3 && y < 2 ? sCursorArrayMainMenu[y][x] : 0;
     }
@@ -3971,7 +3975,13 @@ static int BattleInput_CursorMove_PalParkMenu(BattleInput *battleInput, int shou
         return TOUCH_MENU_NO_INPUT;
     }
 
-    key = BattleCursor_CheckKeyInput(cursor, 1, 2, sCursorArrayPalParkMenu[0]);
+#ifdef PLATFORM_PC
+    if (pc_wide_battle_row()) {
+        static const s8 order[] = { CURSOR_INPUT_PAL_PARK_BALL, CURSOR_INPUT_PAL_PARK_RUN };
+        key = BattleCursor_CheckKeyInputPc(cursor, 1, 2, sCursorArrayPalParkMenu[0], order, 2);
+    } else
+#endif
+        key = BattleCursor_CheckKeyInput(cursor, 1, 2, sCursorArrayPalParkMenu[0]);
 
     switch (key) {
     case PAD_KEY_UP:

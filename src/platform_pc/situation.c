@@ -99,6 +99,10 @@ void pc_situation_ran(void) {
     }
 }
 
+void pc_situation_page_now(int page) {
+    s_app_page = page;
+}
+
 void pc_situation_show(PcSituation situation) {
     s_app = situation;
     s_app_page = 0;

@@ -40,6 +40,10 @@
 #include "sprite_resource_header.h"
 #include "yes_no_prompt.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
+
 typedef enum CoinDisplay {
     COIN_DISPLAY_TOTAL,
     COIN_DISPLAY_PAYOUT,
@@ -484,6 +488,9 @@ const WindowTemplate sVoltorbFlipWindowTemplates[17] = {
 };
 
 static void VoltorbFlip_RenderCoinPayoutScreen(VoltorbFlipAppData *work) {
+#ifdef PLATFORM_PC
+    g_pc_big.flip.lesson = FALSE;
+#endif
     BgClearTilemapBufferAndCommit(work->bgConfig, 5);
     GfGfxLoader_LoadScrnDataFromOpenNarc(work->narc, NARC_voltorb_flip_voltorb_flip_00000006_NSCR_lz, work->bgConfig, GF_BG_LYR_SUB_0, 0, 0, TRUE, work->heapID);
 
@@ -500,6 +507,9 @@ static void VoltorbFlip_RenderCoinPayoutScreen(VoltorbFlipAppData *work) {
 }
 
 static void VoltorbFlip_RenderHowToPlayScreen(VoltorbFlipAppData *work) {
+#ifdef PLATFORM_PC
+    g_pc_big.flip.lesson = TRUE;
+#endif
     BgClearTilemapBufferAndCommit(work->bgConfig, 5);
     GfGfxLoader_LoadScrnDataFromOpenNarc(work->narc, NARC_voltorb_flip_voltorb_flip_00000008_NSCR_lz, work->bgConfig, GF_BG_LYR_SUB_0, 0, 0, TRUE, work->heapID);
 
@@ -514,6 +524,9 @@ static void VoltorbFlip_RenderHowToPlayScreen(VoltorbFlipAppData *work) {
 }
 
 static void VoltorbFlip_RenderHintScreen(VoltorbFlipAppData *work) {
+#ifdef PLATFORM_PC
+    g_pc_big.flip.lesson = TRUE;
+#endif
     BgClearTilemapBufferAndCommit(work->bgConfig, 5);
     GfGfxLoader_LoadScrnDataFromOpenNarc(work->narc, NARC_voltorb_flip_voltorb_flip_00000007_NSCR_lz, work->bgConfig, GF_BG_LYR_SUB_0, 0, 0, TRUE, work->heapID);
 
@@ -522,6 +535,9 @@ static void VoltorbFlip_RenderHintScreen(VoltorbFlipAppData *work) {
 }
 
 static void VoltorbFlip_RenderAboutMemoScreen(VoltorbFlipAppData *work) {
+#ifdef PLATFORM_PC
+    g_pc_big.flip.lesson = TRUE;
+#endif
     BgClearTilemapBufferAndCommit(work->bgConfig, 5);
     GfGfxLoader_LoadScrnDataFromOpenNarc(work->narc, NARC_voltorb_flip_voltorb_flip_00000009_NSCR_lz, work->bgConfig, GF_BG_LYR_SUB_0, 0, 0, TRUE, work->heapID);
 

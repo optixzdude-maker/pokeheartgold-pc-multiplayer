@@ -38,6 +38,10 @@
 #include "vram_transfer_manager.h"
 #include "yes_no_prompt.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
+
 // Moves a sprite in a straight line to (x, y) (task).
 typedef struct ApricornBoxMoveTask {
     ApricornBoxScreen *owner;
@@ -868,6 +872,9 @@ static void ApricornBoxScreen_PrintDescription(ApricornBoxScreen *screen) {
     Window *window = &screen->windows[4];
     u32 selection;
     FillWindowPixelBuffer(window, 15);
+#ifdef PLATFORM_PC
+    g_pc_big.apricorn.text[0] = 0xFFFF;
+#endif
     selection = ApricornBoxScreen_GetCursorTarget(screen);
     if (selection == 8) {
         ScheduleWindowCopyToVram(window);
@@ -884,6 +891,9 @@ static void ApricornBoxScreen_PrintDescription(ApricornBoxScreen *screen) {
     } else {
         ApricornBoxScreen_ReadMessage(screen, APRICORN_BOX_TEXT_BLENDER_INFO);
     }
+#ifdef PLATFORM_PC
+    CopyStringToU16Array(screen->string2, g_pc_big.apricorn.text, NELEMS(g_pc_big.apricorn.text));
+#endif
     AddTextPrinterParameterized(window, 0, screen->string2, 0, 0, TEXT_SPEED_NOTRANSFER, NULL);
     ScheduleWindowCopyToVram(window);
 }

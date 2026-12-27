@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "battle_wide.h"
 #include "ui_pc.h"
 #include "wide_menu_parts.h"
 
@@ -123,6 +124,14 @@ bool pc_wide_menu(PcSituation at, int page, float width, PcPicture *out) {
         return true;
     case PC_AT_FIELD_CHOICE:
         wide_choice(page, width, out);
+        return true;
+    case PC_AT_HATCH:
+    case PC_AT_EVOLUTION:
+        if (page != 1) {
+            return false;
+        }
+        out->side_layers = 1 << 2 | 1 << 3 | 1 << 4 | PC_BATTLE_WIDE | PC_BATTLE_BOX;
+        wide_choice(1, width, out);
         return true;
     case PC_AT_SAVE:
         wide_save(width, out);

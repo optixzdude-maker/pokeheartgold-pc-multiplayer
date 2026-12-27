@@ -139,7 +139,9 @@ screen and shows more to the left and right than the DS did, battles too, and
 what the touch screen had opens over it when it is needed: the menu at the
 right, the battle's buttons in a row at the bottom. The Bag, team, shops and
 options are arranged for the whole picture (items three in a row, the chosen
-Pokemon beside the team), the Pokedex and boxes are windows. The buttons follow
+Pokemon beside the team), and so are the summary, boxes, Pokedex, Pokegear, title,
+Oak's speech, trades, move relearner, mail, Apricorn Box and Voltorb Flip; the few
+other screens are windows. The buttons follow
 what is on the screen, the mouse works everywhere; a **MENU** button appears at the top right while the mouse
 moves. Any window shape from 4:3 to 21:9 is filled without stretching. **F9** goes through the
 other layouts (`[display]`, `screens = one / stacked / side_by_side /

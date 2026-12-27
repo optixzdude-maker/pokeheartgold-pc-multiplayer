@@ -573,12 +573,23 @@ static void present_one(int dw, int dh, float ky) {
         *picture = (PcPicture){ .world = true };
     }
     r3d_set_side_layers(picture->side_layers, picture->side_last);
+    if (picture->world && picture->touch_world && remastered == 1) {
+        remastered = 0;   /* the 3D picture of the touch screen is the world */
+    }
     float side = (s_wide - PC_SCREEN_W) / 2;
     PcPiece all = { .sw = PC_SCREEN_W, .sh = PC_SCREEN_H, .x = side, .w = PC_SCREEN_W, .h = PC_SCREEN_H, .alpha = 1 };
     if (picture->world) {
         int x = (int)(s_left * ky + 0.5f), y = (int)(s_above * ky + 0.5f), w = dw - 2 * x, h = dh - 2 * y;
         r3d_set_side(side);
-        if (remastered == 0) {
+        if (remastered == 0 && picture->beside > 0) {   /* its middle is further right: drawn wider, without its right end */
+            const float by = side + picture->beside > R3D_SIDE ? R3D_SIDE - side : picture->beside;
+            const int wider = (int)(2 * by * s_unit * ky + 0.5f), part[4] = { x, y, w, h };
+            r3d_set_side(side + by);
+            glDisable(GL_BLEND);
+            glViewport(x, y, w + wider, h);
+            r3d_draw_part(w + wider, h, s_filter, part);
+            use_pieces(dw, dh);
+        } else if (remastered == 0 || (remastered > 0 && picture->main_engine)) {
             glDisable(GL_BLEND);
             glViewport(x, y, w, h);
             r3d_draw(w, h, s_filter);
@@ -598,7 +609,12 @@ static void present_one(int dw, int dh, float ky) {
             PcPiece wide = all;
             float cut = PC_SCREEN_H * (1 - PC_SCREEN_W / s_wide);
             wide.x = 0, wide.w = s_wide, wide.sy = cut / 2, wide.sh = PC_SCREEN_H - cut;
-            if (picture->side_layers & PC_WIDE_SPRITES) {   /* the way into a battle: it goes on mirrored */
+            if (picture->main_engine) {   /* its first and last column go on */
+                wide = (PcPiece){ .sx = 0.5f, .sw = 0.01f, .sh = PC_SCREEN_H, .w = side + 1, .h = PC_SCREEN_H, .alpha = 1 };
+                draw_piece(&wide, mode, 0, dw, dh, ky);
+                wide.sx = PC_SCREEN_W - 0.5f, wide.x = side + PC_SCREEN_W - 1;
+                draw_piece(&wide, mode, 0, dw, dh, ky);
+            } else if (picture->side_layers & PC_WIDE_SPRITES) {   /* the way into a battle: it goes on mirrored */
                 wide = (PcPiece){ .sx = side, .sw = -side - 1, .sh = PC_SCREEN_H, .w = side + 1, .h = PC_SCREEN_H, .alpha = 1 };
                 draw_piece(&wide, mode, 0, dw, dh, ky);
                 wide.sx = PC_SCREEN_W + 1, wide.x = side + PC_SCREEN_W - 1;
@@ -606,7 +622,7 @@ static void present_one(int dw, int dh, float ky) {
             } else {
                 draw_piece(&wide, 2, 0, dw, dh, ky);
             }
-            if (one_colour(s_fb[0]) == 0 && !(picture->side_layers & PC_WIDE_SPRITES)) {
+            if (one_colour(s_fb[0]) == 0 && !(picture->side_layers & PC_WIDE_SPRITES) && !picture->main_engine) {
                 PcPiece dark = wide;
                 dark.alpha = 0.8f;
                 draw_piece(&dark, 5, 0, dw, dh, ky);

@@ -53,6 +53,24 @@ static void corners(int x, int y, int w, int h) {
     }
 }
 
+/* The foot of BAG and POKeMON: under the original's cursor, which is larger, it
+ * is made from the other one, and the green around them is that of no plate. */
+static void foot(int sx, int x, int y, int w, bool chosen) {
+    const int other = sx == 1 ? 177 : 1;
+    const uint32_t own = wide_pixel(1, sx + PLAIN, 180), its = wide_pixel(1, other + PLAIN, 180), green = wide_pixel(1, sx + PLAIN, 191);
+    for (int k = 33; k < HIGH; k++) {
+        const uint32_t ground = k + 2 > 40 ? WIDE_RGB(197, 197, 197) : k + 2 == 40 ? WIDE_RGB(230, 230, 230) : WIDE_RGB(255, 255, 255);
+        for (int c = 0; c < w; c++) {
+            uint32_t p = wide_canvas()[(y + k) * WIDE_W + x + c];
+            if (chosen && (c < 6 || c >= w - 6)) {
+                p = wide_pixel(1, other + (c < 6 ? c : 78 - (w - c)), 148 + k);
+                p = p == its ? own : p;
+            }
+            wide_dot(x + c, y + k, p == green ? ground : p);
+        }
+    }
+}
+
 /* The small Pokemon next to the word FIGHT: is it before it? */
 static bool icon_at_left(void) {
     int other = 0;
@@ -63,6 +81,18 @@ static bool icon_at_left(void) {
         }
     }
     return other > 20;
+}
+
+/* BALL of the Safari Zone and the Pal Park has none: its word is in the middle. */
+static bool no_icon(void) {
+    for (int y = 72; y < 94; y++) {
+        for (int x = 86; x < 170; x++) {
+            if ((x < 100 || x >= 156) && wide_pixel(1, x, y) != wide_pixel(1, 24 + PLAIN, y)) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 /* FIGHT, POKeMON, BAG and RUN. */
@@ -83,15 +113,17 @@ static void command(int page, int y) {
         }
         switch (i) {
         case 0:
-            button(24, 208, icon_at_left() ? 85 : 113, 62, fight, N(fight), x, y, w);
+            button(24, 208, no_icon() ? 97 : icon_at_left() ? 85 : 113, 62, fight, N(fight), x, y, w);
             break;
         case 1:
             button(177, 78, 190, 54, bag, N(bag), x, y, w);
+            foot(177, x, y, w, g_pc_battle_menu.cursor && g_pc_battle_menu.chosen == number[i]);
             break;
         case 2:
             button(1, 78, 13, 54, bag, N(bag), x, y, w);
+            foot(1, x, y, w, g_pc_battle_menu.cursor && g_pc_battle_menu.chosen == number[i]);
             break;
-        case 3: {   /* the screen ends before it: the last rows like those of the others */
+        case 3: {   /* the screen ends before it: the last rows are drawn like those of the others */
             button(89, 78, 101, 54, run_away, N(run_away), x, y, w);
             const uint32_t dark = wide_pixel(1, 100, 191);
             for (int k = 8; k < 36; k++) {   /* the corners of the original's cursor are higher than the end */
@@ -102,11 +134,15 @@ static void command(int page, int y) {
                     wide_dot(x + w - 1 - c, y + k, c < 2 ? line : c == 2 ? white : in);
                 }
             }
+            /* ground, line, half, white, the button; the last column goes on */
+            static const char *const end[8] = { "llhw......", "lllw......", "gllhw.....", "glllhww...", "ggllllhwww", "ggglllllll", "gggggllll", "g" };
             for (int k = 0; k < 8; k++) {
+                const int many = (int)strlen(end[k]);
                 for (int c = 0; c < w; c++) {
-                    int from = c < 6 ? 1 + c : c >= w - 6 ? 79 - (w - c) : 15;
-                    uint32_t p = wide_pixel(1, from, 184 + k);
-                    wide_dot(x + c, y + 36 + k, p == wide_pixel(1, 15, 184) ? dark : p);
+                    const int in = c < w - 1 - c ? c : w - 1 - c;
+                    const char p = end[k][in < many ? in : many - 1];
+                    wide_dot(x + c, y + 36 + k, p == 'g' ? (k > 2 ? WIDE_RGB(197, 197, 197) : WIDE_RGB(255, 255, 255))
+                            : p == 'l' ? WIDE_RGB(66, 66, 66) : p == 'h' ? WIDE_RGB(140, 140, 140) : p == 'w' ? WIDE_RGB(255, 255, 255) : dark);
                 }
             }
             break;

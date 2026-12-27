@@ -222,6 +222,12 @@ add_executable(pokeheartgold
     wide_big_dex.c
     wide_big_card.c
     wide_big_gear.c
+    wide_relearner.c
+    wide_trade.c
+    wide_title.c
+    wide_mail.c
+    wide_apricorn.c
+    wide_flip.c
     wide_menu.c
     wide_menu_items.c
     wide_menu_party.c

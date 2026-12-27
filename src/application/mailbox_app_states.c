@@ -26,6 +26,10 @@
 #include "touchscreen_list_menu.h"
 #include "yes_no_prompt.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
+
 FS_EXTERN_OVERLAY(OVY_55);
 
 // Questions asked with a yes / no prompt (rows of sMailboxYesNoHandlers)
@@ -159,6 +163,9 @@ BOOL MailboxApp_RunState(MailboxApp *app, int *state) {
 }
 
 static int MailboxApp_State_Setup(MailboxApp *app) {
+#ifdef PLATFORM_PC
+    g_pc_big.mail.reading = FALSE;
+#endif
     Main_SetVBlankIntrCB(NULL, NULL);
     HBlankInterruptDisable();
     GfGfx_EngineASetPlanes(GX_PLANEMASK_NONE);
@@ -552,12 +559,18 @@ static void MailboxAppData_SetListDimmed(MailboxAppData *data, BOOL enable) {
 }
 
 static void MailboxApp_ShowMail(MailboxApp *app) {
+#ifdef PLATFORM_PC
+    g_pc_big.mail.reading = TRUE;
+#endif
     MailboxApp_LoadStationeryGfx(app);
     MailboxApp_PrintMail(app);
     MailboxApp_ShowMailMonIcons(app);
 }
 
 static void MailboxApp_HideMail(MailboxApp *app) {
+#ifdef PLATFORM_PC
+    g_pc_big.mail.reading = FALSE;
+#endif
     MailboxAppData_SetSpriteDrawFlag(app->data, 4, FALSE);
     MailboxAppData_SetSpriteDrawFlag(app->data, 5, FALSE);
     MailboxAppData_SetSpriteDrawFlag(app->data, 6, FALSE);

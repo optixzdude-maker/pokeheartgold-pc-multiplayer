@@ -19,6 +19,10 @@ bool pc_wide_menu(PcSituation at, int page, float width, PcPicture *out);
 /* The two answers to a question in a battle. False: not wide enough. */
 bool pc_wide_battle_answers(float width, PcPicture *out);
 
+/* At the sides of the Pokedex page of a Pokemon caught for the first time: its
+ * ground goes on there, but not what stands on it. */
+void pc_wide_battle_new(float width, PcPicture *out);
+
 /* Six items on a page, in the bag, the shop and the bag of a battle: three in a
  * row and two rows, where the DS has two in a row and three rows. */
 typedef struct {

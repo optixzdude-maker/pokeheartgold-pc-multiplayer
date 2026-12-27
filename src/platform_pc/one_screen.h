@@ -23,8 +23,11 @@ typedef struct {
 
 typedef struct {
     bool     world;           /* the top screen fills the picture, wider than on the DS */
+    bool     main_engine;     /* ...or the one with the 3D picture, if that is the other one */
     unsigned side_layers;     /* its backgrounds that go on at the sides: r3d_set_side_layers */
     int      side_last;
+    bool     touch_world;     /* the 3D picture of the touch screen is the world, not that of the top one */
+    float    beside;          /* the 3D world is so many units further to the right */
     float    dim;             /* what is behind the pieces: 0 as it is, 1 black */
     int      count;
     PcPiece  piece[PC_PIECES];/* the last ones in front */

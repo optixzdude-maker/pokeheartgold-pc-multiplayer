@@ -31,6 +31,9 @@
 #include "sound_playback.h"
 #include "geometry_math.h"
 #include "swap_3d_buffers.h"
+#ifdef PLATFORM_PC
+#include "wide_title.h"
+#endif
 
 #ifdef HEARTGOLD
 #define TITLE_SCREEN_SPECIES SPECIES_HO_OH
@@ -136,6 +139,9 @@ static BOOL TitleScreen_Init(OverlayManager *man, int *state) {
 
 static BOOL TitleScreen_Main(OverlayManager *man, int *state) {
     TitleScreenOverlayData *data = OverlayManager_GetData(man);
+#ifdef PLATFORM_PC
+    pc_title_mark(PC_TITLE_LOGO, 0);
+#endif
     switch (*state) {
     case TITLESCREEN_MAIN_WAIT_FADE:
         if (TitleScreenAnim_InitObjectsAndCamera(&data->animData, data->bgConfig, data->heapID) == TRUE) {

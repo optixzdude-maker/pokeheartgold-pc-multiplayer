@@ -42,6 +42,9 @@
 #include "ui_util.h"
 #include "vram_transfer_manager.h"
 #include "yes_no_prompt.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 #define MOVE_RELEARNER_VISIBLE_ROWS 4
 
@@ -694,6 +697,9 @@ BOOL MoveRelearner_Exit(OverlayManager *man, int *state) {
 static void MoveRelearner_Setup(MoveRelearner *relearner) {
     NARC *narc;
 
+#ifdef PLATFORM_PC
+    g_pc_big.relearner.message = false;
+#endif
     Main_SetVBlankIntrCB(NULL, NULL);
     HBlankInterruptDisable();
     GfGfx_DisableEngineAPlanes();
@@ -1288,12 +1294,18 @@ static u16 MoveRelearner_GetMoveToReplace(MoveRelearner *relearner) {
 static void MoveRelearner_PrintMessage(MoveRelearner *relearner, u32 message) {
     FillWindowPixelBuffer(&relearner->windows[MOVE_RELEARNER_WINDOW_MESSAGE], 15);
     DrawFrameAndWindow2(&relearner->windows[MOVE_RELEARNER_WINDOW_MESSAGE], FALSE, 61, 13);
+#ifdef PLATFORM_PC
+    g_pc_big.relearner.message = true;
+#endif
     MoveRelearner_FormatMessage(relearner, message);
     TextFlags_SetCanABSpeedUpPrint(TRUE);
     relearner->textPrinterId = AddTextPrinterParameterized(&relearner->windows[MOVE_RELEARNER_WINDOW_MESSAGE], 1, relearner->string, 0, 0, Options_GetTextFrameDelay(relearner->args->options), MoveRelearner_TextPrinterCallback);
 }
 
 static void MoveRelearner_ClearMessage(MoveRelearner *relearner) {
+#ifdef PLATFORM_PC
+    g_pc_big.relearner.message = false;
+#endif
     ClearFrameAndWindow2(&relearner->windows[MOVE_RELEARNER_WINDOW_MESSAGE], TRUE);
     ClearWindowTilemapAndScheduleTransfer(&relearner->windows[MOVE_RELEARNER_WINDOW_MESSAGE]);
 }
@@ -1476,7 +1488,11 @@ static void MoveRelearner_UpdateListTypeIcons(MoveRelearner *relearner) {
         }
         i++;
         y += 32;
+#ifdef PLATFORM_PC
+        shifted += sizeof(ManagedSprite *);
+#else
         shifted += 4;
+#endif
     }
 }
 

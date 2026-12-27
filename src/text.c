@@ -5,6 +5,9 @@
 #include "font.h"
 #include "gf_gfx_loader.h"
 #include "sys_task.h"
+#ifdef PLATFORM_PC
+extern int pc_wide_picture(void); // wide_ui.h
+#endif
 
 static const struct FontInfo *sFonts;
 
@@ -333,6 +336,12 @@ static u16 *LoadScreenFocusIndicatorGraphics(void) {
 void RenderScreenFocusIndicatorTile(TextPrinter *printer, u32 unusedX, u32 unusedY, u16 fieldNum) {
     Window *window = printer->template.window;
 
+#ifdef PLATFORM_PC
+    // the small DS says on which screen to look: in the one wide picture there is only one
+    if (pc_wide_picture() != 0) {
+        return;
+    }
+#endif
     if (printer->focusIndicatorGfx == NULL) {
         printer->focusIndicatorGfx = LoadScreenFocusIndicatorGraphics();
     }

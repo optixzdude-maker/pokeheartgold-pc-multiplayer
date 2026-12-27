@@ -9,9 +9,10 @@ APP(Battle_Init); APP(Bag_Init);
 APP(Pokedex_Init); APP(Pokegear_Init); APP(PokegearConfigure_Init); APP(PokegearMap_Init);
 APP(PokegearPhone_Init); APP(PokegearRadio_Init); APP(FlyMap_Init); APP(PCBox_Init);
 APP(TrainerCard_Init); APP(OptionsMenu_Init); APP(NamingScreenApp_Init); APP(HatchEggApp_Init);
-APP(TradeSequence_Init); APP(OakSpeech_Init); APP(ChooseStarter_Init); APP(UseMail_Init);
+APP(TradeSequence_Init); APP(WirelessTradeSelectMon_Init); APP(OakSpeech_Init); APP(ChooseStarter_Init); APP(UseMail_Init);
 APP(MailboxApp_Init); APP(MoveRelearner_Init); APP(ApricornBox_Init); APP(AlphPuzzle_Init);
 APP(UnownReport_Init); APP(VoltorbFlip_Init); APP(RegisterHallOfFame_Init);
+APP(MailView_Init); APP(EasyChat_Init); APP(ApricornBoxScreen_Init); APP(AprijuiceScreen_Init);
 APP(HallOfFameShowcase_Init); APP(Credits_Init); APP(MagnetTrainCutscene_Init);
 APP(ShipDepartureCutscene_Init); APP(LegendaryCinematic_Init);
 extern const OverlayManagerTemplate gOverlayTemplate_PokemonSummary, gOverlayTemplate_PartyMenu;
@@ -35,12 +36,17 @@ static const struct { OverlayFunction init; short situation, page; } k_apps[] = 
     { NamingScreenApp_Init, PC_AT_NAMING, 0 },
     { HatchEggApp_Init, PC_AT_HATCH, 0 },
     { TradeSequence_Init, PC_AT_TRADE, 0 },
+    { WirelessTradeSelectMon_Init, PC_AT_TRADE, 1 },
     { OakSpeech_Init, PC_AT_OAK, 0 },
     { ChooseStarter_Init, PC_AT_STARTER, 0 },
     { UseMail_Init, PC_AT_MAIL, 0 },
-    { MailboxApp_Init, PC_AT_MAIL, 0 },
+    { MailView_Init, PC_AT_MAIL, 1 },
+    { EasyChat_Init, PC_AT_MAIL, 2 },
+    { MailboxApp_Init, PC_AT_MAIL, 3 },
     { MoveRelearner_Init, PC_AT_RELEARNER, 0 },
     { ApricornBox_Init, PC_AT_APRICORN, 0 },
+    { ApricornBoxScreen_Init, PC_AT_APRICORN, 1 },
+    { AprijuiceScreen_Init, PC_AT_APRICORN, 2 },
     { AlphPuzzle_Init, PC_AT_UNOWN, 0 },
     { UnownReport_Init, PC_AT_UNOWN, 0 },
     { VoltorbFlip_Init, PC_AT_VOLTORB_FLIP, 0 },

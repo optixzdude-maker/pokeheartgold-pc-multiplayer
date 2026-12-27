@@ -78,6 +78,18 @@ bool pc_wide_big(PcSituation at, int page, float width, PcPicture *out) {
     case PC_AT_FLY_MAP:
         done = pc_wide_fly_map(width, out);
         break;
+    case PC_AT_MAIL:
+        done = pc_wide_mail(page, width, out);
+        break;
+    case PC_AT_APRICORN:
+        done = pc_wide_apricorn(page, width, out);
+        break;
+    case PC_AT_VOLTORB_FLIP:
+        done = pc_wide_flip(width, out);
+        break;
+    case PC_AT_RELEARNER:
+        done = pc_wide_relearner(width, out);
+        break;
     default:
         break;
     }

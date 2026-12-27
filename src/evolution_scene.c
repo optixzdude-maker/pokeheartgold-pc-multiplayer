@@ -548,6 +548,9 @@ static BOOL EvolutionScene_IsMenuCursorAnimDone(EvolutionTaskData *data) {
 }
 
 static int EvolutionScene_RunMenu(EvolutionTaskData *data) {
+#ifdef PLATFORM_PC
+    pc_situation_page_now(1);
+#endif
     switch (data->menuState) {
     case EVO_MENU_STATE_INPUT:
         if (EvolutionScene_HandleMenuInput(data)) {

@@ -37,6 +37,9 @@
 #include "text.h"
 #include "touchscreen.h"
 #include "vram_transfer_manager.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 enum HatchEggSceneType {
     HATCH_EGG_SCENE_TYPE_EGG,
@@ -891,6 +894,9 @@ static void HatchEggYesNoMenu_Show(HatchEggYesNoMenu *menu, u32 yesMsgId, u32 no
 
 // Returns the selection (1 = yes, 2 = no) once a button was pressed and its animation has ended, else 0.
 static int HatchEggYesNoMenu_Run(HatchEggYesNoMenu *menu) {
+#ifdef PLATFORM_PC
+    pc_situation_page_now(1);
+#endif
     switch (menu->state) {
     case HATCH_EGG_YES_NO_MENU_INPUT:
         if (HatchEggYesNoMenu_HandleInput(menu)) {

@@ -24,7 +24,8 @@ static void ground(void) {
         const bool cursor = (c & 0xFF00) == 0 || c == WHITE;
         wide_fill(0, y, s_w, 1, cursor ? wide_pixel(1, 0, y) : c);
     }
-    wide_light(wide_pixel(1, 255, 151), WIDE_RGB(255, 247, 231));
+    const uint32_t now = wide_pixel(1, 255, 151);   /* the pages about moves are yellow */
+    wide_light(now, (now >> 16 & 255) * 2 < (now & 255) ? WIDE_RGB(255, 214, 90) : WIDE_RGB(255, 247, 231));
 }
 
 /* Of the touch screen's columns from..from + w - 1 a button `more` wider: 14
@@ -59,6 +60,27 @@ static void pockets(void) {
     last_row();
 }
 
+/* The cursor on the item above or below, which is elsewhere here, reaches into
+ * the first and last two rows of this one. */
+static void without_the_others(int sx, int sy, int x, int y, int w) {
+    if (wide_pixel(1, sx + 1, sy + 6) == WIDE_RGB(255, 0, 0)) {
+        return;   /* its own */
+    }
+    for (int i = 0; i < 2; i++) {
+        const int row = i ? 47 : 0, line = i ? 46 : 1;
+        if (wide_pixel(1, sx + 2, sy + row) != WIDE_RGB(255, 0, 0)) {
+            continue;
+        }
+        const uint32_t behind = wide_pixel(1, sx + 14, sy + row), edge = wide_pixel(1, sx + 14, sy + line);
+        wide_fill(x, y + row, w, 1, behind);
+        wide_fill(x, y + line, w, 1, edge);
+        for (int k = 0; k < 5; k++) {
+            const uint32_t c = k < 4 ? behind : wide_lit(WIDE_RGB(148, 148, 148));
+            wide_dot(x + k, y + line, c), wide_dot(x + w - 1 - k, y + line, c);
+        }
+    }
+}
+
 /* One of the six, w wide with what is around it: without some plain columns. */
 static void item(int i, int x, int y, int w) {
     const int sx = 128 * (i & 1), sy = 8 + 48 * (i / 2);
@@ -69,9 +91,11 @@ static void item(int i, int x, int y, int w) {
     wide_zone(x, y, w, 48, sx + 12, sy + 6, 104, 36, false);
     if (w >= 128) {
         wide_copy(1, sx, sy, 128, 48, x + (w - 128) / 2, y);
+        without_the_others(sx, sy, x + (w - 128) / 2, y, 128);
         return;
     }
     wide_parts(1, columns, N(columns), rows, 1, x, y);
+    without_the_others(sx, sy, x, y, w);
     for (int j = 12; j < 27 && !cut; j++) {
         for (int k = 12; k < 116; k++) {
             if ((k < from || k >= from + middle) && wide_pixel(1, sx + k, sy + j) != wide_pixel(1, sx + 14, sy + j)) {
@@ -115,7 +139,7 @@ static void items(void) {
 static void one_item(void) {
     const int more = s_w - PC_SCREEN_W;
     const WidePart columns[] = { { 0, 236, 0 }, { 238, 0, (short)more }, { 236, 20, 0 } };
-    const WidePart rows[] = { { 8, 144, 0 } };
+    const WidePart rows[] = { { 8, 140, 0 } };   /* below them is the cursor on the button */
     wide_parts(1, columns, more > 0 ? 3 : 1, rows, 1, 0, 8);
     for (int y = 58; y < 70; y++) {   /* the dots between the two halves */
         for (int x = 0; x < more; x++) {
@@ -179,6 +203,31 @@ bool pc_wide_battle_answers(float width, PcPicture *out) {
     return true;
 }
 
+void pc_wide_battle_new(float width, PcPicture *out) {
+    const float left = (width - PC_SCREEN_W) / 2;
+    const int right = (int)(left + PC_SCREEN_W);
+    s_w = wide_edge(width);
+    wide_start(width);
+    for (int y = 0; y < WIDE_H; y++) {
+        wide_fill(0, y, (int)left + 2, 1, wide_pixel(0, 0, y));   /* a little over the page: no seam */
+        wide_fill(right - 1, y, s_w - right + 1, 1, wide_pixel(0, 255, y));
+        wide_dot((int)left + 2, y, wide_pixel(0, 0, y) & 0xFFFFFF);          /* clear, but not dark */
+        wide_dot(right - 2, y, wide_pixel(0, 255, y) & 0xFFFFFF);
+        /* its upright lines are 40 apart; the text covers the lower ones */
+        const uint32_t line = wide_pixel(0, 67, y < 130 ? y : 60);
+        for (int x = (int)left + 27 - 40; y >= 18 && x >= 0; x -= 40) {
+            wide_dot(x, y, line);
+        }
+        for (int x = (int)left + 27 + 240; y >= 18 && x < s_w; x += 40) {
+            if (x >= right) {
+                wide_dot(x, y, line);
+            }
+        }
+    }
+    wide_zone(0, 0, s_w, WIDE_H, 0, 0, PC_SCREEN_W, PC_SCREEN_H, false);   /* any click goes on */
+    wide_show(out);
+}
+
 /* A tall one of the green buttons. */
 static void card(int x, int y, int w, int h) {
     /* a corner of them: ground, line, half, light, edge; the rest is plain */
@@ -196,7 +245,7 @@ static void card(int x, int y, int w, int h) {
         for (int i = 0; corner[j][i] != '\0'; i++) {
             const char k = corner[j][i];
             if (k != '.') {
-                const uint32_t c = k == 'l' ? line : k == 'h' ? half : k == 'e' ? low : light;
+                const uint32_t c = k == 'g' ? wide_pixel(1, 255, 151) : k == 'l' ? line : k == 'h' ? half : k == 'e' ? low : light;
                 wide_dot(x + i, y + j, c), wide_dot(x + w - 1 - i, y + j, c);
                 wide_dot(x + i, y + h - 1 - j, c), wide_dot(x + w - 1 - i, y + h - 1 - j, c);
             }
@@ -212,8 +261,9 @@ void wide_battle_party(int page, float width, PcPicture *out) {
     ground();
     const int x = wide_beside(&w) + PC_SCREEN_W;
     if (g_pc_chosen.there) {
-        card(x, 40, w - 3, 144);
-        wide_chosen_card(x, w - 3, 40, page < 3, wide_lit(WHITE), wide_lit(WIDE_RGB(66, 66, 66)));
+        const int y = page < 3 ? 40 : 50;   /* below the band with its name */
+        card(x, y, w - 3, 184 - y);
+        wide_chosen_card(x, w - 3, page < 3 ? y : y - 2, page < 3, wide_lit(WHITE), wide_lit(WIDE_RGB(66, 66, 66)));
     }
     wide_show(out);
 }

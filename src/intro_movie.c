@@ -19,6 +19,9 @@
 #include "system.h"
 #include "title_screen.h"
 #include "oam_manager.h"
+#ifdef PLATFORM_PC
+#include "wide_title.h"
+#endif
 
 enum IntroMovieOverlayState {
     INTRO_MOVIE_INIT,
@@ -78,6 +81,9 @@ static BOOL IntroMovie_Init(OverlayManager *man, int *state) {
 
 static BOOL IntroMovie_Main(OverlayManager *man, int *state) {
     IntroMovieOverlayData *data = OverlayManager_GetData(man);
+#ifdef PLATFORM_PC
+    pc_title_mark(PC_TITLE_FILM, data->sceneNumber | data->sceneStep << 4);
+#endif
     if (data->skipAllowed && ((gSystem.newKeys & PAD_BUTTON_A) || (gSystem.newKeys & PAD_BUTTON_START) || gSystem.touchNew)) {
         data->introSkipped = TRUE;
         gSystem.unk70 = FALSE;

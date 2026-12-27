@@ -4,6 +4,7 @@
  */
 #include <string.h>
 
+#include "battle_wide.h"
 #include "wide_menu_parts.h"
 
 PcChoice g_pc_choice;
@@ -30,15 +31,25 @@ void wide_choice(int page, float width, PcPicture *out) {
     for (int i = 0; i < c->count; i++) {
         const int half = c->at[i].x == 128 ? 125 : 60, left = c->at[i].x - half, y = c->at[i].y - 8;
         two |= half == 60;
-        for (int x = c->at[i].x + half - 12; x > left + words; x--) {   /* the letters begin at the left, or are in the middle */
+        if (page == 1) {   /* in the middle, and mostly short */
+            words = words < 72 ? 72 : words;
+            for (int k = half - 12; 2 * k > words - 4; k--) {
+                if (!plain(c->at[i].x + k, y, 16, c->at[i].x + half - 9) || !plain(c->at[i].x - k, y, 16, c->at[i].x + half - 9)) {
+                    words = 2 * k + 4;
+                    break;
+                }
+            }
+            continue;
+        }
+        for (int x = c->at[i].x + half - 12; x > left + words; x--) {   /* the letters begin at the left */
             if (!plain(x, y, 16, c->at[i].x + half - 9)) {
-                words = page == 1 ? 72 : x - left + 2;
+                words = x - left + 2;
                 break;
             }
         }
     }
     words = words < 56 ? 56 : words;
-    const int w = words + (page == 1 ? 16 : 14), right = s_w / 2 + 126;
+    const int w = words + (page == 1 ? 16 : 14), right = out->side_layers & PC_BATTLE_BOX ? s_w - 6 : s_w / 2 + 126;   /* the end of the text box */
     for (int i = 0; i < c->count; i++) {   /* how many are below each other */
         int above = 0;
         for (int k = 0; k < c->count; k++) {
@@ -118,11 +129,12 @@ void wide_options(float width, PcPicture *out) {
 
 PcNaming g_pc_naming;
 
-/* The letters as they are, and beside them whose name it is. */
+/* The letters as they are, and beside them whose name it is. What the game says
+ * when it is written (where the caught Pokemon went) stands below, over them. */
 bool wide_naming(float width, PcPicture *out) {
     int w;
     s_wide_w = wide_edge(width);
-    if (s_wide_w - PC_SCREEN_W < 78 || g_pc_naming.question[0] == 0xFFFF) {
+    if (s_wide_w - PC_SCREEN_W < 78) {
         return false;
     }
     out->world = false;
@@ -131,6 +143,13 @@ bool wide_naming(float width, PcPicture *out) {
         wide_copy(1, 0, 0, 8, WIDE_H, x, 0);
     }
     const int x = wide_beside(&w) + PC_SCREEN_W;
+    if (g_pc_naming.question[0] == 0xFFFF) {
+        if ((wide_pixel(0, 226, 170) & 0xFF) > 8) {   /* the white of the text box */
+            wide_stretch(0, 144, 48, 226, 144, s_wide_w);
+        }
+        wide_show(out);
+        return true;
+    }
     const int in = w - 4 - 22;
     const WidePart columns[] = { { 8, 11, 0 }, { 140, 0, (short)in }, { 237, 11, 0 } };
     const WidePart rows[] = { { 1, 4, 0 }, { 10, 0, 50 }, { 44, 3, 0 } };

@@ -12,6 +12,9 @@
 #define PC_BATTLE_WIDE (1u << 5)   /* the rules here */
 #define PC_WIDE_SPRITES (1u << 7)  /* sprites further than 256 to the right are there */
 #define PC_BATTLE_BOX  (1u << 6)   /* the text box, too, is as wide as the picture */
+/* For a trade (wide_trade.c): */
+#define PC_WIDE_SKY    (1u << 8)   /* layer 2: unless it is larger or smaller, its last column goes on */
+#define PC_WIDE_LARGER (1u << 9)   /* layer 3 is made larger until it fills the picture */
 
 /* The columns that are made at each side of the 256. */
 #define PC_WIDE_COLUMNS 112

@@ -37,6 +37,9 @@
 #include "text.h"
 #include "trade_anim.h"
 #include "wireless_status_icon.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 // Trade animation: the app that plays the scenes of a trade (or of receiving a Pokemon), the helpers they share
 // (palette pulses, background zoom, Pokemon pictures, sprites) and the scenes' 3D models.
@@ -232,6 +235,9 @@ BOOL TradeSequence_Exit(OverlayManager *man, int *state) {
 BOOL TradeSequence_Main(OverlayManager *man, int *state) {
     TradeSequence *ts = OverlayManager_GetData(man);
 
+#ifdef PLATFORM_PC
+    g_pc_big.trade.scene = ts->scene;
+#endif
     if (ts->scene < TRADE_SEQUENCE_NUM_SCENES) {
         if (ts->args->is_ingame & sTradeSequenceScenes[ts->scene].tradeModes) {
             if (ts->sceneWork == NULL) {

@@ -30,6 +30,21 @@ typedef struct {
         uint16_t name[48];    /* of the place on the map; empty: none */
         uint16_t text[128];   /* about it */
     } gear;
+    struct {
+        bool message;         /* the text box is over the lower part of the touch screen */
+    } relearner;
+    struct {
+        int scene;            /* which part of a trade is shown, 0-6 */
+    } trade;
+    struct {
+        bool reading;         /* the mailbox shows a letter on the top screen */
+    } mail;
+    struct {
+        uint16_t text[256];   /* about the chosen Apricorn; empty: none */
+    } apricorn;
+    struct {
+        bool lesson;          /* the top screen explains the game instead of showing the Coins */
+    } flip;
 } PcBigMenus;
 
 extern PcBigMenus g_pc_big;
@@ -46,6 +61,11 @@ bool pc_wide_dex(float width, PcPicture *out);
 bool pc_wide_card(float width, PcPicture *out);
 bool pc_wide_gear(int page, float width, PcPicture *out);
 bool pc_wide_fly_map(float width, PcPicture *out);
+bool pc_wide_relearner(float width, PcPicture *out);
+bool pc_wide_trade(int page, float width, PcPicture *out);
+bool pc_wide_mail(int page, float width, PcPicture *out);
+bool pc_wide_apricorn(int page, float width, PcPicture *out);
+bool pc_wide_flip(float width, PcPicture *out);
 
 /* A part of a DS screen as it is; what is from the touch screen can be clicked. */
 void wide_big_part(int screen, int sx, int sy, int w, int h, int x, int y);

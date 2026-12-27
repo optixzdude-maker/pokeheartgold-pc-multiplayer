@@ -18,7 +18,7 @@ typedef enum {
     PC_AT_FIELD_TOOL,       /* page 1 dowsing machine, 2 number entry, 3 link-play screens, 4 photo */
     PC_AT_SHOP,             /* touch mart, over the field. page 0 list, 1 quantity, 2 confirm */
     PC_AT_SAVE,             /* save report, over the field */
-    PC_AT_BATTLE_WATCH,     /* nothing to choose: messages and animations */
+    PC_AT_BATTLE_WATCH,     /* nothing to choose: messages and animations. page 1: the Pokedex page of a new Pokemon */
     PC_AT_BATTLE_COMMAND,   /* FIGHT / BAG / RUN / POKEMON. page 1: only FIGHT is offered, 2: Pal Park */
     PC_AT_BATTLE_MOVES,
     PC_AT_BATTLE_TARGET,
@@ -36,15 +36,15 @@ typedef enum {
     PC_AT_TRAINER_CARD,
     PC_AT_OPTIONS,
     PC_AT_NAMING,
-    PC_AT_EVOLUTION,
-    PC_AT_HATCH,
-    PC_AT_TRADE,
+    PC_AT_EVOLUTION,        /* page 1: two answers on the touch screen, about a move */
+    PC_AT_HATCH,            /* page 1: YES/NO on the touch screen, a nickname? */
+    PC_AT_TRADE,            /* page 0 the Pokemon on their way, 1 both players choose */
     PC_AT_TITLE,            /* intro, title, main menu, start-up screens */
     PC_AT_OAK,              /* Oak's speech of a new game */
     PC_AT_STARTER,          /* choosing the first Pokemon */
-    PC_AT_MAIL,
+    PC_AT_MAIL,             /* page 1 a letter to read or write, 2 its words, 3 the mailbox, 0 between them */
     PC_AT_RELEARNER,
-    PC_AT_APRICORN,         /* Apricorn box and Aprijuice */
+    PC_AT_APRICORN,         /* page 1 the Apricorn box, 2 a Pokemon drinks Aprijuice, 0 between them */
     PC_AT_UNOWN,            /* Ruins of Alph puzzle, Unown report */
     PC_AT_VOLTORB_FLIP,
     PC_AT_CUTSCENE,         /* train, ship, legends, hall of fame, credits */
@@ -67,6 +67,7 @@ void pc_situation_log(unsigned frame);
 void pc_situation_frame(void);                      /* the main loop runs its application */
 void pc_situation_run(int situation, int page, int starting); /* an application starts its frame... */
 void pc_situation_ran(void);                        /* ...and is through with it */
+void pc_situation_page_now(int page);               /* which part of it the running application shows, each frame */
 void pc_situation_show(PcSituation situation);      /* a scene which is not an application, each frame */
 void pc_situation_field(int menu, int textbox, int task);
 void pc_situation_field_app(int bottomScreenAppId); /* enum BottomScreenAppId, 100: photo */

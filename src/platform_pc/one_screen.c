@@ -14,6 +14,7 @@
 #include "wide_battle.h"
 #include "wide_big.h"
 #include "wide_menu.h"
+#include "wide_title.h"
 #include "wide_ui.h"
 
 #define H 192.0f
@@ -176,6 +177,33 @@ static const Button k_targets[] = {
     { 9, 153, 238, 39, 4, 150, 8, 92, 54 },
 };
 
+/* YES and NO above the right end of the text box. */
+static void yes_no(void) {
+    for (int i = 0; i < 2; i++) {
+        PcPiece *p = add(1, 60, 50 + 48 * (float)i, 136, 44, s_w / 2 + 38, 84 + 30 * (float)i, 86);
+        p->round = 4;
+        p->shadow = true;
+    }
+}
+
+/* The black above and below an egg, over the whole width. */
+static void black_bars(void) {
+    const uint32_t *fb = pc_gfx_framebuffer(PC_SCREEN_TOP);
+    int above = 0, below = 0;
+    for (int y = 0; y < 192; y++) {
+        const uint32_t *row = fb + 256 * y;
+        const bool black = ((row[0] | row[64] | row[128] | row[192] | row[255]) & 0xFFFFFF) == 0;
+        above += black && above == y;
+        below = black ? below + 1 : 0;
+    }
+    if (above > 0) {
+        add(-1, 0, 0, 1, 1, 0, 0, s_w)->h = (float)above;
+    }
+    if (below > 0 && below < 192) {
+        add(-1, 0, 0, 1, 1, 0, (float)(192 - below), s_w)->h = (float)below;
+    }
+}
+
 /* All goes on at the sides, see battle_wide.h. */
 static void battle(void) {
     s_out->side_layers = 1 << 2 | 1 << 3 | 1 << 4 | PC_BATTLE_WIDE | PC_BATTLE_BOX;
@@ -223,12 +251,8 @@ void pc_one_screen(float width, PcPicture *out) {
         break;
     }
     case PC_AT_FIELD_CHOICE:
-        if (pc_situation_page() == 1) {   /* YES and NO above the right end of the text box */
-            for (int i = 0; i < 2; i++) {
-                PcPiece *p = add(1, 60, 50 + 48 * (float)i, 136, 44, s_w / 2 + 38, 84 + 30 * (float)i, 86);
-                p->round = 4;
-                p->shadow = true;
-            }
+        if (pc_situation_page() == 1) {
+            yes_no();
             break;
         }
         window(1, s_w - 146, 28, 140);
@@ -244,6 +268,11 @@ void pc_one_screen(float width, PcPicture *out) {
         window(1, s_w - 150, 30, 144);
         break;
     case PC_AT_BATTLE_WATCH:
+        if (pc_situation_page() == 1) {
+            out->side_layers = 0;
+            pc_wide_battle_new(width, out);
+            break;
+        }
         battle();
         break;
     case PC_AT_BATTLE_COMMAND:
@@ -286,7 +315,18 @@ void pc_one_screen(float width, PcPicture *out) {
         out->dim = 0.5f;
         window(1, (s_w - 240) / 2, 6, 240);
         break;
+    case PC_AT_OAK:
+    case PC_AT_STARTER:
+        if (pc_wide_title(at, width, out)) {
+            break;
+        }
+        out->world = false;
+        two(1, 0.6f);
+        break;
     case PC_AT_TITLE:      /* its pictures go on from one screen to the other */
+        if (pc_wide_title(at, width, out)) {
+            break;
+        }
         out->world = false;
         if (empty_top()) {   /* the menu to go on or start anew */
             window(1, (s_w - 240) / 2, 6, 240);
@@ -294,9 +334,21 @@ void pc_one_screen(float width, PcPicture *out) {
         }
         two(0, 0.5f);
         break;
+    case PC_AT_TRADE:
+        if (!pc_wide_trade(pc_situation_page(), width, out)) {
+            out->world = false;
+            two(1, 0.6f);
+        }
+        break;
     case PC_AT_EVOLUTION:  /* the text box of a battle */
     case PC_AT_HATCH:
         battle();
+        if (at == PC_AT_HATCH) {
+            black_bars();
+        }
+        if (pc_situation_page() == 1) {
+            yes_no();
+        }
         break;
     case PC_AT_CUTSCENE:
         break;

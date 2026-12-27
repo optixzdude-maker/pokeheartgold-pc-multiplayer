@@ -29,6 +29,9 @@
 #include "sprite_transfer.h"
 #include "sys_task_api.h"
 #include "text.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 // Sprites of the popup: 0 banner, 1 and 2 the type icons, 3 the footprint
 typedef struct PokedexEntryPopupSprite {
@@ -255,6 +258,9 @@ s32 PokedexEntryPopup_IsDone(PokedexEntryPopup *popup) {
 }
 
 void PokedexEntryPopup_Delete(PokedexEntryPopup *popup) {
+#ifdef PLATFORM_PC
+    pc_situation_battle(PC_AT_BATTLE_WATCH, 0);
+#endif
     PokedexEntryPopup_FreeSprites(popup);
     PokedexEntryPopup_RemoveWindows(popup);
     PokedexEntryPopup_FreeBgs(popup);
@@ -276,6 +282,9 @@ static void PokedexEntryPopup_Task(SysTask *task, void *data) {
         PokedexEntryPopup_InitSprites(popup);
         PokedexEntryPopup_CreatePokepic(popup);
         PokedexEntryPopup_StartFadeIn(popup);
+#ifdef PLATFORM_PC
+        pc_situation_battle(PC_AT_BATTLE_WATCH, 1);
+#endif
         popup->state = POKEDEX_ENTRY_POPUP_STATE_WAIT_FADE_IN;
         break;
     case POKEDEX_ENTRY_POPUP_STATE_WAIT_FADE_IN:
