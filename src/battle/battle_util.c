@@ -5,6 +5,7 @@
 #include "platform_pc/more_moves.h"
 #include "platform_pc/powers.h"
 #include "platform_pc/new_moves.h"
+#include "platform_pc/mp/mp_link.h"
 #endif
 
 #include "global.h"
@@ -279,11 +280,26 @@ BOOL Link_QueueNotEmpty(BattleContext *ctx) {
 
     if (cnt == 0) {
         ctx->queueTimeout = 0;
+#ifdef PLATFORM_PC
+        pc_mp_link_stuck(0);
+#endif
     }
     return cnt == 0;
 }
 
 void Link_CheckTimeout(BattleContext *ctx) {
+#ifdef PLATFORM_PC
+    // With other players: in seconds, not in frames (one of them may fast-forward), and the battle ends instead of
+    // the game.
+    if (pc_mp_link_active()) {
+        u32 waiting = 0;
+        for (int i = 0; i < (int)sizeof(ctx->linkBuffer); i++) {
+            waiting = waiting * 31 + ((const u8 *)ctx->linkBuffer)[i];
+        }
+        pc_mp_link_stuck(waiting | 0x80000000);
+        return;
+    }
+#endif
     ctx->queueTimeout++;
     if (ctx->queueTimeout > 1800) {
         CommState_SetError(1);

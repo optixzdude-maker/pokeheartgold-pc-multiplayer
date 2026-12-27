@@ -10,7 +10,8 @@
  *                               "Right Shift", "Keypad 8", "F5"...)
  *   [gamepad]    A = b          SDL controller buttons (a, b, x, y, back,
  *                               start, leftshoulder, rightshoulder, dpup...)
- *                               plus lefttrigger / righttrigger
+ *                               plus lefttrigger / righttrigger; the names of
+ *                               [hotkeys] too, for shortcuts on the gamepad
  *   [hotkeys]    FastForward = Tab ...
  *   [options]    fast_forward_speed = 4   (0 = as fast as possible)
  *                rom_dir = D:\roms        (where to look for the player's ROM)
@@ -30,6 +31,7 @@
 
 static PcConfig s_cfg;
 static bool     s_screens_known;
+static uint32_t s_pad_hotkeys_known;   /* bits: named in the [gamepad] of the file read */
 
 const char *pc_character_name(int character) {
     static const char *const names[PC_CHARACTERS] = { "original", "red", "lucas", "dawn" };
@@ -87,6 +89,16 @@ static const char *const s_default_ini =
     "Down = dpdown\n"
     "Left = dpleft\n"
     "Right = dpright\n"
+    "; shortcuts on the gamepad: the names of [hotkeys] below, empty for none.\n"
+    "; leftstick and rightstick: the sticks pressed down (L3 and R3)\n"
+    "SwapScreens = rightstick\n"
+    "FastForwardToggle = leftstick\n"
+    "FastForward =\n"
+    "Mute =\n"
+    "Screenshot =\n"
+    "Filter =\n"
+    "Multiplayer =\n"
+    "Fullscreen =\n"
     "\n"
     "[hotkeys]\n"
     "SwapScreens = F9\n"
@@ -126,6 +138,10 @@ static const char *const s_default_ini =
     "; autosave (1 = yes): the game saves by itself after every battle, once you can\n"
     "; walk again. A new game over an old save: only after you saved once yourself\n"
     "autosave = 1\n"
+    "; trainers whose number you have ring by themselves (1 = yes, as in the original\n"
+    "; game); 0: they do not, but still offer their rematches and gifts: call them.\n"
+    "; The calls of the story (Prof. Elm, Mom, Day-Care...) always come\n"
+    "trainer_calls = 1\n"
     "; with expansion.pak: out of 100 wild Pokemon, how many are of generations 5\n"
     "; and 6 (0: only those of the original game)\n"
     "new_pokemon = 25\n"
@@ -252,6 +268,12 @@ static void parse(const char *text) {
         char *key = trim(l), *value = trim(eq + 1);
         if (SDL_strcasecmp(section, "keyboard") == 0 || SDL_strcasecmp(section, "gamepad") == 0) {
             int b = find_name(s_button_names, PC_BUTTON_COUNT, key);
+            int h = SDL_strcasecmp(section, "gamepad") == 0 ? find_name(s_hotkey_names, PC_HOTKEY_COUNT, key) : -1;
+            if (h >= 0) {
+                bind_pad(s_cfg.padHotkeys[h], value, key);
+                s_pad_hotkeys_known |= 1u << h;
+                continue;
+            }
             if (b < 0) { pc_warn("config: unknown button '%s'", key); continue; }
             if (section[0] == 'k' || section[0] == 'K') bind_keys(s_cfg.keys[b], value, key);
             else bind_pad(s_cfg.pad[b], value, key);
@@ -282,6 +304,8 @@ static void parse(const char *text) {
                 s_cfg.expAll = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "autosave") == 0) {
                 s_cfg.autosave = atoi(value) != 0;
+            } else if (SDL_strcasecmp(key, "trainer_calls") == 0) {
+                s_cfg.trainerCalls = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "visible_encounters") == 0) {
                 s_cfg.visibleEncounters = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "character") == 0) {
@@ -354,6 +378,27 @@ static char *read_file(const char *path) {
     return buf;
 }
 
+static bool pad_bound(const int *slots, int pad) {
+    for (int i = 0; i < PC_MAX_BINDINGS; i++) {
+        if (slots[i] == pad) return true;
+    }
+    return false;
+}
+
+/* A file from before a shortcut could be on the gamepad does not name it: it
+ * keeps its default button, unless the player gave that one to something else. */
+static void drop_taken_defaults(void) {
+    for (int h = 0; h < PC_HOTKEY_COUNT; h++) {
+        for (int j = 0; !(s_pad_hotkeys_known >> h & 1) && j < PC_MAX_BINDINGS; j++) {
+            int pad = s_cfg.padHotkeys[h][j];
+            bool taken = false;
+            for (int i = 0; i < PC_BUTTON_COUNT; i++) taken |= pad_bound(s_cfg.pad[i], pad);
+            for (int i = 0; i < PC_HOTKEY_COUNT; i++) taken |= (s_pad_hotkeys_known >> i & 1) && pad_bound(s_cfg.padHotkeys[i], pad);
+            if (taken) s_cfg.padHotkeys[h][j] = -1;
+        }
+    }
+}
+
 void pc_config_load(void) {
     static bool loaded;
     if (loaded) {
@@ -362,6 +407,7 @@ void pc_config_load(void) {
     loaded = true;
     memset(&s_cfg, 0, sizeof s_cfg);
     SDL_strlcpy(s_cfg.language, "auto", sizeof s_cfg.language);
+    memset(s_cfg.padHotkeys, 0xFF, sizeof s_cfg.padHotkeys);   /* -1: Quit and Lid are not in the defaults */
     parse(s_default_ini);   /* defaults first, then the user's file on top */
 
     const char *candidates[3] = { getenv("PHG_CONFIG"), "config.ini", NULL };
@@ -377,7 +423,9 @@ void pc_config_load(void) {
         char *text = read_file(candidates[i]);
         if (text != NULL) {
             s_screens_known = false;
+            s_pad_hotkeys_known = 0;
             parse(text);
+            drop_taken_defaults();
             free(text);
             SDL_strlcpy(s_path, candidates[i], sizeof s_path);
             pc_log("config: %s", s_path);
@@ -418,6 +466,10 @@ int pc_visible_encounters(void) {
 
 int pc_exp_all(void) {
     return s_cfg.expAll;
+}
+
+int pc_trainer_calls(void) {
+    return s_cfg.trainerCalls;
 }
 
 int pc_autosave_on(void) {
@@ -509,16 +561,21 @@ static void save_keys(bool hotkey, int index) {
     pc_config_set(hotkey ? "hotkeys" : "keyboard", hotkey ? s_hotkey_names[index] : s_button_names[index], value);
 }
 
-static void save_pad(int button) {
+static int *pad_slots(bool hotkey, int index) {
+    return hotkey ? s_cfg.padHotkeys[index] : s_cfg.pad[index];
+}
+
+static void save_pad(bool hotkey, int index) {
+    const int *slots = pad_slots(hotkey, index);
     char value[256] = "";
     for (int i = 0; i < PC_MAX_BINDINGS; i++) {
-        const char *name = pad_name(s_cfg.pad[button][i]);
+        const char *name = pad_name(slots[i]);
         if (name != NULL) {
             if (value[0] != '\0') SDL_strlcat(value, ", ", sizeof value);
             SDL_strlcat(value, name, sizeof value);
         }
     }
-    pc_config_set("gamepad", s_button_names[button], value);
+    pc_config_set("gamepad", hotkey ? s_hotkey_names[index] : s_button_names[index], value);
 }
 
 bool pc_config_bind_key(bool hotkey, int index, int32_t key) {
@@ -547,20 +604,27 @@ bool pc_config_bind_key(bool hotkey, int index, int32_t key) {
     return true;
 }
 
-void pc_config_bind_pad(int button, int pad) {
-    int old = s_cfg.pad[button][0];
-    for (int i = 0; i < PC_BUTTON_COUNT; i++) {
-        for (int j = 0; i != button && j < PC_MAX_BINDINGS; j++) {
-            if (s_cfg.pad[i][j] == pad) {
-                s_cfg.pad[i][j] = old;
-                old = -1;
-                save_pad(i);
-                break;
+void pc_config_bind_pad(bool hotkey, int index, int pad) {
+    int *slots = pad_slots(hotkey, index), old = slots[0];
+    for (int kind = 0; pad >= 0 && kind < 2; kind++) {
+        for (int i = 0; i < (kind ? (int)PC_HOTKEY_COUNT : PC_BUTTON_COUNT); i++) {
+            int *other = pad_slots(kind != 0, i);
+            for (int j = 0; other != slots && j < PC_MAX_BINDINGS; j++) {
+                if (other[j] == pad) {   /* the two exchange their buttons */
+                    other[j] = old;
+                    if (old < 0) {   /* nothing to give: its other buttons move up */
+                        memmove(&other[j], &other[j + 1], sizeof *other * (size_t)(PC_MAX_BINDINGS - 1 - j));
+                        other[PC_MAX_BINDINGS - 1] = -1;
+                    }
+                    old = -1;
+                    save_pad(kind != 0, i);
+                    break;
+                }
             }
         }
     }
-    for (int j = 0; j < PC_MAX_BINDINGS; j++) s_cfg.pad[button][j] = j == 0 ? pad : -1;
-    save_pad(button);
+    for (int j = 0; j < PC_MAX_BINDINGS; j++) slots[j] = j == 0 ? pad : -1;
+    save_pad(hotkey, index);
 }
 
 void pc_config_reset_controls(void) {
@@ -569,10 +633,14 @@ void pc_config_reset_controls(void) {
     memcpy(current.keys, s_cfg.keys, sizeof current.keys);
     memcpy(current.pad, s_cfg.pad, sizeof current.pad);
     memcpy(current.hotkeys, s_cfg.hotkeys, sizeof current.hotkeys);
+    memcpy(current.padHotkeys, s_cfg.padHotkeys, sizeof current.padHotkeys);
     s_cfg = current;
     for (int i = 0; i < PC_BUTTON_COUNT; i++) {
         save_keys(false, i);
-        save_pad(i);
+        save_pad(false, i);
     }
-    for (int i = 0; i < PC_HOTKEY_COUNT; i++) save_keys(true, i);
+    for (int i = 0; i < PC_HOTKEY_COUNT; i++) {
+        save_keys(true, i);
+        save_pad(true, i);
+    }
 }

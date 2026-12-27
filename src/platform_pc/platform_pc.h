@@ -181,6 +181,7 @@ typedef struct PcConfig {
     int32_t keys[PC_BUTTON_COUNT][PC_MAX_BINDINGS];    /* SDL keycodes, 0 = none */
     int     pad[PC_BUTTON_COUNT][PC_MAX_BINDINGS];     /* SDL buttons, -1 = none */
     int32_t hotkeys[PC_HOTKEY_COUNT][PC_MAX_BINDINGS];
+    int     padHotkeys[PC_HOTKEY_COUNT][PC_MAX_BINDINGS];   /* as pad */
     int     fastForwardSpeed;                          /* 0 = unlimited */
     bool    analogDpad;
     bool    fullscreen;                                /* [display] */
@@ -199,6 +200,7 @@ typedef struct PcConfig {
     bool    visibleEncounters;   /* wild Pokemon on the map (overworld_wild.c) */
     bool    expAll;
     bool    autosave;            /* after every battle (autosave.c) */
+    bool    trainerCalls;        /* trainers of the Pokegear ring by themselves */
     int     character;                                 /* characters.h */
     int     newPokemon;                                /* % of the wild ones, with expansion.pak */
 } PcConfig;
@@ -207,13 +209,14 @@ const PcConfig *pc_config(void);
 /* Changes one setting, now and in config.ini (the rest of the file is kept). */
 void            pc_config_set(const char *section, const char *key, const char *value);
 /* Gives `key` to a button or a PC_HOTKEY_* (what had it gets the old one);
- * false when the key has no name. Same with a gamepad button. */
+ * false when the key has no name. Same with a gamepad button (-1: none). */
 bool            pc_config_bind_key(bool hotkey, int index, int32_t key);
-void            pc_config_bind_pad(int button, int pad);
+void            pc_config_bind_pad(bool hotkey, int index, int pad);
 void            pc_config_reset_controls(void);
 /* Read by the game's code. */
 int             pc_text_speed(void);
 int             pc_exp_all(void);
+int             pc_trainer_calls(void);
 int             pc_autosave_on(void);
 int             pc_visible_encounters(void);
 

@@ -127,7 +127,8 @@ language.
 
 Arrows = D-pad, X/Z/S/A = A/B/X/Y, Q/W = L/R, Enter = Start, Right Shift or
 Backspace = Select, mouse = touch screen. Gamepads use Nintendo positions
-(east = A, south = B). Hotkeys: Tab fast-forward (hold), F8 fast-forward
+(east = A, south = B); **L3** (left stick pressed down) = fast-forward toggle,
+**R3** (right stick pressed down) = screen layout. Hotkeys: Tab fast-forward (hold), F8 fast-forward
 toggle, F6 multiplayer, M mute, F12 screenshot, F9 screen layout, Esc settings, F10 lid (sleep), F11
 fullscreen; close the window to quit. Soft reset: L+R+Start+Select.
 
@@ -152,15 +153,27 @@ game is showing.
 with the mouse:
 
 - **Settings**: volume, sound, dialogue speed (**Fast** by default; **Normal** follows
-  TEXT SPEED in the game's options), Exp. All, autosave (after every battle), visible wild Pokemon, graphics, full screen.
+  TEXT SPEED in the game's options), Exp. All, autosave (after every battle), trainer calls, visible wild Pokemon, graphics, full screen.
 - **Player**: who you look like (see Red, Lucas and Dawn below).
 - **Controls**: two pages, **Keyboard** and **Controller**. Click a line, then press
   the new key, or the new button on the gamepad (Esc cancels). One already in use
-  changes places with the old one. **Reset** brings the defaults back.
+  changes places with the old one. The shortcuts at the right (speed up, stay fast,
+  mute, online, filter, swap screens, full screen, picture) can go on any gamepad
+  button too, L3, R3 and the triggers included; Delete takes the button away. In
+  `config.ini` they are in `[gamepad]`, by their `[hotkeys]` name
+  (`FastForwardToggle = leftstick`). An older file without them gets L3 and R3 as
+  above, unless it uses these for something else. **Reset** brings the defaults back.
 - **Online**: name, server, password, who is online.
 
 **Exp. All** (on by default): each Pokemon that fought gets all the Exp. Points,
 the rest of the team half of them. A held Exp. Share then adds nothing.
+
+**Trainer calls** (on by default; `[options]`, `trainer_calls`): off, nobody in the
+Pokegear rings just like that (trainers, Gym Leaders, Irwin, Buena, Ethan or
+Lyra). Calls with a reason still come: Prof. Elm, Prof. Oak, Mom, Bill, the
+Day-Care, the Bike Shop, Baoba and those of the story. The rematches and gifts that
+trainers would have rung about are ready just as often: call them and they say so,
+or go and see them. `src/field/gear_phone_calls.c`.
 
 **HM moves**: with the HM in the Bag and its Badge, Cut, Surf, Strength, Rock Smash,
 Whirlpool, Waterfall and Rock Climb work without a Pokemon that knows them. Fly and

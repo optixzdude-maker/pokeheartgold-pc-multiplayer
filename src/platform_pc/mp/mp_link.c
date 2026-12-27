@@ -56,7 +56,7 @@
 
 enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY, K_WILD, K_TRAINER };
 
-#define CONNECT_TIME  (30 * 60)   /* frames for all games to be linked */
+#define STUCK_TIME    30000       /* ms, see pc_mp_link_stuck */
 
 /* An invitation received, waiting for our player to be free. */
 typedef struct {
@@ -325,7 +325,8 @@ static BOOL Task_Link(TaskManager *taskManager) {
     LinkTask *link = TaskManager_GetEnvironment(taskManager);
     BOOL leader = sSession.me == 0;
 
-    if (link->step < 6 && (sSession.lost || ++link->frames > CONNECT_TIME)) {
+    link->frames++;
+    if (link->step < 6 && (sSession.lost || pc_mp_link_stuck(1 + link->step))) {
         pc_log("mp: link failed at step %d", link->step);
         *link->ok = FALSE;
         Send(OnlineMask(), K_LEAVE, sSession.id, NULL, 0);   /* only the members listen */
@@ -836,6 +837,34 @@ BOOL pc_mp_link_active(void) {
 
 BOOL pc_mp_link_lost(void) {
     return sSession.active && sSession.lost;
+}
+
+BOOL pc_mp_link_stuck(u32 what) {
+    static u32 sWhat, sWaited, sLast;
+    static u8 sId;
+    u32 now = mp_client_ms(), passed = now - sLast;
+    if (!sSession.active || sSession.lost) {
+        return FALSE;
+    }
+    sLast = now;
+    if (what == 0 || what != sWhat || sId != sSession.id) {
+        sWhat = what;
+        sId = sSession.id;
+        sWaited = 0;
+        return FALSE;
+    }
+    sWaited += passed < 100 ? passed : 100;   /* our own game may have stood still */
+    if (sWaited < STUCK_TIME) {
+        return FALSE;
+    }
+    pc_warn("mp: no answer for %d s (waiting for %X), session given up", STUCK_TIME / 1000, (unsigned)what);
+    Send(OnlineMask(), K_LEAVE, sSession.id, NULL, 0);   /* only the members listen */
+    for (int aid = 0; aid < sSession.count; aid++) {
+        if (aid != sSession.me) {
+            MemberLost(aid);
+        }
+    }
+    return TRUE;
 }
 
 /* Tells the player who wants something while they are busy. */

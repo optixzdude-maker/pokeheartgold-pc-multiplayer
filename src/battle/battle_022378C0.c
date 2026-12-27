@@ -42,12 +42,39 @@ typedef enum BattleState {
     BSTATE_END_WAIT,
     BSTATE_EVOLUTION_INIT,
     BSTATE_EVOLUTION_MAIN,
-    BSTATE_EXIT
+    BSTATE_EXIT,
+#ifdef PLATFORM_PC
+    BSTATE_LINK_LOST // and the frames since then
+#endif
 } BattleState;
+
+#ifdef PLATFORM_PC
+// Another player left while the setup was exchanged. What our own game still sends to itself needs the work, and the
+// waiting icon frees itself a frame later: only then can the heap go.
+static void Battle_LeaveLostLink(OverlayManager *man, BattleSetup *setup, int *state) {
+    switch (++*state - BSTATE_LINK_LOST) {
+    case 60:
+        Battle_LinkExit(man);
+        break;
+    case 63:
+        Heap_Destroy(HEAP_ID_BATTLE);
+        Sound_SetSelectSEMuted(0);
+        setup->winFlag = BATTLE_OUTCOME_NONE;
+        *state = BSTATE_EXIT;
+        break;
+    }
+}
+#endif
 
 BOOL Battle_Run(OverlayManager *man, int *state) {
     BattleSetup *setup = OverlayManager_GetArgs(man);
 
+#ifdef PLATFORM_PC
+    if (*state >= BSTATE_LINK_LOST) {
+        Battle_LeaveLostLink(man, setup, state);
+        return FALSE;
+    }
+#endif
     switch (*state) {
     case BSTATE_INIT:
         Heap_Create(HEAP_ID_3, HEAP_ID_BATTLE, 0xB0000);
@@ -73,11 +100,7 @@ BOOL Battle_Run(OverlayManager *man, int *state) {
     case BSTATE_LINK_MAIN:
 #ifdef PLATFORM_PC
         if (pc_mp_link_lost()) {
-            Battle_LinkExit(man);
-            Heap_Destroy(HEAP_ID_BATTLE);
-            Sound_SetSelectSEMuted(0);
-            setup->winFlag = BATTLE_OUTCOME_NONE;
-            *state = BSTATE_EXIT;
+            *state = BSTATE_LINK_LOST;
             break;
         }
 #endif
@@ -101,6 +124,13 @@ BOOL Battle_Run(OverlayManager *man, int *state) {
     case BSTATE_VS_SCREEN_INIT:
         if (Battle_VsScreenInit(man) == TRUE) {
             *state = BSTATE_VS_SCREEN_MAIN;
+#ifdef PLATFORM_PC
+        } else if (pc_mp_link_active()) {
+            // A battle together has no VS screen, so nothing waited for the slower game: the first commands of the
+            // battle came while it still had the link commands of the setup, were lost, and both waited for ever.
+            LinkSync_StartSync(0x3D);
+            *state = BSTATE_SYNC;
+#endif
         } else {
             *state = BSTATE_BATTLE_INIT;
         }
@@ -114,7 +144,7 @@ BOOL Battle_Run(OverlayManager *man, int *state) {
         break;
     case BSTATE_SYNC:
 #ifdef PLATFORM_PC
-        if (LinkSync_IsSynced(0x3D) || pc_mp_link_lost()) {
+        if (LinkSync_IsSynced(0x3D) || pc_mp_link_lost() || pc_mp_link_stuck(BSTATE_SYNC)) {
 #else
         if (LinkSync_IsSynced(0x3D)) {
 #endif

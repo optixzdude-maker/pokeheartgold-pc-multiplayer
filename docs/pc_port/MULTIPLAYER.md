@@ -177,6 +177,12 @@ front of the same one, both are asked to fight it together, also after an
 earlier no; whoever says yes first leads, the lower player number when both do
 at once (`Caller()` in `mp_coop.c`).
 
+The commands of a battle only count once a game has registered the link commands
+of the battle itself, so both wait for each other before it begins (`BSTATE_SYNC`
+in `battle_022378C0.c`). A game that waits 30 seconds for the other without any
+progress gives the session up (`pc_mp_link_stuck()`): the battle ends as if the
+other player had left, on both sides.
+
 Test hooks for battles: `PHG_TEST_TRAINER=ID[+ID2]:FRAME` starts a trainer
 battle, with the offer to wait for a friend; `5000+N` runs script N of the map
 instead, `5000` logs what each battle of the story would change for a friend.

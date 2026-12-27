@@ -50,6 +50,8 @@ void ui_open(void);
 /* The area must be drawn over the top screen (layouts without room for it). */
 bool ui_over_top(void);
 void ui_draw(uint32_t *fb);
+/* The Controls tab waits for a key or a button: shortcuts must not act. */
+bool ui_waiting_for_control(void);
 /* Whether expansion.pak was found, for the Settings tab. */
 void ui_set_pack(bool installed);
 /* The functions of characters.h, for the Player tab (the tools have none). */

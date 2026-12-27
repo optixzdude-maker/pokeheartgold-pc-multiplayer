@@ -78,6 +78,8 @@
 #include "vram_transfer_manager.h"
 #include "wireless_status_icon.h"
 #ifdef PLATFORM_PC
+#include "overlay_07.h"
+#include "battle/party_gauge.h"
 #include "platform_pc/autosave.h"
 #include "platform_pc/mp/mp_link.h"
 #endif
@@ -363,7 +365,7 @@ static BOOL Battle_EndLostLinkBattle(BattleSystem *battleSystem) {
     if (!pc_mp_link_lost()) {
         return FALSE;
     }
-    if (battleSystem->pcCommandsRunning > 0 || *BattleSystem_GetRecvBufferReadPos(battleSystem) != *BattleSystem_GetRecvBufferWritePos(battleSystem)) {
+    if (battleSystem->pcCommandsRunning > 0 || battleSystem->pcEncounterAnim || *BattleSystem_GetRecvBufferReadPos(battleSystem) != *BattleSystem_GetRecvBufferWritePos(battleSystem)) {
         battleSystem->pcLostTimer = 0;
         return FALSE;
     }
@@ -373,6 +375,20 @@ static BOOL Battle_EndLostLinkBattle(BattleSystem *battleSystem) {
     if (battleSystem->waitingIcon != NULL) {
         WaitingIcon_DeleteWithoutRestore(battleSystem->waitingIcon);
         battleSystem->waitingIcon = NULL;
+    }
+    // At the start of the battle: the balls not thrown yet and the balls of the parties, which the game check at the
+    // end would not forgive (it goes back to the title screen).
+    for (int i = 0; i < battleSystem->maxBattlers; i++) {
+        if (battleSystem->opponentData[i]->ballData != NULL) {
+            BallThrow_Delete(battleSystem->opponentData[i]->ballData);
+            battleSystem->opponentData[i]->ballData = NULL;
+        }
+    }
+    for (int i = 0; i < 2; i++) {
+        if (battleSystem->partyGauges[i] != NULL) {
+            PartyGauge_DeleteAndFreeResources(battleSystem->partyGauges[i]);
+            battleSystem->partyGauges[i] = NULL;
+        }
     }
     BattleSystem_SetLinkSendState(battleSystem, 255);
     BattleSystem_SetLinkRecvState(battleSystem, 255);
@@ -512,8 +528,13 @@ void Battle_BattleExit(OverlayManager *man) {
     TextFlags_SetCanTouchSpeedUpPrint(FALSE);
     WindowArray_Delete(battleSystem->window, 3);
     Heap_Free(battleSystem->bgConfig);
-    Heap_Free(battleSystem->bgTiles);
-    Heap_Free(battleSystem->bgPalette);
+#ifdef PLATFORM_PC
+    if (battleSystem->bgTiles != NULL) // made after the first messages: not there yet when a partner left before
+#endif
+    {
+        Heap_Free(battleSystem->bgTiles);
+        Heap_Free(battleSystem->bgPalette);
+    }
     MessagePrinter_Delete((MessagePrinter *)battleSystem->hpNumPrinter);
     SysTask_Destroy((SysTask *)battleSystem->drawGraphicsTask);
     SysTask_Destroy((SysTask *)battleSystem->criticalHpMusicTask);
@@ -1241,6 +1262,12 @@ BOOL Battle_LinkMain(OverlayManager *man) {
 
     CommState_FrameDummy(HEAP_ID_BATTLE, work->bgConfig);
     done = FALSE;
+#ifdef PLATFORM_PC
+    if (pc_mp_link_active()) {
+        pc_mp_link_stuck(0x100 + work->state * 8 + work->received);
+        work->timer = 0; // counts frames, which pass in no time while fast-forwarding
+    }
+#endif
     switch (work->state) {
     case LINK_STATE_INIT:
         SetMasterBrightnessNeutral(PM_LCD_TOP);

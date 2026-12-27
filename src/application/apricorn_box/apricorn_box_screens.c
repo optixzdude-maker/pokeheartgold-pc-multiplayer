@@ -1292,9 +1292,8 @@ static void ApricornBoxScreen_RemoveWindows(ApricornBoxScreen *screen) {
 static void ApricornBoxScreen_CreateListMenuItems(ApricornBoxScreen *screen) {
     int i;
     if (screen->mode != APRICORN_BOX_MODE_VIEW) {
-        int offset = (screen->mode - 1) * 8;
-        const ApricornBoxListDesc *desc = (const ApricornBoxListDesc *)((const u8 *)gApricornBoxListMenus + offset);
-        screen->listMenuItems = ListMenuItems_New(*(const u16 *)((const u8 *)gApricornBoxListMenus + offset), screen->heapId);
+        const ApricornBoxListDesc *desc = &gApricornBoxListMenus[screen->mode - 1];
+        screen->listMenuItems = ListMenuItems_New(desc->count, screen->heapId);
         for (i = 0; i < desc->count; i++) {
             ListMenuItems_AppendFromMsgData(screen->listMenuItems, screen->msgData, desc->messages[i], i);
         }

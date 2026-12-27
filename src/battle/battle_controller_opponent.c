@@ -1946,6 +1946,9 @@ static void OpponentData_PlayEncounterAnimation(BattleSystem *battleSystem, Oppo
     work->timer = 0;
     work->fadeStep = 0;
     SysTask_CreateOnMainQueue(Task_PlayEncounterAnimation, work, 0);
+#ifdef PLATFORM_PC
+    battleSystem->pcEncounterAnim = TRUE;
+#endif
 }
 
 #define READ_POKEPIC_SHADOW_HEIGHT(narc, ret, species)   ((void (*)(NARC *, s8 *, u16))NARC_ReadPokepicShadowHeight)(narc, ret, species)
@@ -6155,6 +6158,9 @@ static void Task_PlayEncounterAnimation(SysTask *task, void *data) {
         break;
     case ENCOUNTER_ANIM_STATE_END:
         PaletteBlink_SetState(BattleSystem_GetMessageIcon(work->battleSystem), 0);
+#ifdef PLATFORM_PC
+        work->battleSystem->pcEncounterAnim = FALSE;
+#endif
         Heap_Free(work);
         SysTask_Destroy(task);
         break;

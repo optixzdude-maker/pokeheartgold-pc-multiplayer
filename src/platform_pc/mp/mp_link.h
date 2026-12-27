@@ -19,6 +19,11 @@ void pc_mp_link_update(FieldSystem *fieldSystem);
 BOOL pc_mp_link_active(void);
 /* Another player of the session is gone: the battle cannot go on. */
 BOOL pc_mp_link_lost(void);
+/* Call each frame while waiting for another game in a battle; `what` changes
+ * whenever something moves on, 0: not waiting. After 30 seconds without a
+ * change the session is given up as if the others had left (pc_mp_link_lost
+ * from then on, for them too): TRUE. */
+BOOL pc_mp_link_stuck(u32 what);
 
 /* ------------------------------------------------------------ for mp_coop.c */
 

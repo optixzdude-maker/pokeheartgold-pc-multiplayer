@@ -144,7 +144,11 @@ typedef struct GtsArgs {
 } GtsArgs;
 
 typedef struct PartyMenuArgsSlotView {
+#ifdef PLATFORM_PC
+    u8 unk0[offsetof(PartyMenuArgs, partySlot)]; // the pointers before it are larger than on the DS
+#else
     u8 unk0[0x26];
+#endif
     u8 partySlot;
 } PartyMenuArgsSlotView;
 

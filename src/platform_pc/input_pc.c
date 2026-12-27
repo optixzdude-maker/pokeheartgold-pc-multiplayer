@@ -11,7 +11,8 @@
  *   L      Q           R  W       Start Enter  Select Right Shift / Backspace
  *   Tab fast-forward (held), F8 fast-forward on/off, M mute, F12 screenshot,
  *   F6 Online tab, F7 picture filter, F9 swap screen layout, F10 close/open lid, F11 fullscreen, close the window to quit.
- * Gamepads use the Nintendo *positional* layout (east = A, south = B).
+ * Gamepads use the Nintendo *positional* layout (east = A, south = B), with
+ * the left stick pressed down for fast-forward on/off, the right one for the layout.
  */
 #include "platform_pc.h"
 #include "render3d.h"
@@ -39,9 +40,10 @@ static uint16_t s_pad_buttons;
 static PcTouch  s_touch;
 static bool     s_mouse_down;
 static bool     s_lid_closed;
-static bool     s_ff_held, s_ff_toggled;
+static bool     s_ff_held, s_ff_pad_held, s_ff_toggled;
 static SDL_GameController *s_pads[MAX_PADS];
 static bool s_ignore_pads;
+static uint32_t s_hotkeys_down[MAX_PADS];   /* bits: PC_HOTKEY_* held on each gamepad */
 
 static uint16_t key_to_buttons(SDL_Keycode k) {
     const PcConfig *cfg = pc_config();
@@ -93,13 +95,15 @@ static void close_pad(SDL_JoystickID id) {
 }
 
 /* Test hook: PHG_TEST_PAD=FRAME:BUTTON,... a virtual gamepad whose buttons
- * (SDL numbers) are pressed for 6 frames from these frames. */
+ * (SDL numbers, 100 and 101 the triggers) are pressed for 6 frames from these frames. */
 static void test_pad(void) {
     static const char *s_script;
     static SDL_Joystick *s_joy;
     static long s_frame = -1;
     if (++s_frame == 0 && (s_script = getenv("PHG_TEST_PAD")) != NULL) {
         s_joy = SDL_JoystickOpen(SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0));
+        SDL_JoystickSetVirtualAxis(s_joy, SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_JOYSTICK_AXIS_MIN);
+        SDL_JoystickSetVirtualAxis(s_joy, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, SDL_JOYSTICK_AXIS_MIN);
     }
     if (s_joy == NULL) {
         return;
@@ -108,41 +112,54 @@ static void test_pad(void) {
         long at;
         int button;
         if (sscanf(p, "%ld:%d", &at, &button) == 2 && (s_frame == at || s_frame == at + 6)) {
-            SDL_JoystickSetVirtualButton(s_joy, button, s_frame == at);
+            if (button >= PC_PAD_TRIGGER_LEFT) {
+                SDL_JoystickSetVirtualAxis(s_joy, SDL_CONTROLLER_AXIS_TRIGGERLEFT + button - PC_PAD_TRIGGER_LEFT,
+                                           s_frame == at ? SDL_JOYSTICK_AXIS_MAX : SDL_JOYSTICK_AXIS_MIN);
+            } else {
+                SDL_JoystickSetVirtualButton(s_joy, button, s_frame == at);
+            }
         }
     }
 }
 
-/* Gamepad state is re-read every frame (handles hot-plug + analog stick). */
-static uint16_t sample_pads(void) {
+static bool pad_down(SDL_GameController *gc, int button, int threshold) {
+    if (button == PC_PAD_TRIGGER_LEFT || button == PC_PAD_TRIGGER_RIGHT) {
+        return SDL_GameControllerGetAxis(gc, button == PC_PAD_TRIGGER_LEFT ? SDL_CONTROLLER_AXIS_TRIGGERLEFT
+                                                                          : SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > threshold;
+    }
+    return button >= 0 && SDL_GameControllerGetButton(gc, (SDL_GameControllerButton)button) != 0;
+}
+
+/* Gamepad state is re-read every frame (handles hot-plug + analog stick).
+ * Shortcuts, as bits: `pressed` since the last frame, and `held`. */
+static uint16_t sample_pads(uint32_t *pressed, uint32_t *held) {
     const PcConfig *cfg = pc_config();
     const int dead = 16000;
     uint16_t b = 0;
     bool any = false;
+    *pressed = *held = 0;
     for (int p = 0; p < MAX_PADS; p++) {
         SDL_GameController *gc = s_pads[p];
+        uint32_t hotkeys = 0;
         if (gc == NULL) {
+            s_hotkeys_down[p] = 0;
             continue;
         }
-        for (int i = 0; i < PC_BUTTON_COUNT; i++) {
-            for (int j = 0; j < PC_MAX_BINDINGS; j++) {
-                int btn = cfg->pad[i][j];
-                bool down = false;
-                if (btn == PC_PAD_TRIGGER_LEFT) {
-                    down = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > dead;
-                } else if (btn == PC_PAD_TRIGGER_RIGHT) {
-                    down = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > dead;
-                } else if (btn >= 0) {
-                    down = SDL_GameControllerGetButton(gc, (SDL_GameControllerButton)btn) != 0;
-                }
-                if (down) {
-                    b |= (uint16_t)(1u << i);
-                }
+        for (int j = 0; j < PC_MAX_BINDINGS; j++) {
+            for (int i = 0; i < PC_BUTTON_COUNT; i++) {
+                if (pad_down(gc, cfg->pad[i][j], dead)) b |= (uint16_t)(1u << i);
+            }
+            for (int h = 0; h < PC_HOTKEY_COUNT; h++) {   /* a trigger must go well back up to count again */
+                if (pad_down(gc, cfg->padHotkeys[h][j], s_hotkeys_down[p] >> h & 1 ? dead / 2 : dead)) hotkeys |= 1u << h;
             }
         }
+        *pressed |= hotkeys & ~s_hotkeys_down[p];
+        *held |= hotkeys;
+        s_hotkeys_down[p] = hotkeys;
         for (int i = 0; s_ignore_pads && i < SDL_CONTROLLER_BUTTON_MAX; i++) {
-            any |= SDL_GameControllerGetButton(gc, (SDL_GameControllerButton)i) != 0;
+            any |= pad_down(gc, i, dead);
         }
+        any |= hotkeys != 0 || pad_down(gc, PC_PAD_TRIGGER_LEFT, dead) || pad_down(gc, PC_PAD_TRIGGER_RIGHT, dead);
         if (cfg->analogDpad) {
             int lx = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX);
             int ly = SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTY);
@@ -153,6 +170,9 @@ static uint16_t sample_pads(void) {
         }
     }
     s_ignore_pads = s_ignore_pads && (any || b != 0);
+    if (s_ignore_pads || ui_waiting_for_control()) {
+        *pressed = *held = 0;
+    }
     return s_ignore_pads ? 0 : b;
 }
 
@@ -195,7 +215,7 @@ static void toggle_fullscreen(void) {
 
 static void apply_speed(void) {
     int ff = pc_config()->fastForwardSpeed;
-    pc_os_set_speed((s_ff_held || s_ff_toggled) ? ff : 1);
+    pc_os_set_speed((s_ff_held || s_ff_pad_held || s_ff_toggled) ? ff : 1);
 }
 
 /* Both screens, top above bottom, in screenshots/ next to the working dir. At
@@ -229,6 +249,37 @@ static void take_screenshot(void) {
     }
     free(remastered);
     free(both);
+}
+
+/* All but the one that is held down. False: close the game. */
+static bool run_hotkey(int h) {
+    switch (h) {
+    case PC_HOTKEY_QUIT:          return false;
+    case PC_HOTKEY_SWAP_SCREENS:  next_layout(); break;
+    case PC_HOTKEY_LID:           s_lid_closed = !s_lid_closed; break;
+    case PC_HOTKEY_FULLSCREEN:    toggle_fullscreen(); break;
+    case PC_HOTKEY_FAST_FORWARD_TOGGLE:
+        s_ff_toggled = !s_ff_toggled;
+        apply_speed();
+        pc_log("fast-forward %s", s_ff_toggled ? "on" : "off");
+        break;
+    case PC_HOTKEY_MUTE:
+        pc_audio_set_muted(!pc_audio_muted());
+        pc_log("sound %s", pc_audio_muted() ? "muted" : "on");
+        break;
+    case PC_HOTKEY_SCREENSHOT:    take_screenshot(); break;
+    case PC_HOTKEY_FILTER:
+        pc_gfx_set_filter((pc_gfx_filter() + 1) % PC_FILTER_COUNT);
+        pc_log("filter: %s", pc_gfx_filter_name(pc_gfx_filter()));
+        break;
+    case PC_HOTKEY_MULTIPLAYER:
+        ui_toggle_online();
+        s_kbd_buttons = 0;   /* the tab takes the keyboard */
+        break;
+    default:
+        break;
+    }
+    return true;
 }
 
 bool pc_input_init(void) {
@@ -271,36 +322,14 @@ bool pc_input_poll(void) {
                 break;
             }
             int h = key_to_hotkey(ev.key.keysym.sym);
-            switch (h) {
-            case PC_HOTKEY_QUIT:          keep_running = false; break;
-            case PC_HOTKEY_SWAP_SCREENS:  next_layout(); break;
-            case PC_HOTKEY_LID:           s_lid_closed = !s_lid_closed; break;
-            case PC_HOTKEY_FULLSCREEN:    toggle_fullscreen(); break;
-            case PC_HOTKEY_FAST_FORWARD:  s_ff_held = true; apply_speed(); break;
-            case PC_HOTKEY_FAST_FORWARD_TOGGLE:
-                s_ff_toggled = !s_ff_toggled;
+            if (h == PC_HOTKEY_FAST_FORWARD) {
+                s_ff_held = true;
                 apply_speed();
-                pc_log("fast-forward %s", s_ff_toggled ? "on" : "off");
-                break;
-            case PC_HOTKEY_MUTE:
-                pc_audio_set_muted(!pc_audio_muted());
-                pc_log("sound %s", pc_audio_muted() ? "muted" : "on");
-                break;
-            case PC_HOTKEY_SCREENSHOT:    take_screenshot(); break;
-            case PC_HOTKEY_FILTER:
-                pc_gfx_set_filter((pc_gfx_filter() + 1) % PC_FILTER_COUNT);
-                pc_log("filter: %s", pc_gfx_filter_name(pc_gfx_filter()));
-                break;
-            case PC_HOTKEY_MULTIPLAYER:
-                ui_toggle_online();
-                s_kbd_buttons = 0;   /* the tab takes the keyboard */
-                break;
-            default:
-                if (ev.key.keysym.sym == SDLK_ESCAPE && key_to_buttons(SDLK_ESCAPE) == 0) {
-                    ui_open();
-                    s_kbd_buttons = 0;
-                }
-                break;
+            } else if (h >= 0) {
+                keep_running &= run_hotkey(h);
+            } else if (ev.key.keysym.sym == SDLK_ESCAPE && key_to_buttons(SDLK_ESCAPE) == 0) {
+                ui_open();
+                s_kbd_buttons = 0;
             }
             s_kbd_buttons |= key_to_buttons(ev.key.keysym.sym);
             break;
@@ -352,7 +381,16 @@ bool pc_input_poll(void) {
         }
     }
     test_pad();
-    s_pad_buttons = sample_pads();
+    uint32_t pressed, held;
+    s_pad_buttons = sample_pads(&pressed, &held);
+    for (int h = 0; h < PC_HOTKEY_COUNT; h++) {
+        if (pressed >> h & 1) keep_running &= run_hotkey(h);
+    }
+    bool fast = held >> PC_HOTKEY_FAST_FORWARD & 1;
+    if (fast != s_ff_pad_held) {
+        s_ff_pad_held = fast;
+        apply_speed();
+    }
     return keep_running;
 }
 

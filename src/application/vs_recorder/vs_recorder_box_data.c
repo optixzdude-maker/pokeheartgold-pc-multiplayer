@@ -1167,7 +1167,12 @@ void VsRecorder_CreateBoxListButtons(VsRecorderWork *work) {
     int i;
 
     baseTile = 1;
+#ifdef PLATFORM_PC
+    // the PC aligns each table, so point at the ids that follow the two windows directly
+    msgIds = *(const VsRecorderMsgIdPair *)((const u8 *)sVsRecorderBoxListButtonWindows + 8);
+#else
     msgIds = *(const VsRecorderMsgIdPair *)((const u8 *)gVsRecorderBoxListTitleWindows + 0x14);
+#endif
     rect = sVsRecorderBoxListButtonWindows;
     i = 0;
     window = boxData->buttons;

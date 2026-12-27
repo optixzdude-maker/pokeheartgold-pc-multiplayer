@@ -1158,7 +1158,7 @@ static BOOL Task_Owner(TaskManager *taskManager) {
             CallTask_Reward(taskManager, FALSE);
             o->step = O_END;
         } else if (*o->winFlag == BATTLE_OUTCOME_NONE) {
-            Dialog_Say(fieldSystem, "%s is gone.\nYou fight alone!", mp_link_name(o->friend));
+            Dialog_Say(fieldSystem, "The link to %s was lost.\nYou fight alone!", mp_link_name(o->friend));
             o->step = O_NOTE;
         } else {
             o->step = O_END;   /* the script knows what to do */

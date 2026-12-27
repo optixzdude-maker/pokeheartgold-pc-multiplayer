@@ -61,6 +61,35 @@ static u32 GearPhoneRingManager_TryCallTrigger(GearPhoneRingManager *gearPhone, 
 static u8 GearPhoneRingManager_PickCallTrigger(GearPhoneRingManager *gearPhone, PhoneBook *phoneBook, u32 mapId);
 static void GearPhoneRingManager_SetRinging(GearPhoneRingManager *gearPhone, BOOL ringing);
 
+#ifdef PLATFORM_PC
+int pc_trainer_calls(void); // src/platform_pc/config_pc.c
+
+// Trainer calls are off: what the call would have brought (a rematch, a gift)
+// is there all the same, and the trainer says so when the player calls.
+static void GearPhoneRingManager_SilentCall(GearPhoneRingManager *gearPhone, PhoneBook *phoneBook, u8 callerId, u8 timeOfDay, u8 numCandidates) {
+    SaveMisc_PhoneRecentCallers_Add(Save_Misc_Get(gearPhone->saveData), timeOfDay, numCandidates, callerId);
+    if (phoneBook->entries[callerId].type != PHONECALLTYPE_GENERIC) {
+        return; // these only chat
+    }
+    PokegearPhoneCallContext *ctx = Heap_AllocAtEnd(HEAP_ID_FIELD1, sizeof(PokegearPhoneCallContext));
+    MI_CpuClear8(ctx, sizeof(PokegearPhoneCallContext));
+    ctx->heapID = HEAP_ID_FIELD1;
+    ctx->saveData = gearPhone->saveData;
+    ctx->callPersistentState = gearPhone->savingsData;
+    ctx->saveVarsFlags = Save_VarsFlags_Get(gearPhone->saveData);
+    ctx->state.callerID = callerId;
+    ctx->state.phoneBookEntry = &phoneBook->entries[callerId];
+    ctx->state.isIncomingCall = TRUE;
+    GF_RTC_CopyDateTime(&ctx->state.date, &ctx->state.time);
+    ctx->state.timeOfDay = GF_RTC_GetTimeOfDayWildParamByHour(ctx->state.time.hour);
+    const PhoneCallScriptDef *scriptDef = PhoneCall_GetScriptDefPtrByID(PhoneCall_GetScriptId_Generic(ctx, &ctx->state));
+    if (scriptDef->scriptType == PHONESCRIPTTYPE_REMATCH || scriptDef->scriptType == PHONESCRIPTTYPE_ITEM) {
+        PhoneCall_ApplyGenericNPCcallSideEffect(ctx, scriptDef);
+    }
+    Heap_Free(ctx);
+}
+#endif
+
 String *GetPhoneBookEntryName(GearPhoneRingManager *gearPhone, enum HeapID heapID) {
     String *str;
     if (!gearPhone->active || gearPhone->callerId >= NUM_PHONE_CONTACTS) {
@@ -108,6 +137,11 @@ u8 GearPhoneRingManager_GetCallerParams(GearPhoneRingManager *gearPhone, GearPho
 BOOL GearPhoneRingManager_TryStartCall(GearPhoneRingManager *gearPhone) {
     Location *position = LocalFieldData_GetCurrentPosition(Save_LocalFieldData_Get(gearPhone->saveData));
 
+#ifdef PLATFORM_PC
+    if (gearPhone->active && !pc_trainer_calls() && gearPhone->isScriptedCall == 0 && gearPhone->callerParams[0] != 0xFF) {
+        GearPhoneRingManager_ResetIfActive(gearPhone); // turned off while a trainer rings
+    }
+#endif
     if (!MapHeader_CanReceivePhoneCalls(position->mapId)) {
         return FALSE;
     }
@@ -218,6 +252,12 @@ static u32 GearPhoneRingManager_TryRandomCall(GearPhoneRingManager *gearPhone, P
         }
         contacts[numCallers++].id = candidates[i];
     }
+#ifdef PLATFORM_PC
+    if (numCallers != 0 && !pc_trainer_calls()) {
+        GearPhoneRingManager_SilentCall(gearPhone, phoneBook, contacts[(u8)(u16)(MTRandom() % (numCallers * 100) / 100)].id, timeOfDay, numCandidates);
+        numCallers = 0;
+    }
+#endif
     if (numCallers != 0) {
         GearPhoneRingManager_SetCallerParams(gearPhone, contacts[(u8)(u16)(MTRandom() % (numCallers * 100) / 100)].id, timeOfDay, numCandidates, 0, 0);
         GearPhoneRingManager_StartRinging(gearPhone);

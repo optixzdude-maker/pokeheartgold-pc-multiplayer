@@ -8,6 +8,7 @@
 #include "communication_command.h"
 #include "comm_player_manager.h"
 #include "communication_club_link.h"
+#include "trainer_card_data.h"
 #include "union_room.h"
 #include "union_room_talk.h"
 
@@ -146,7 +147,7 @@ void FieldComm_RegisterCommands(void *context) {
 }
 
 u32 CommCmd_GetTrainerCardSize() {
-    return 0x66C;
+    return sizeof(TrainerCardData);
 }
 
 u32 CommCmd_GetSize3008() {

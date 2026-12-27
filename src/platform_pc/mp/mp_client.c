@@ -36,6 +36,10 @@ static int        s_event_count;
 static unsigned s_pack;
 void mp_client_set_pack(unsigned id) { s_pack = id; }
 
+uint32_t mp_client_ms(void) {
+    return (uint32_t)mp_now_ms();
+}
+
 const char *mp_client_version(void) {
 #ifdef SOULSILVER
 #define GAME_NAME "SoulSilver-"
