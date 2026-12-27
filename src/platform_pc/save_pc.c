@@ -24,6 +24,7 @@
 static uint8_t *s_image;
 static char     s_path[1024];
 static bool     s_dirty;
+static bool     s_hold;
 
 bool pc_save_init(const char *path) {
     snprintf(s_path, sizeof s_path, "%s", path);
@@ -86,7 +87,7 @@ bool pc_save_erase(uint32_t offset, uint32_t len) {
 }
 
 bool pc_save_flush(void) {
-    if (s_image == NULL || !s_dirty) {
+    if (s_image == NULL || !s_dirty || s_hold) {
         return true;
     }
     char tmp[1100];
@@ -111,4 +112,9 @@ bool pc_save_flush(void) {
     }
     s_dirty = false;
     return true;
+}
+
+bool pc_save_hold(bool hold) {
+    s_hold = hold;
+    return hold || pc_save_flush();
 }

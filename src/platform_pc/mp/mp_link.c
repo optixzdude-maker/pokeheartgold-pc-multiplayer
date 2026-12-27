@@ -10,6 +10,7 @@
  *   READY   session                       the team is chosen
  *   LEAVE   session                       the link could not be made
  *   RADIO   session, a packet of nitro/wm_pc.c
+ *   TRAINER 0, the trainer this player is about to fight (mp_coop.c)
  * The one who invites leads: it is player 0 of the session, the parent of the
  * game's wireless link.
  *
@@ -53,7 +54,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY, K_WILD };
+enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY, K_WILD, K_TRAINER };
 
 #define CONNECT_TIME  (30 * 60)   /* frames for all games to be linked */
 
@@ -285,6 +286,9 @@ static void OnMessage(int from, const u8 *message, int size) {
         break;
     case K_WILD:
         PcWild_Hear(from, data, size);
+        break;
+    case K_TRAINER:
+        mp_coop_hear(from, data, size);
         break;
     case K_RADIO:
         if (sSession.active && sSession.id == session && AidOf(from) >= 0) {
@@ -732,9 +736,54 @@ void mp_link_ask(u8 players, MpActivity activity, const void *extra, int size) {
     Ask(players, activity, extra, size);
 }
 
-u8 mp_link_answers(BOOL *open) {
-    *open = (sAsking.asked & OnlineMask() & ~sAsking.yes & ~sAsking.no) != 0;
+u8 mp_link_answers(u8 *no, u8 *open) {
+    *no = sAsking.no & OnlineMask();
+    *open = sAsking.asked & OnlineMask() & ~sAsking.yes & ~sAsking.no;
     return sAsking.yes & OnlineMask();
+}
+
+BOOL mp_link_asked(int player) {
+    return sAsking.active && (sAsking.asked >> player & 1);
+}
+
+void mp_link_ask_again(int player, const void *extra, int size) {
+    u8 data[1 + MP_MAX_EXTRA];
+    if (mp_link_asked(player)) {
+        sAsking.no &= ~(1 << player);
+        data[0] = sAsking.activity;
+        memcpy(data + 1, extra, size);
+        Send(1 << player, K_INVITE, sAsking.session, data, 1 + size);
+    }
+}
+
+const void *mp_link_invitation(int player, MpActivity activity, int *size) {
+    Invitation *inv = &sInvitation[player];
+    if (!inv->waiting || !Online(player) || inv->activity != activity) {
+        return NULL;
+    }
+    *size = inv->extraSize;
+    return inv->extra;
+}
+
+void mp_link_answer(int player, BOOL yes) {
+    Invitation *inv = &sInvitation[player];
+    if (inv->waiting) {
+        SendAnswer(player, inv->session, yes);
+        inv->waiting = yes;       /* until START */
+    }
+}
+
+BOOL mp_link_started(void) {
+    if (sSession.active) {
+        sInvitation[sSession.player[0]].waiting = FALSE;
+    }
+    return sSession.active;
+}
+
+void mp_link_tell_trainer(const void *data, int size) {
+    if (OnlineMask() != 0) {
+        Send(OnlineMask(), K_TRAINER, 0, data, size);
+    }
 }
 
 void mp_link_cancel(void) {
@@ -794,6 +843,9 @@ static void Announce(int id) {
     static u8 sTold[MP_CLIENT_PLAYERS];
     static BOOL sEver[MP_CLIENT_PLAYERS];
     Invitation *inv = &sInvitation[id];
+    if (inv->waiting && inv->activity == MP_COOP && mp_coop_asks_anyway(inv->extra, inv->extraSize)) {
+        return;                   /* the question is about to come */
+    }
     if (inv->waiting && !(sEver[id] && sTold[id] == inv->session)) {
         char text[100];
         sEver[id] = TRUE;
@@ -812,6 +864,7 @@ void pc_mp_link_update(FieldSystem *fieldSystem) {
     for (int i = 0; i < MP_CLIENT_PLAYERS; i++) {
         if (!players[i].online || players[i].serial != sPlayers[i].serial) {
             sInvitation[i].waiting = FALSE;
+            mp_coop_forget(i);
         }
         for (int aid = 0; sSession.active && aid < sSession.count; aid++) {
             if (sSession.player[aid] == i && aid != sSession.me
@@ -835,6 +888,7 @@ void pc_mp_link_update(FieldSystem *fieldSystem) {
         sAsking.active = FALSE;
         Session_End();
     }
+    mp_coop_update(fieldSystem);
     if (sBusy || sSession.active) {
         return;
     }

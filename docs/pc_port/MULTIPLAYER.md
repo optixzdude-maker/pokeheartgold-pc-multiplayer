@@ -171,6 +171,12 @@ Talking to a player with the game's message box is learnt from
 [MultiMon](https://github.com/Heyitstyler/MultiMon) (MIT, Copyright (c) 2026
 Heyitstyler).
 
+Each game tells the others which trainer its player is about to fight
+(`K_TRAINER`, from being spotted until the script ends). When two players are in
+front of the same one, both are asked to fight it together, also after an
+earlier no; whoever says yes first leads, the lower player number when both do
+at once (`Caller()` in `mp_coop.c`).
+
 Test hooks for battles: `PHG_TEST_TRAINER=ID[+ID2]:FRAME` starts a trainer
 battle, with the offer to wait for a friend; `5000+N` runs script N of the map
 instead, `5000` logs what each battle of the story would change for a friend.

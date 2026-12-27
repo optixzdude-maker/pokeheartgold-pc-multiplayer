@@ -78,6 +78,7 @@
 #include "vram_transfer_manager.h"
 #include "wireless_status_icon.h"
 #ifdef PLATFORM_PC
+#include "platform_pc/autosave.h"
 #include "platform_pc/mp/mp_link.h"
 #endif
 
@@ -435,6 +436,7 @@ void Battle_BattleExit(OverlayManager *man) {
     if (pc_mp_coop_battle()) {
         pc_mp_coop_battle_over(battleSystem);
     }
+    pc_autosave_wanted();
 #endif
     setup->randSeed = battleSystem->randTemp;
     setup->battleSpecial = battleSystem->battleSpecial;

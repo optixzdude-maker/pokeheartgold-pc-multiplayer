@@ -141,25 +141,57 @@ static const char k_scene_fs[] =
     "uniform mat4 u_light;\n"
     "uniform vec3 u_to_sun, u_eye, u_lit, u_shade;\n"
     TEXEL_GLSL
+    /* Shadows are pixel art, too: the ground is made of squares as large as its
+     * texels (one unit of the world) and each is in the sun or not, as
+     * most of it is. Their edges are smoothed over one pixel of the window, like
+     * those of the texels. */
+    "float sun_at(vec3 p) {\n"
+    "    vec4 q = u_light * vec4(p, 1.0);\n"
+    "    vec2 far = abs(q.xy);\n"
+    "    if (max(far.x, far.y) > 0.98) return 1.0;\n"
+    "    return texture(u_sunmap, q.xyz * 0.5 + 0.5);\n"
+    "}\n"
     "float sunlight() {\n"
     "    vec3 n = cross(dFdx(v_world), dFdy(v_world));\n"
-    "    float len = length(n), facing = 1.0;\n"
-    "    vec3 p = v_world;\n"
-    "    if (len > 1e-9) {\n"
-    "        n /= len;\n"
-    "        if (dot(n, u_eye - v_world) < 0.0) n = -n;\n"
-    "        float l = dot(n, u_to_sun);\n"
-    "        facing = 0.45 + 0.55 * smoothstep(0.0, 0.3, l);\n"
-    "        p += n * 1.5;\n"
+    "    float len = length(n);\n"
+    "    if (len <= 1e-9) {\n"             /* people: the same light for all of them */
+    "        float sum = 0.0;\n"
+    "        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)\n"
+    "            sum += sun_at(v_world + vec3(x, 0, y)) * float((2 - abs(x)) * (2 - abs(y)));\n"
+    "        return sum / 16.0;\n"
     "    }\n"
-    "    vec4 q = u_light * vec4(p, 1.0);\n"
-    "    vec3 s = q.xyz * 0.5 + 0.5;\n"
-    "    vec2 far = abs(q.xy);\n"
-    "    float inside = 1.0 - smoothstep(0.9, 1.0, max(far.x, far.y));\n"
+    "    n /= len;\n"
+    "    if (dot(n, u_eye - v_world) < 0.0) n = -n;\n"
+    "    float l = dot(n, u_to_sun);\n"
+    "    float facing = 0.45 + 0.55 * smoothstep(0.0, 0.3, l) + min(l, 0.0) * 4.5;\n"   /* no jump: l is not exact */
+    "    if (facing <= 0.0) return 0.0;\n"
+    /* the squares are those of the side of a cube that is most like the surface */
+    "    vec3 m = abs(n);\n"
+    "    int up = m.y > 0.6 ? 1 : m.x > m.z * 1.02 ? 0 : 2, a = up == 0 ? 2 : 0, b = up == 1 ? 2 : 1;\n"
+    "    vec2 t = vec2(v_world[a], v_world[b]);\n"
+    "    vec2 w = max(fwidth(t), vec2(1e-5)), edge = floor(t + 0.5);\n"
+    "    vec2 part = clamp((t - edge) / w + 0.5, 0.0, 1.0);\n"
     "    float sum = 0.0;\n"
-    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)\n"
-    "        sum += texture(u_sunmap, vec3(s.xy + vec2(x, y) * 1.4 / 2048.0, s.z)) * float((2 - abs(x)) * (2 - abs(y)));\n"
-    "    return min(mix(1.0, sum / 16.0, inside), facing);\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "        vec2 side = vec2(i & 1, i >> 1), much = mix(1.0 - part, part, side);\n"
+    "        if (much.x * much.y <= 0.0) continue;\n"
+    "        vec2 d = edge - 0.5 + side - t;\n"
+    "        vec3 p = v_world;\n"
+    "        p[a] += d.x;\n"
+    "        p[b] += d.y;\n"
+    "        p[up] -= (n[a] * d.x + n[b] * d.y) / n[up];\n"
+    "        float lit = 0.0;\n"          /* most of the square, so that a thin gap does not become dots */
+    "        for (int k = 0; k < 4; k++) {\n"
+    "            vec2 c = vec2(k & 1, k >> 1) * 0.6 - 0.3;\n"
+    "            vec3 q = p + n * 1.5;\n"
+    "            q[a] += c.x;\n"
+    "            q[b] += c.y;\n"
+    "            q[up] -= (n[a] * c.x + n[b] * c.y) / n[up];\n"
+    "            lit += sun_at(q);\n"
+    "        }\n"
+    "        sum += much.x * much.y * step(2.0, lit);\n"
+    "    }\n"
+    "    return min(sum, facing);\n"
     "}\n"
     "void main() {\n"
     "    vec3 c = v_color;\n"
@@ -824,7 +856,7 @@ static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun) {
     const GLuint prog = s_scene_prog;
     int alpha = p->attr >> 16 & 31, mode = p->attr >> 4 & 3, id = p->attr >> 24 & 63;
     bool clear = translucent(p), wire = alpha == 0, blend = f->disp3dcnt >> 3 & 1;
-    if (p->kind == R3D_BLOB && sun->strength > 0) return;
+    if (sun->strength > 0 && (p->kind == R3D_BLOB || (p->kind == R3D_MAP && (p->attr & R3D_BAKED)))) return;
 
     bool back = p->attr >> 6 & 1, front = p->attr >> 7 & 1;
     if (!back && !front) return;

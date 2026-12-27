@@ -71,6 +71,7 @@ typedef struct {
     short cursor_x, cursor_y; /* where the upper left corner of the red cursor is on it */
     float wide;               /* in the row: how wide, of 100 */
     short part_x, part_w;     /* only this part of it is shown; w 0: all */
+    bool inner;               /* without its border, which is drawn here */
 } Button;
 
 /* The cursor of the D-pad: red corners around a button. */
@@ -85,32 +86,79 @@ static bool chosen(const Button *b) {
     return red >= 10;
 }
 
+/* A rounded box a little larger than what comes in front of it. */
+static void border(float x, float y, float w, float h, float by, unsigned colour) {
+    PcPiece *p = add(-1, 0, 0, 1, 1, x - by, y - by, w + 2 * by);
+    p->h = h + 2 * by;
+    p->round = 3 + by;
+    p->colour = colour;
+}
+
+/* The small Pokemon next to the word FIGHT: is it before it? */
+static bool icon_at_left(void) {
+    const uint32_t *fb = pc_gfx_framebuffer(PC_SCREEN_BOTTOM);
+    int other = 0;
+    for (int y = 72; y < 94; y++) {
+        for (int x = 86; x < 104; x++) {
+            uint32_t red = fb[y * 256 + x] & 255, green = fb[y * 256 + x] >> 8 & 255;
+            other += green > 85 || red < 110;
+        }
+    }
+    return other > 20;
+}
+
 /* Buttons side by side over the text box of the battle. */
+/* The word in the middle like those of the others, and whose turn it is before
+ * it, smaller. The colours change at the same height in all three parts. */
+static void fight(float x, float y, float scale, float h) {
+    const float w = 68 * scale, small = 0.72f;
+    PcPiece *plate = add(1, 196, 67, 20, 32, x, y, w);
+    plate->h = h;
+    plate->round = 3;
+    add(1, 109, 67, 39, 32, x + (68 - 39) / 2.0f * scale, y, 39 * scale);
+    add(1, icon_at_left() ? 84 : 152, 67, 21, 32, x + 0.5f * scale, y + h * (1 - small) / 2, 21 * scale * small);
+}
+
+static const Button k_command[4];
 static void row(const Button *b, int n) {
     const float gap = 3, room = (s_w > 360 ? 360 : s_w) - gap * (float)(n + 1);
+    float all = 0;
+    for (int i = 0; i < n; i++) {
+        all += b[i].wide;
+    }
     PcPiece *plate = add(-1, 0, 0, 1, 1, 0, 144, s_w);
-    float x = (s_w - room - gap * (float)(n - 1)) / 2;
+    const float space = b->inner ? gap * 2 : gap;
+    float x = (s_w - room * all / 100 - space * (float)(n - 1)) / 2;
     plate->h = 48;
     plate->colour = 0x2A2622;
-    for (int i = 0; i < n; i++, b++) {
+    for (int i = 0; i < n; i++) {
         float w = room * b->wide / 100, sw = b->part_w ? b->part_w : b->w, h = w * b->h / sw;
         if (h > 40) {
             h = 40;
         }
         float real = h * sw / b->h, at = x + (w - real) / 2, y = 144 + (48 - h) / 2;
         if (chosen(b)) {
-            PcPiece *frame = add(-1, 0, 0, 1, 1, at - 2, y - 2, real + 4);
-            frame->h = h + 4;
-            frame->round = 5;
-            frame->colour = 0x2828FF;
+            border(at, y, real, h, b->inner ? 4 : 2, 0x2828FF);
         }
-        add(1, b->x + b->part_x, b->y, sw, b->h, at, y, real)->round = 4;
-        x += w + gap;
+        if (b->inner) {
+            border(at, y, real, h, 2, 0x4A4242);
+            border(at, y, real, h, 1.2f, 0xFFFFFF);
+        }
+        if (b == k_command) {
+            fight(at, y, real / sw, h);
+        } else {
+            add(1, b->x + b->part_x, b->y, sw, b->h, at, y, real)->round = b->inner ? 3 : 4;
+        }
+        x += w + space;
+        b++;
     }
 }
 
-static const Button k_command[] = {
-    { 62, 57, 128, 62, 0, 24, 25 }, { 178, 146, 76, 44, 247, 182, 25 }, { 3, 146, 75, 44, 0, 182, 25 }, { 90, 154, 75, 38, 85, 149, 25 },
+/* The middle of the four, all the same size and with the word in the middle: on
+ * the touch screen FIGHT is large and RUN goes over the edge. */
+static const Button k_command[4] = {
+    { 81, 67, 68, 32, 0, 24, 23, 0, 0, true }, { 182, 153, 68, 32, 247, 182, 23, 0, 0, true },
+    { 6, 153, 68, 32, 0, 182, 23, 0, 0, true }, { 93, 160, 68, 32, 85, 149, 23, 0, 0, true },
 };
 static const Button k_moves[] = {
     { 3, 26, 122, 54, 0, 24, 23 }, { 131, 26, 122, 54, 128, 24, 23 }, { 3, 90, 122, 54, 0, 88, 23 }, { 131, 90, 122, 54, 128, 88, 23 },
@@ -233,6 +281,7 @@ void pc_one_screen(float width, PcPicture *out) {
         break;
     case PC_AT_BAG:        /* what the item does */
     case PC_AT_OPTIONS:    /* the frame of the text boxes */
+    case PC_AT_NAMING:     /* whose name it is */
         list_below(144, 48);
         break;
     case PC_AT_SUMMARY:

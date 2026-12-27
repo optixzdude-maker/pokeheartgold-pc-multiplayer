@@ -19,6 +19,17 @@ enum {
     TRAINERCARD_RUN_EXIT,
 };
 
+#ifdef PLATFORM_PC
+#include <stddef.h>
+
+#include "trainer_card_data.h"
+// Three views of the same memory: they must agree.
+_Static_assert(offsetof(Ov50_021E5A3C, signature) == offsetof(TrainerCardData, signature), "signature");
+_Static_assert(offsetof(Ov50_021E5A3C, saveData) == offsetof(TrainerCardAppArgs, settings) + offsetof(TrainerCardAppSettings, saveData), "saveData");
+_Static_assert(offsetof(Ov50_021E5A3C, reqUpdateSignature) == offsetof(TrainerCardAppArgs, settings) + offsetof(TrainerCardAppSettings, showBack), "showBack");
+_Static_assert(sizeof(TrainerCardData) <= offsetof(TrainerCardAppArgs, settings), "card");
+#endif
+
 static BOOL isSubprocFinished(OverlayManager **man);
 static int TCardAppRunStep_Init(TrainerCardAppState *work);
 static int TCardAppRunStep_Exec(TrainerCardAppState *work);

@@ -7,10 +7,59 @@
  * (tools/pc_port/symbolize_crash.py does that for a whole log).
  */
 #include "platform_pc.h"
+#include "situation.h"
+#include "phg_build_id.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <stdarg.h>
+#include <time.h>
+
+#include <SDL.h>
+
+/* A crash is also written to crash.log next to the game: most players never
+ * see the console. The place is worked out at the start, the file is only
+ * made when there is something to say. */
+static char  s_log_path[1024];
+static FILE *s_log;
+static bool  s_to_file;
+
+static void say(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vfprintf(stderr, fmt, ap);
+    va_end(ap);
+    if (s_to_file && s_log_path[0] != '\0' && s_log == NULL) {
+        s_log = fopen(s_log_path, "a");
+    }
+    if (s_to_file && s_log != NULL) {
+        va_start(ap, fmt);
+        vfprintf(s_log, fmt, ap);
+        va_end(ap);
+    }
+}
+
+static void fflush_all(void) {
+    fflush(stderr);
+    if (s_log != NULL) fflush(s_log);
+}
+
+/* First line of a report: when, and what the game was showing. */
+static void begin_report(void) {
+    s_to_file = true;
+    time_t now = time(NULL);
+    say("\n==== build %s, screen %s %d, %s", PHG_BUILD_ID, pc_situation_name(pc_situation()), pc_situation_page(), ctime(&now));
+}
+
+static void find_log(void) {
+    char *base = SDL_GetBasePath();
+    if (base != NULL) {
+        SDL_snprintf(s_log_path, sizeof s_log_path, "%scrash.log", base);
+        SDL_free(base);
+    }
+}
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -35,7 +84,7 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep) {
         DWORD64 v = *(volatile DWORD64 *)(uintptr_t)s_watch_addr;
         ep->ContextRecord->Dr6 = 0;
         if (watch_value_suspicious(v)) {
-            fprintf(stderr, "\n[phg:watch] 0x%llX <- 0x%016llX\n", (unsigned long long)s_watch_addr,
+            say("\n[phg:watch] 0x%llX <- 0x%016llX\n", (unsigned long long)s_watch_addr,
                     (unsigned long long)v);
             print_backtrace(*ep->ContextRecord, "watch");
         }
@@ -47,15 +96,16 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     CONTEXT *ctx = ep->ContextRecord;
-    fprintf(stderr, "\n[phg:crash] exception 0x%08lX at pc=0x%016llX", (unsigned long)code,
+    begin_report();
+    say("\n[phg:crash] exception 0x%08lX at pc=0x%016llX", (unsigned long)code,
             (unsigned long long)ctx->Rip);
     if (code == EXCEPTION_ACCESS_VIOLATION && ep->ExceptionRecord->NumberParameters >= 2) {
-        fprintf(stderr, " (%s 0x%016llX)",
+        say(" (%s 0x%016llX)",
                 ep->ExceptionRecord->ExceptionInformation[0] == 1 ? "write to" :
                 ep->ExceptionRecord->ExceptionInformation[0] == 8 ? "execute" : "read from",
                 (unsigned long long)ep->ExceptionRecord->ExceptionInformation[1]);
     }
-    fprintf(stderr, "\n[phg:crash] rax=%llX rbx=%llX rcx=%llX rdx=%llX rsi=%llX rdi=%llX rbp=%llX rsp=%llX\n"
+    say("\n[phg:crash] rax=%llX rbx=%llX rcx=%llX rdx=%llX rsi=%llX rdi=%llX rbp=%llX rsp=%llX\n"
                     "[phg:crash] r8=%llX r9=%llX r10=%llX r11=%llX r12=%llX r13=%llX r14=%llX r15=%llX\n",
             (unsigned long long)ctx->Rax, (unsigned long long)ctx->Rbx, (unsigned long long)ctx->Rcx,
             (unsigned long long)ctx->Rdx, (unsigned long long)ctx->Rsi, (unsigned long long)ctx->Rdi,
@@ -63,12 +113,12 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep) {
             (unsigned long long)ctx->R9, (unsigned long long)ctx->R10, (unsigned long long)ctx->R11,
             (unsigned long long)ctx->R12, (unsigned long long)ctx->R13, (unsigned long long)ctx->R14,
             (unsigned long long)ctx->R15);
-    fprintf(stderr, "[phg:crash] backtrace:\n");
+    say("[phg:crash] backtrace:\n");
 
     /* Walk the faulting thread's stack with the x64 unwind tables. */
     CONTEXT c = *ctx;
     for (int depth = 0; depth < 48 && c.Rip != 0; depth++) {
-        fprintf(stderr, "[phg:crash]   #%02d 0x%016llX\n", depth, (unsigned long long)c.Rip);
+        say("[phg:crash]   #%02d 0x%016llX\n", depth, (unsigned long long)c.Rip);
         DWORD64 image_base = 0;
         PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(c.Rip, &image_base, NULL);
         if (fn == NULL) {
@@ -81,7 +131,7 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep) {
         DWORD64 establisher;
         RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, c.Rip, fn, &c, &handler_data, &establisher, NULL);
     }
-    fflush(stderr);
+    fflush_all();
     pc_save_flush();
     ExitProcess(3);
     return EXCEPTION_CONTINUE_SEARCH;
@@ -89,7 +139,7 @@ static LONG WINAPI on_exception(EXCEPTION_POINTERS *ep) {
 
 static void print_backtrace(CONTEXT c, const char *tag) {
     for (int depth = 0; depth < 48 && c.Rip != 0; depth++) {
-        fprintf(stderr, "[phg:%s]   #%02d 0x%016llX\n", tag, depth, (unsigned long long)c.Rip);
+        say("[phg:%s]   #%02d 0x%016llX\n", tag, depth, (unsigned long long)c.Rip);
         DWORD64 image_base = 0;
         PRUNTIME_FUNCTION fn = RtlLookupFunctionEntry(c.Rip, &image_base, NULL);
         if (fn == NULL) {
@@ -101,13 +151,13 @@ static void print_backtrace(CONTEXT c, const char *tag) {
         DWORD64 establisher;
         RtlVirtualUnwind(UNW_FLAG_NHANDLER, image_base, c.Rip, fn, &c, &handler_data, &establisher, NULL);
     }
-    fflush(stderr);
+    fflush_all();
 }
 
 void pc_log_backtrace(const char *tag) {
     CONTEXT c;
     RtlCaptureContext(&c);
-    fprintf(stderr, "[phg:%s] game check failed; backtrace:\n", tag);
+    say("[phg:%s] game check failed; backtrace:\n", tag);
     print_backtrace(c, tag);
 }
 
@@ -136,8 +186,10 @@ static DWORD WINAPI watchdog_main(LPVOID arg) {
                 memset(&c, 0, sizeof c);
                 c.ContextFlags = CONTEXT_FULL;
                 if (GetThreadContext(s_game_thread, &c)) {
-                    fprintf(stderr, "\n[phg:hang] no frame for 5 s (after %ld frames); game thread at:\n", (long)now);
+                    begin_report();
+                    say("\n[phg:hang] no frame for 5 s (after %ld frames); game thread at:\n", (long)now);
                     print_backtrace(c, "hang");
+                    s_to_file = false;
                 }
                 ResumeThread(s_game_thread);
             }
@@ -167,6 +219,7 @@ static DWORD WINAPI arm_watch_main(LPVOID arg) {
 }
 
 void pc_crash_install(void) {
+    find_log();
     AddVectoredExceptionHandler(1, on_exception);
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &s_game_thread,
                     THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT | THREAD_QUERY_INFORMATION,
@@ -178,7 +231,7 @@ void pc_crash_install(void) {
         HANDLE t = CreateThread(NULL, 64 * 1024, arm_watch_main, NULL, 0, NULL);
         WaitForSingleObject(t, INFINITE);
         CloseHandle(t);
-        fprintf(stderr, "[phg:watch] hardware write watchpoint on 0x%llX\n", (unsigned long long)s_watch_addr);
+        say("[phg:watch] hardware write watchpoint on 0x%llX\n", (unsigned long long)s_watch_addr);
     }
 }
 #else
@@ -194,9 +247,9 @@ static void print_frames(const char *tag) {
 #ifdef PHG_HAVE_EXECINFO
     void *frames[32];
     int n = backtrace(frames, 32);
-    fprintf(stderr, "[phg:%s] backtrace:\n", tag);
+    say("[phg:%s] backtrace:\n", tag);
     for (int i = 0; i < n; i++) {
-        fprintf(stderr, "[phg:%s]   #%02d %p\n", tag, i, frames[i]);
+        say("[phg:%s]   #%02d %p\n", tag, i, frames[i]);
     }
 #else
     (void)tag;
@@ -205,9 +258,10 @@ static void print_frames(const char *tag) {
 
 static void on_signal(int sig, siginfo_t *info, void *uctx) {
     (void)uctx;
-    fprintf(stderr, "\n[phg:crash] signal %d (address %p)\n", sig, info != NULL ? info->si_addr : NULL);
+    begin_report();
+    say("\n[phg:crash] signal %d (address %p)\n", sig, info != NULL ? info->si_addr : NULL);
     print_frames("crash");
-    fflush(stderr);
+    fflush_all();
     _Exit(3);
 }
 
@@ -215,11 +269,12 @@ void pc_watchdog_kick(void) {
 }
 
 void pc_log_backtrace(const char *tag) {
-    fprintf(stderr, "[phg:%s] game check failed\n", tag);
+    say("[phg:%s] game check failed\n", tag);
     print_frames(tag);
 }
 
 void pc_crash_install(void) {
+    find_log();
     struct sigaction sa;
     memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = on_signal;

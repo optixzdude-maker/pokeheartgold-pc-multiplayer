@@ -26,13 +26,17 @@ static int s_toasts;
 
 /* ------------------------------------------------------------- messages */
 
-void pc_mp_toast(const char *text) {
-    pc_log("mp: %s", text);
+void pc_notice(const char *text, int ms) {
     if (s_toasts == MAX_TOASTS) {
         memmove(s_toast, s_toast + 1, sizeof s_toast[0] * --s_toasts);
     }
     snprintf(s_toast[s_toasts].text, sizeof s_toast[0].text, "%s", text);
-    s_toast[s_toasts++].until = pc_os_ms() + TOAST_MS;
+    s_toast[s_toasts++].until = pc_os_ms() + (uint64_t)ms;
+}
+
+void pc_mp_toast(const char *text) {
+    pc_log("mp: %s", text);
+    pc_notice(text, TOAST_MS);
 }
 
 bool mp_ui_update(void) {
@@ -73,8 +77,10 @@ bool mp_ui_update(void) {
     }
     mp_client_check_field();
     uint64_t now = pc_os_ms();
-    while (s_toasts > 0 && now >= s_toast[0].until) {
-        memmove(s_toast, s_toast + 1, sizeof s_toast[0] * --s_toasts);
+    for (int i = s_toasts - 1; i >= 0; i--) {
+        if (now >= s_toast[i].until) {
+            memmove(s_toast + i, s_toast + i + 1, sizeof s_toast[0] * (size_t)(--s_toasts - i));
+        }
     }
     return s_toasts > 0;
 }

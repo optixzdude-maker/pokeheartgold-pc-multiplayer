@@ -23,11 +23,20 @@ typedef struct {
     u8 unk0[4];
     u8 unk4a : 4;
     u8 signatureExists : 1;
+#ifdef PLATFORM_PC
+    // The same as TrainerCardData, where the IGT pointer takes 8 bytes, and then TrainerCardAppSettings.
+    u8 unk5[0x67];
+    u8 signature[0x600];
+    MenuInputStateMgr *menuInputStatePtr;
+    SaveData *saveData;
+    u32 reqUpdateSignature; // settings.showBack
+#else
     u8 unk5[0x63];
     u8 signature[0x600];
     u8 unk668[6];
     SaveData *saveData;
     u32 reqUpdateSignature;
+#endif
 } Ov50_021E5A3C;
 
 typedef struct {

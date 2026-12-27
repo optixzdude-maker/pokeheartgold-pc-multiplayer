@@ -169,18 +169,18 @@ void ui_button(uint32_t *fb, const UiRect *r, const char *label, UiButton style)
 
 /* ------------------------------------------------------------- settings */
 
-enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_WILD, ROW_GRAPHICS, ROW_FULL, ROW_COUNT };
-static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "VISIBLE WILDS", "GRAPHICS", "FULL SCREEN" };
-#define ROW_H    20   /* seven of them */
-#define ROW_Y(n) (UI_TOP + (n) * ROW_H + 2)
-static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 2, 106, 17 };
-static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 2, 44, 17 }, { 162, ROW_Y(ROW_SPEED) + 2, 31, 17 },
-                                   { 200, ROW_Y(ROW_SPEED) + 2, 51, 17 } };
+enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_AUTOSAVE, ROW_WILD, ROW_GRAPHICS, ROW_FULL, ROW_COUNT };
+static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "AUTOSAVE", "VISIBLE WILDS", "GRAPHICS", "FULL SCREEN" };
+#define ROW_H    18   /* eight of them */
+#define ROW_Y(n) (UI_TOP + (n) * ROW_H + 1)
+static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 1, 106, 17 };
+static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 1, 44, 17 }, { 162, ROW_Y(ROW_SPEED) + 1, 31, 17 },
+                                   { 200, ROW_Y(ROW_SPEED) + 1, 51, 17 } };
 static const char *const k_speed_names[3] = { "NORMAL", "FAST", "INSTANT" };
 static const char *const k_speed_values[3] = { "original", "fast", "instant" };
 /* ON and OFF of a row */
-static const UiRect k_switch[2] = { { 112, 2, 38, 17 }, { 160, 2, 38, 17 } };
-static const UiRect k_graphics[2] = { { 112, ROW_Y(ROW_GRAPHICS) + 2, 55, 17 }, { 173, ROW_Y(ROW_GRAPHICS) + 2, 77, 17 } };
+static const UiRect k_switch[2] = { { 112, 1, 38, 17 }, { 160, 1, 38, 17 } };
+static const UiRect k_graphics[2] = { { 112, ROW_Y(ROW_GRAPHICS) + 1, 55, 17 }, { 173, ROW_Y(ROW_GRAPHICS) + 1, 77, 17 } };
 static const char *const k_graphics_names[2] = { "ORIGINAL", "REMASTERED" };
 static const char *const k_graphics_values[2] = { "original", "remastered" };
 
@@ -221,6 +221,7 @@ static void click_settings(int x, int y) {
         if (ui_inside(&k_graphics[i], x, y)) pc_config_set("display", "graphics", k_graphics_values[i]);
         if (on_switch(ROW_SOUND, i, x, y)) pc_audio_set_muted(i == 1);
         if (on_switch(ROW_EXP, i, x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
+        if (on_switch(ROW_AUTOSAVE, i, x, y)) pc_config_set("options", "autosave", i == 0 ? "1" : "0");
         if (on_switch(ROW_WILD, i, x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
         if (on_switch(ROW_FULL, i, x, y) && pc_gfx_fullscreen() != (i == 0)) {
             pc_gfx_toggle_fullscreen();
@@ -248,7 +249,7 @@ static void draw_settings(uint32_t *fb) {
     int volume = s_volume >= 0 ? s_volume : cfg->volume;
     for (int i = 0; i < ROW_COUNT; i++) {
         ui_row(fb, 3, ROW_Y(i), 250, ROW_H, i, true);
-        ui_print(fb, 12, ROW_Y(i) + 3, k_rows[i], 99, UI_WHITE);
+        ui_print(fb, 12, ROW_Y(i) + 2, k_rows[i], 99, UI_WHITE);
     }
     int knob = k_slider.x + volume * (k_slider.w - 1) / 100, y = k_slider.y;
     ui_fill(fb, k_slider.x - 2, y + 4, k_slider.w + 4, 9, UI_LINE);
@@ -257,12 +258,13 @@ static void draw_settings(uint32_t *fb) {
     const UiRect grip = { knob - 5, y, 11, 17 };
     ui_button(fb, &grip, "", UI_BUTTON_GREY);
     snprintf(text, sizeof text, "%d", volume);
-    ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 3, text, 99, UI_WHITE);
+    ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 2, text, 99, UI_WHITE);
     for (int i = 0; i < 3; i++) {
         ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
     draw_switch(fb, ROW_SOUND, !pc_audio_muted());
     draw_switch(fb, ROW_EXP, cfg->expAll);
+    draw_switch(fb, ROW_AUTOSAVE, cfg->autosave);
     draw_switch(fb, ROW_WILD, cfg->visibleEncounters);
     draw_switch(fb, ROW_FULL, pc_gfx_fullscreen());
     for (int i = 0; i < 2; i++) {

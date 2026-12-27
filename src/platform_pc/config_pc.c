@@ -123,6 +123,9 @@ static const char *const s_default_ini =
     "text_speed = fast\n"
     "; Exp. All (1 = yes): the whole team gains Exp. Points, not only who fought\n"
     "exp_all = 1\n"
+    "; autosave (1 = yes): the game saves by itself after every battle, once you can\n"
+    "; walk again. A new game over an old save: only after you saved once yourself\n"
+    "autosave = 1\n"
     "; with expansion.pak: out of 100 wild Pokemon, how many are of generations 5\n"
     "; and 6 (0: only those of the original game)\n"
     "new_pokemon = 25\n"
@@ -277,6 +280,8 @@ static void parse(const char *text) {
                 else s_cfg.textSpeed = speed;
             } else if (SDL_strcasecmp(key, "exp_all") == 0) {
                 s_cfg.expAll = atoi(value) != 0;
+            } else if (SDL_strcasecmp(key, "autosave") == 0) {
+                s_cfg.autosave = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "visible_encounters") == 0) {
                 s_cfg.visibleEncounters = atoi(value) != 0;
             } else if (SDL_strcasecmp(key, "character") == 0) {
@@ -413,6 +418,10 @@ int pc_visible_encounters(void) {
 
 int pc_exp_all(void) {
     return s_cfg.expAll;
+}
+
+int pc_autosave_on(void) {
+    return s_cfg.autosave;
 }
 
 /* -------------------------------------------------- changes from the game */

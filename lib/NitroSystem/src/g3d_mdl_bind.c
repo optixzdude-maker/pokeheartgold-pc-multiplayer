@@ -64,6 +64,27 @@ void releaseMdlTex_Internal_(G3dResMat *pMat, G3dResBindEntry *pBind) {
     pBind->flag &= ~G3D_RESBIND_BOUND;
 }
 
+#ifdef PLATFORM_PC
+// The shadows of houses, lamps... in the models of the maps are flat shapes with a dark texture:
+// h_kage, f_kage, as_kage (kage: shadow), a18_shadow. A bit of POLYGON_ATTR that the DS does not use
+// tells the renderer (R3D_BAKED in render3d.h), which has shadows of its own. The shade under the
+// leaves of the forests (tree_kage, ubashadow) is something else: nothing there would cast it.
+static void MarkShadow(G3dResMat *pMat, const G3dResBindEntry *pBind, const NNSG3dResName *pName) {
+    char name[17] = { 0 };
+    __builtin_memcpy(name, pName, 16);
+    if ((__builtin_strstr(name, "kage") == NULL && __builtin_strstr(name, "shadow") == NULL)
+        || __builtin_strstr(name, "tree") != NULL || __builtin_strstr(name, "uba") != NULL) {
+        return;
+    }
+    const u8 *pMatIdx = (const u8 *)pMat + pBind->ofsMatIdxList;
+    for (u32 i = 0; i < pBind->numMat; i++) {
+        G3dResMatData *pMatData = GetResMatDataByIdx(pMat, pMatIdx[i]);
+        pMatData->prmPolygonAttr |= 1u << 30;
+        pMatData->polygonAttrMask |= 1u << 30;
+    }
+}
+#endif
+
 // binds the textures of pTex to the materials that use them by name; FALSE if any texture is missing
 BOOL NNS_G3dBindMdlTex(NNSG3dResMdl *pResMdl, const NNSG3dResTex *pTex) {
     NNSG3dResDict *pDict;
@@ -84,6 +105,9 @@ BOOL NNS_G3dBindMdlTex(NNSG3dResMdl *pResMdl, const NNSG3dResTex *pTex) {
             G3dResBindEntry *pBind = NNS_G3dGetResDataByIdx(pDict, i);
             if (!(pBind->flag & G3D_RESBIND_BOUND)) {
                 bindMdlTex_Internal_(pMat, pBind, pTex, pTexData);
+#ifdef PLATFORM_PC
+                MarkShadow(pMat, pBind, pName);
+#endif
             }
         } else {
             result = FALSE;

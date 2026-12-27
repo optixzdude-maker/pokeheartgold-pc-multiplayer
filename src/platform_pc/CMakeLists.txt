@@ -220,6 +220,7 @@ add_executable(pokeheartgold
     mega.c
     field_sun.c
     overworld_wild.c
+    autosave.c
     powers.c
     new_abilities.c
     more_moves.c
@@ -244,6 +245,16 @@ endif()
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     # Decompiled code: keep the build readable, not pedantic.
     target_compile_options(pokeheartgold PRIVATE -w)
+    # About 130 places of the original read a variable that was never set or end
+    # without a return value; on the DS that happened to do no harm.
+    include(CheckCCompilerFlag)
+    foreach(_flag -ftrivial-auto-var-init=zero -fno-strict-return)
+        string(MAKE_C_IDENTIFIER "PHG_HAS${_flag}" _has)
+        check_c_compiler_flag(${_flag} ${_has})
+        if(${_has})
+            target_compile_options(pokeheartgold PRIVATE ${_flag})
+        endif()
+    endforeach()
 endif()
 # The target keeps its name; the file is pokeheartgold or pokesoulsilver.
 string(TOLOWER "poke${PHG_GAME_VERSION}" PHG_EXE_NAME)

@@ -37,9 +37,18 @@ u8          mp_link_online(void);          /* the other players: bit per id */
 const char *mp_link_name(int player);
 /* Invites these players; who leaves counts as a no. */
 void        mp_link_ask(u8 players, MpActivity activity, const void *extra, int size);
-/* Those who said yes; *open: somebody has not answered. */
-u8          mp_link_answers(BOOL *open);
+/* Those who said yes, those who said no and those who have not answered. */
+u8          mp_link_answers(u8 *no, u8 *open);
+BOOL        mp_link_asked(int player);
+/* After a no, in the same invitation. */
+void        mp_link_ask_again(int player, const void *extra, int size);
 void        mp_link_cancel(void);
+/* What `player` sent along when inviting us to this; NULL: no invitation. */
+const void *mp_link_invitation(int player, MpActivity activity, int *size);
+/* After a yes, wait for mp_link_started, or until there is no invitation. */
+void        mp_link_answer(int player, BOOL yes);
+BOOL        mp_link_started(void);
+void        mp_link_tell_trainer(const void *data, int size);   /* to mp_coop_hear */
 /* Starts with those who said yes: players in the order of their AIDs, us
  * first. The others are told not to wait. */
 void        mp_link_start(const u8 *players, int count, const void *extra, int size);

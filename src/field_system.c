@@ -30,6 +30,7 @@
 #include "gear_phone_ring_manager.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/situation.h"
+#include "platform_pc/autosave.h"
 #endif
 
 FS_EXTERN_OVERLAY(intro_title);
@@ -445,6 +446,9 @@ FieldSystem *FieldSystem_New(OverlayManager *man) {
     Heap_Create(HEAP_ID_DEFAULT, HEAP_ID_89, 0x570);
     FieldSystem *fieldSystem = OverlayManager_CreateAndGetData(man, sizeof(FieldSystem), HEAP_ID_FIELD2);
     MI_CpuFill8(fieldSystem, 0, sizeof(FieldSystem));
+#ifdef PLATFORM_PC
+    pc_autosave_forget();
+#endif
     fieldSystem->processManager = Heap_Alloc(HEAP_ID_FIELD2, sizeof(struct FieldProcessManager));
 
     fieldSystem->processManager->parent = NULL;
@@ -590,6 +594,9 @@ void FieldSystem_Control(FieldSystem *fieldSystem) {
                 if (gSystem.newKeys & PAD_BUTTON_A) {
                     FieldDrawMapName_Reset(fieldSystem->mapSystems->drawMapNameInfo);
                 }
+#ifdef PLATFORM_PC
+                pc_autosave_update(fieldSystem, fieldInput.stationary); // where the SAVE menu could open
+#endif
                 u32 flag = 0;
                 if (FieldSystem_GetBottomScreenState()) {
                     flag = FieldHookUnused_IsMovementAllowed();

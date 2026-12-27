@@ -132,6 +132,14 @@ static int PartyMenu_SwitchItemsDeclined(PartyMenu *partyMenu);
 static int PartyMenu_GiveOrSwapHeldItems(PartyMenu *partyMenu);
 static int PartyMenu_HandleChooseMonForInGameTrade(PartyMenu *partyMenu);
 
+// What an input function returns when an empty place of the party is touched. The DS returns whatever is in the
+// register, on the PC that could open the menu of no Pokemon and crash. 5: go on choosing.
+#ifdef PLATFORM_PC
+#define PC_STAY = 5
+#else
+#define PC_STAY
+#endif
+
 const OverlayManagerTemplate gOverlayTemplate_PartyMenu = {
     PartyMenuApp_Init,
     PartyMenuApp_Main,
@@ -1500,7 +1508,7 @@ static int PartyMenu_GetTouchButtonInput(PartyMenu *partyMenu) {
 
 static u8 PartyMenu_HandleInput(PartyMenu *partyMenu) {
     PartyMenuContextButtonAnimData *buttonAnimData = &partyMenu->contextMenuButtonAnim;
-    u8 result;
+    u8 result PC_STAY;
 
     if (buttonAnimData->active == TRUE) {
         if (PartyMenu_AnimateContextMenuButtonPress(partyMenu) == FALSE) {
@@ -1887,7 +1895,7 @@ int PartyMenu_IsLeadPanelSlot(u8 panelLayout, u8 partySlot) {
 }
 
 static u8 PartyMenu_HandleSelectSwitchMonInput(PartyMenu *partyMenu) {
-    u8 result;
+    u8 result PC_STAY;
     PartyMenuContextButtonAnimData *buttonAnim = &partyMenu->contextMenuButtonAnim;
 
     if (buttonAnim->active == TRUE) {

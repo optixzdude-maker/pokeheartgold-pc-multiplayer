@@ -198,6 +198,7 @@ typedef struct PcConfig {
     int     textSpeed;                                 /* 0 original, 1 fast, 2 instant */
     bool    visibleEncounters;   /* wild Pokemon on the map (overworld_wild.c) */
     bool    expAll;
+    bool    autosave;            /* after every battle (autosave.c) */
     int     character;                                 /* characters.h */
     int     newPokemon;                                /* % of the wild ones, with expansion.pak */
 } PcConfig;
@@ -213,6 +214,7 @@ void            pc_config_reset_controls(void);
 /* Read by the game's code. */
 int             pc_text_speed(void);
 int             pc_exp_all(void);
+int             pc_autosave_on(void);
 int             pc_visible_encounters(void);
 
 /* ------------------------------------------------------------- mp_ui.c */
@@ -222,6 +224,8 @@ void     pc_mp_start(const char *address, const char *password, const char *name
 
 /* A message over the top screen for a few seconds (ASCII). */
 void     pc_mp_toast(const char *text);
+/* A short one, not about the others. */
+void     pc_notice(const char *text, int ms);
 
 /* ----------------------------------------------------------- save_pc.c */
 /* HGSS uses a 4 Mbit (512 KiB) SPI flash backup chip. */
@@ -234,6 +238,9 @@ bool     pc_save_read(uint32_t offset, void *dst, uint32_t len);
 bool     pc_save_write(uint32_t offset, const void *src, uint32_t len);
 bool     pc_save_erase(uint32_t offset, uint32_t len);  /* fills 0xFF */
 bool     pc_save_flush(void);
+/* Between hold(true) and hold(false) nothing goes to the file, so that it gets
+ * a whole save at once. false: the file could not be written, flush again. */
+bool     pc_save_hold(bool hold);
 
 /* ------------------------------------------------------------ gfx_pc.c */
 #define PC_SCREEN_W 256

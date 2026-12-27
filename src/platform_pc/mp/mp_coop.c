@@ -32,6 +32,7 @@
 #include "blackout.h"
 #include "encounter.h"
 #include "evolution_scene.h"
+#include "field_bgm.h"
 #include "field_overworld_restore.h"
 #include "field_overworld_transition.h"
 #include "field_system.h"
@@ -55,11 +56,14 @@
 #include "script.h"
 #include "script_manager.h"
 #include "script_pokemon_util.h"
+#include "sound.h"
 #include "sound_playback.h"
+#include "sound_system.h"
 #include "system.h"
 #include "trainer_data.h"
 #include "use_item_on_mon.h"
 
+#include "mp_client.h"
 #include "mp_coop.h"
 #include "mp_dialog.h"
 #include "mp_link.h"
@@ -602,6 +606,9 @@ static BOOL Task_Reward(TaskManager *taskManager) {
         if (r->slot == PARTY_SIZE) {
             r->slot = 0;
             if (r->left) {
+                StopBGM(SEQ_GS_SHINKA, 0);   /* the evolution's goes on by itself */
+                Sound_SetScene(SOUND_SCENE_NONE);
+                FieldBGM_PlayEffectiveForMapHeader(fieldSystem, fieldSystem->location->mapId);
                 CallTask_RestoreOverworld(taskManager);
                 r->step = R_EVOLVED_FADE;
             } else {
@@ -616,6 +623,7 @@ static BOOL Task_Reward(TaskManager *taskManager) {
             } else if (!r->left) {
                 r->left = TRUE;
                 Dialog_Close(fieldSystem);
+                Sound_Stop();   /* the map's */
                 CallTask_LeaveOverworld(taskManager);
             } else {
                 r->leveled &= ~(1 << r->slot);
@@ -807,10 +815,151 @@ void mp_coop_join(TaskManager *taskManager) {
     TaskManager_Call(taskManager, Task_Join, j);
 }
 
+/* ------------------------------------------------------- the same trainer */
+
+/* The scripts of ordinary trainers: 3000 + trainer, 5000 + for their partners. */
+static BOOL IsTrainerScript(u16 script) {
+    return script >= _std_npc_trainer && script < _std_npc_trainer_2 + (_std_npc_trainer_2 - _std_npc_trainer);
+}
+
+enum {
+    T_NONE,
+    T_OPEN,                       /* spotted, talking, or asked: can be joined */
+    T_CLOSED,                     /* decided, or in the battle, until the script ends */
+};
+
+typedef struct {
+    u16 trainer1, trainer2;       /* trainer2 may be 0 */
+    u8  phase, pad;
+} Facing;
+
+static Facing sMine, sTheirs[MP_CLIENT_PLAYERS];
+
+/* Every trainer of b is in a. */
+static BOOL Covers(const Facing *a, const Facing *b) {
+    return (b->trainer1 == a->trainer1 || b->trainer1 == a->trainer2)
+        && (b->trainer2 == 0 || b->trainer2 == a->trainer1 || b->trainer2 == a->trainer2);
+}
+
+static void Face(u32 trainer1, u32 trainer2, int phase) {
+    Facing now = { .trainer1 = trainer1, .trainer2 = trainer2, .phase = phase };
+    if (memcmp(&now, &sMine, sizeof now) != 0) {
+        sMine = now;
+        pc_log("mp: in front of trainer %u+%u, phase %d", (unsigned)trainer1, (unsigned)trainer2, phase);
+        mp_link_tell_trainer(&sMine, sizeof sMine);
+    }
+}
+
+static void FaceClosed(void) {
+    if (sMine.phase != T_NONE) {
+        Face(sMine.trainer1, sMine.trainer2, T_CLOSED);
+    }
+}
+
+void mp_coop_hear(int player, const void *data, int size) {
+    if (size == sizeof(Facing)) {
+        memcpy(&sTheirs[player], data, size);
+    }
+}
+
+void mp_coop_forget(int player) {
+    memset(&sTheirs[player], 0, sizeof sTheirs[player]);
+}
+
+/* The players in front of our trainer who are in this phase: bit per id. The
+ * trainers of one of the two must all be in the other's battle. */
+static u8 AtOurTrainer(int phase) {
+    u8 players = 0;
+    for (int i = 0; i < MP_CLIENT_PLAYERS; i++) {
+        if ((mp_link_online() >> i & 1) && sTheirs[i].phase == phase && (Covers(&sTheirs[i], &sMine) || Covers(&sMine, &sTheirs[i]))) {
+            players |= 1 << i;
+        }
+    }
+    return players;
+}
+
+/* The trainers of a player's invitation. */
+static BOOL InvitedTo(const void *extra, int size, Facing *out) {
+    CoopInfo info;
+    if (extra == NULL || size != sizeof info) {
+        return FALSE;
+    }
+    memcpy(&info, extra, sizeof info);
+    *out = (Facing) { .trainer1 = info.trainer1, .trainer2 = info.trainer2 };
+    return TRUE;
+}
+
+/* Who invites us to the battle we are about to begin, or -1. When we asked
+ * each other the smaller id leads, unless only the other battle has all of the
+ * trainers: our own script counts them as beaten. */
+static int Caller(void) {
+    for (int i = 0; i < MP_CLIENT_PLAYERS; i++) {
+        Facing theirs;
+        int size = 0;
+        const void *extra = i != mp_link_me() ? mp_link_invitation(i, MP_COOP, &size) : NULL;
+        if (InvitedTo(extra, size, &theirs) && Covers(&theirs, &sMine)
+            && !(mp_link_asked(i) && Covers(&sMine, &theirs) && mp_link_me() < i)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Our answer to all who want to fight this trainer with us. */
+static void DeclineCallers(void) {
+    for (int i = 0; i < MP_CLIENT_PLAYERS; i++) {
+        Facing theirs;
+        int size = 0;
+        const void *extra = i != mp_link_me() ? mp_link_invitation(i, MP_COOP, &size) : NULL;
+        if (InvitedTo(extra, size, &theirs) && (Covers(&theirs, &sMine) || Covers(&sMine, &theirs))) {
+            mp_link_answer(i, FALSE);
+        }
+    }
+}
+
+BOOL mp_coop_asks_anyway(const void *extra, int size) {
+    Facing theirs;
+    return sMine.phase == T_OPEN && InvitedTo(extra, size, &theirs) && Covers(&theirs, &sMine);
+}
+
+/* The script that is running, if one is. */
+static ScriptEnvironment *RunningScript(FieldSystem *fieldSystem) {
+    for (TaskManager *task = fieldSystem->taskman; task != NULL; task = task->prev) {
+        if (task->func == Task_RunScripts) {
+            return task->env;
+        }
+    }
+    return NULL;
+}
+
+/* Tells the others early: as soon as a trainer spotted our player or is talked
+ * to. The battles of the story are known when they are offered. */
+void mp_coop_update(FieldSystem *fieldSystem) {
+    static int sFrames;
+    if (fieldSystem->taskman == NULL) {
+        Face(0, 0, T_NONE);
+    } else if (sMine.phase == T_NONE) {
+        ScriptEnvironment *env = RunningScript(fieldSystem);
+        if (env != NULL && env->engagedTrainers[0].trainerId != 0) {
+            BOOL two = env->engagedTrainers[0].encounterType != 0 && env->engagedTrainers[1].trainerId != env->engagedTrainers[0].trainerId;
+            Face(env->engagedTrainers[0].trainerId, two ? env->engagedTrainers[1].trainerId : 0, T_OPEN);
+        } else if (env != NULL && IsTrainerScript(env->activeScriptNumber)) {
+            u32 trainer = ScriptNumToTrainerNum(env->activeScriptNumber);
+            if (!TrainerFlagCheck(fieldSystem->saveData, trainer)) {
+                Face(trainer, 0, T_OPEN);
+            }
+        }
+    }
+    if (sMine.phase != T_NONE && ++sFrames >= 60) {   /* for who has just come */
+        sFrames = 0;
+        mp_link_tell_trainer(&sMine, sizeof sMine);
+    }
+}
+
 /* ---------------------------------------------------------------- the owner */
 
 enum {
-    O_ASK, O_ASKED, O_YESNO, O_WAIT, O_PREPARE, O_LINK, O_BATTLE, O_UNLINK, O_REWARD, O_NOTE, O_ALONE, O_END,
+    O_ASK, O_ASKED, O_YESNO, O_YES, O_WAIT, O_FOLLOW, O_PREPARE, O_LINK, O_BATTLE, O_UNLINK, O_REWARD, O_NOTE, O_ALONE, O_END,
 };
 
 typedef struct {
@@ -819,6 +968,10 @@ typedef struct {
     enum HeapID heapID;
     u32 *winFlag;
     int friend;
+    int peer;                     /* the question names this player, -1: nobody */
+    u8  peersAsked;               /* asked because they are in front of the trainer too */
+    BOOL joined;                  /* the friend leads the battle */
+    BOOL decided;                 /* no more questions */
     BOOL linked, ordinary;
     StoryPoint story;
 } Owner;
@@ -829,8 +982,7 @@ static BOOL IsOrdinaryTrainer(TaskManager *taskManager) {
     if (env == NULL || env->check != Unk80_10_C_MAGIC) {
         return FALSE;
     }
-    u16 script = env->activeScriptNumber;
-    return script >= _std_npc_trainer && script < _std_npc_trainer_2 + (_std_npc_trainer_2 - _std_npc_trainer);
+    return IsTrainerScript(env->activeScriptNumber);
 }
 
 static void FillInfo(FieldSystem *fieldSystem, const Owner *o) {
@@ -851,16 +1003,30 @@ static void FillInfo(FieldSystem *fieldSystem, const Owner *o) {
     BattleSetup_Delete(setup);
 }
 
+/* Somebody in front of the same trainer, or -1. */
+static int Peer(void) {
+    int caller = Caller();
+    u8 others = AtOurTrainer(T_OPEN);
+    for (int i = 0; caller < 0 && i < MP_CLIENT_PLAYERS; i++) {
+        caller = others >> i & 1 ? i : -1;
+    }
+    return caller;
+}
+
 static BOOL Task_Owner(TaskManager *taskManager) {
     FieldSystem *fieldSystem = TaskManager_GetFieldSystem(taskManager);
     Owner *o = TaskManager_GetEnvironment(taskManager);
-    BOOL open;
-    u8 yes;
-    int choice;
+    u8 yes, no, open;
+    int choice, size;
 
     switch (o->step) {
     case O_ASK:
-        Dialog_Say(fieldSystem, "Wait for a friend to fight\nthis trainer together?");
+        o->peer = Peer();
+        if (o->peer >= 0) {
+            Dialog_Say(fieldSystem, "%s faces this trainer too.\nFight together?", mp_link_name(o->peer));
+        } else {
+            Dialog_Say(fieldSystem, "Wait for a friend to fight\nthis trainer together?");
+        }
         o->step = O_ASKED;
         break;
     case O_ASKED:
@@ -871,33 +1037,92 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         break;
     case O_YESNO:
         choice = Dialog_MenuChoice();
-        if (choice == 1 && mp_link_online() != 0) {
+        if (choice == LIST_NOTHING_CHOSEN) {
+            if (Peer() != o->peer) {   /* somebody came, or went: the question changes */
+                Dialog_CloseMenu();
+                o->step = O_ASK;
+            }
+        } else {
+            o->step = choice == 1 ? O_YES : O_ALONE;
+        }
+        break;
+    case O_YES:
+        o->friend = Caller();
+        if (o->friend >= 0) {
+            mp_link_cancel();          /* what we asked ourselves */
+            mp_link_answer(o->friend, TRUE);
+            Dialog_Say(fieldSystem, "Waiting for %s...\nPress B to fight alone.", mp_link_name(o->friend));
+            o->step = O_FOLLOW;
+        } else if (mp_link_online() != 0) {
             FillInfo(fieldSystem, o);
-            mp_link_ask(mp_link_online(), MP_COOP, &sInfo, sizeof sInfo);
-            Dialog_Say(fieldSystem, "Waiting for player...\nPress B to fight alone.");
+            o->peersAsked = AtOurTrainer(T_OPEN);
+            mp_link_ask(o->peersAsked != 0 ? o->peersAsked : mp_link_online(), MP_COOP, &sInfo, sizeof sInfo);
+            Dialog_Say(fieldSystem, "Waiting for %s...\nPress B to fight alone.", o->peersAsked != 0 ? mp_link_name(Peer()) : "player");
             o->step = O_WAIT;
-        } else if (choice != LIST_NOTHING_CHOSEN) {
+        } else {
             o->step = O_ALONE;
         }
         break;
     case O_WAIT:
-        yes = mp_link_answers(&open);
+        yes = mp_link_answers(&no, &open);
         if (yes != 0) {
             u8 players[2];
             for (o->friend = 0; !(yes >> o->friend & 1); o->friend++) {
             }
             players[0] = mp_link_me();
             players[1] = o->friend;
+            FaceClosed();
+            o->decided = TRUE;
             mp_link_start(players, 2, &sInfo, sizeof sInfo);
             Dialog_Say(fieldSystem, "%s joins you!", mp_link_name(o->friend));
             mp_coop_prepare(taskManager);
             o->step = O_PREPARE;
-        } else if (!open) {
+            break;
+        }
+        if (Caller() >= 0) {           /* we asked each other: they lead */
+            o->step = O_YES;
+            break;
+        }
+        no &= AtOurTrainer(T_OPEN);    /* said no before the trainer came to them as well */
+        for (int i = 0; i < MP_CLIENT_PLAYERS; i++) {
+            if (no >> i & 1) {
+                mp_link_ask_again(i, &sInfo, sizeof sInfo);
+                o->peersAsked |= 1 << i;
+                open |= 1 << i;
+            }
+        }
+        open &= ~(o->peersAsked & AtOurTrainer(T_CLOSED));   /* fights alone */
+        if (open == 0) {
             mp_link_cancel();
-            Dialog_Say(fieldSystem, "Nobody can come now.\nYou fight alone!");
-            o->step = O_NOTE;
+            if (o->peersAsked != 0 && (mp_link_online() & ~o->peersAsked) != 0) {
+                o->step = O_ASK;       /* the rest may want to */
+            } else {
+                Dialog_Say(fieldSystem, "Nobody can come now.\nYou fight alone!");
+                o->step = O_NOTE;
+            }
         } else if (Dialog_Pressed(PAD_BUTTON_B)) {
             mp_link_cancel();
+            o->step = O_ALONE;
+        }
+        break;
+    case O_FOLLOW:
+        if (mp_link_started()) {
+            FaceClosed();
+            o->friend = mp_link_player(0);
+            o->joined = TRUE;
+            o->decided = TRUE;
+            DeclineCallers();
+            Dialog_Say(fieldSystem, "You join %s!", mp_link_name(o->friend));
+            mp_coop_prepare(taskManager);
+            o->step = O_PREPARE;
+        } else if (mp_link_invitation(o->friend, MP_COOP, &size) == NULL) {
+            if (Peer() >= 0) {
+                o->step = O_YES;       /* they follow a third player themselves */
+            } else {
+                Dialog_Say(fieldSystem, "%s fights without you.\nYou fight alone!", mp_link_name(o->friend));
+                o->step = O_NOTE;
+            }
+        } else if (Dialog_Pressed(PAD_BUTTON_B)) {
             o->step = O_ALONE;
         }
         break;
@@ -914,6 +1139,10 @@ static BOOL Task_Owner(TaskManager *taskManager) {
             break;
         }
         Dialog_Close(fieldSystem);
+        if (o->joined) {
+            memcpy(&sInfo, mp_link_extra(&size), sizeof sInfo);   /* InvitedTo checked the size */
+            sInfo.harmless = o->a4 != 0;
+        }
         sCoop = TRUE;
         GameStats_Inc(Save_GameStats_Get(fieldSystem->saveData), GAME_STAT_TRAINER_BATTLES);
         pc_CallTask_CoopEncounter(taskManager, NewSetup(fieldSystem), o->winFlag);
@@ -937,11 +1166,15 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         break;
 
     case O_NOTE:
-        if (Dialog_Printed() && Dialog_Pressed(PAD_BUTTON_A | PAD_BUTTON_B)) {
+        if (!o->decided && Peer() >= 0) {   /* the trainer has come to somebody else too */
+            o->step = O_ASK;
+        } else if (Dialog_Printed() && Dialog_Pressed(PAD_BUTTON_A | PAD_BUTTON_B)) {
             o->step = O_ALONE;
         }
         break;
     case O_ALONE:
+        FaceClosed();
+        DeclineCallers();
         Dialog_Close(fieldSystem);
         sAlone = TRUE;
         SetupAndStartTrainerBattle(taskManager, o->trainer1, o->trainer2, 0, o->a4, o->a5, o->heapID, o->winFlag);
@@ -960,6 +1193,7 @@ BOOL pc_mp_coop_offer(TaskManager *taskManager, u32 trainer1, u32 trainer2, u32 
     FieldSystem *fieldSystem = TaskManager_GetFieldSystem(taskManager);
     if (sAlone || mp_link_online() == 0 || followerTrainer != 0 || winFlag == NULL
         || CountAlivePokemon(SaveArray_Party_Get(fieldSystem->saveData)) == 0) {
+        FaceClosed();
         return FALSE;
     }
     Owner *o = Heap_AllocAtEnd(HEAP_ID_FIELD2, sizeof *o);
@@ -971,6 +1205,7 @@ BOOL pc_mp_coop_offer(TaskManager *taskManager, u32 trainer1, u32 trainer2, u32 
     o->heapID = heapID;
     o->winFlag = winFlag;
     o->ordinary = IsOrdinaryTrainer(taskManager);
+    Face(trainer1, trainer2 != trainer1 ? trainer2 : 0, T_OPEN);
     mp_story_mark(taskManager, trainer1, &o->story);
     TaskManager_Call(taskManager, Task_Owner, o);
     return TRUE;

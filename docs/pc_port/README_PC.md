@@ -152,7 +152,7 @@ game is showing.
 with the mouse:
 
 - **Settings**: volume, sound, dialogue speed (**Fast** by default; **Normal** follows
-  TEXT SPEED in the game's options), Exp. All, visible wild Pokemon, graphics, full screen.
+  TEXT SPEED in the game's options), Exp. All, autosave (after every battle), visible wild Pokemon, graphics, full screen.
 - **Player**: who you look like (see Red, Lucas and Dawn below).
 - **Controls**: two pages, **Keyboard** and **Controller**. Click a line, then press
   the new key, or the new button on the gamepad (Esc cancels). One already in use

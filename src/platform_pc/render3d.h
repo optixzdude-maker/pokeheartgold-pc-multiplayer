@@ -19,6 +19,10 @@ enum {
     R3D_BLOB,        /* the round shadows of the DS: not drawn in the sun */
 };
 
+/* In R3dPoly.attr, a bit that the DS does not use: a shadow that is part of a
+ * map's model (g3d_mdl_bind.c). Not drawn in the sun. */
+#define R3D_BAKED (1u << 30)
+
 typedef struct {
     float clip[4];       /* as the DS clips it, in the polygon's viewport */
     float pos[3];        /* before the projection: seen from the camera */
