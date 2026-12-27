@@ -87,6 +87,9 @@ bool pc_wide_big(PcSituation at, int page, float width, PcPicture *out) {
     case PC_AT_VOLTORB_FLIP:
         done = pc_wide_flip(width, out);
         break;
+    case PC_AT_UNOWN:
+        done = pc_wide_unown(page, width, out);
+        break;
     case PC_AT_RELEARNER:
         done = pc_wide_relearner(width, out);
         break;

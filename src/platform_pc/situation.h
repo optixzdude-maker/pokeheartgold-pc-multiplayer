@@ -45,7 +45,7 @@ typedef enum {
     PC_AT_MAIL,             /* page 1 a letter to read or write, 2 its words, 3 the mailbox, 0 between them */
     PC_AT_RELEARNER,
     PC_AT_APRICORN,         /* page 1 the Apricorn box, 2 a Pokemon drinks Aprijuice, 0 between them */
-    PC_AT_UNOWN,            /* Ruins of Alph puzzle, Unown report */
+    PC_AT_UNOWN,            /* Ruins of Alph puzzle, page 1: Unown report */
     PC_AT_VOLTORB_FLIP,
     PC_AT_CUTSCENE,         /* train, ship, legends, hall of fame, credits */
     PC_AT_COUNT

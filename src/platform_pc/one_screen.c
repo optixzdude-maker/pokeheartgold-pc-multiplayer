@@ -261,6 +261,10 @@ void pc_one_screen(float width, PcPicture *out) {
         list_below(141, 51);
         break;
     case PC_AT_FIELD_TOOL:
+        if (pc_situation_page() == 1 && s_w >= WIDE_LEAST) {
+            pc_wide_dowsing(width, out);
+            break;
+        }
         window(1, s_w - 150, 30, 144);
         break;
     case PC_AT_SAVE:

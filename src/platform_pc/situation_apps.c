@@ -48,7 +48,7 @@ static const struct { OverlayFunction init; short situation, page; } k_apps[] = 
     { ApricornBoxScreen_Init, PC_AT_APRICORN, 1 },
     { AprijuiceScreen_Init, PC_AT_APRICORN, 2 },
     { AlphPuzzle_Init, PC_AT_UNOWN, 0 },
-    { UnownReport_Init, PC_AT_UNOWN, 0 },
+    { UnownReport_Init, PC_AT_UNOWN, 1 },
     { VoltorbFlip_Init, PC_AT_VOLTORB_FLIP, 0 },
     { RegisterHallOfFame_Init, PC_AT_CUTSCENE, 0 },
     { HallOfFameShowcase_Init, PC_AT_CUTSCENE, 0 },

@@ -66,6 +66,8 @@ bool pc_wide_trade(int page, float width, PcPicture *out);
 bool pc_wide_mail(int page, float width, PcPicture *out);
 bool pc_wide_apricorn(int page, float width, PcPicture *out);
 bool pc_wide_flip(float width, PcPicture *out);
+bool pc_wide_unown(int page, float width, PcPicture *out);
+void pc_wide_dowsing(float width, PcPicture *out);
 
 /* A part of a DS screen as it is; what is from the touch screen can be clicked. */
 void wide_big_part(int screen, int sx, int sy, int w, int h, int x, int y);
