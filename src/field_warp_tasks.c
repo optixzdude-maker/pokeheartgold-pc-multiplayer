@@ -419,6 +419,43 @@ TaskManager *CallFieldTask_NewGame(FieldSystem *fieldSystem) {
     return FieldSystem_CreateTask(fieldSystem, FieldTask_NewGame, NULL);
 }
 
+#ifdef PLATFORM_PC
+// The map there is the one of the save file.
+static BOOL FieldSystem_IsOnMap(FieldSystem *fieldSystem, int x, int z) {
+    x /= 32;
+    z /= 32;
+    return x >= 0 && z >= 0 && x < MapMatrix_GetWidth(fieldSystem->mapMatrix) && z < MapMatrix_GetHeight(fieldSystem->mapMatrix)
+        && MapMatrix_GetMapHeader(fieldSystem->mapMatrix, x, z) == fieldSystem->location->mapId;
+}
+
+// Trades between players once saved without the player's position: it was still
+// that of the last save, maybe on another map, and to go on there crashed. Then
+// the player begins where the map was entered, or at the last Pokemon Center.
+static BOOL FieldSystem_RepairSavedPosition(FieldSystem *fieldSystem) {
+    SavedMapObject *object = (SavedMapObject *)Save_MapObjects_Get(fieldSystem->saveData);
+    LocalFieldData *localFieldData = Save_LocalFieldData_Get(fieldSystem->saveData);
+    int i;
+
+    for (i = 0; i < 64 && !((object[i].flags & MAPOBJECTFLAG_ACTIVE) && object[i].movement == 1); i++) {
+    }
+    if (i < 64 && ((object[i].currentX == fieldSystem->location->x && object[i].currentZ == fieldSystem->location->y)
+                      || FieldSystem_IsOnMap(fieldSystem, object[i].currentX, object[i].currentZ))) {
+        return FALSE;   // as every save from the menu
+    }
+    if (!FieldSystem_IsOnMap(fieldSystem, fieldSystem->location->x, fieldSystem->location->y)) {
+        Location location;
+        GetFlyWarpData(LocalFieldData_GetBlackoutSpawn(localFieldData), &location);
+        FieldSystem_UnloadMapMode(fieldSystem);
+        FieldSystem_EnterLocation(fieldSystem, &location);
+        FieldSystem_LoadMapMatrixAndMode(fieldSystem);
+    }
+    LocalFieldData_GetPlayer(localFieldData)->state = PLAYER_STATE_WALKING;
+    FieldSystem_InitMapOnEnter(fieldSystem, FALSE);
+    FieldSystem_CreatePlayerAndMapObjects(fieldSystem);
+    return TRUE;
+}
+#endif
+
 static BOOL FieldTask_ContinueGame_Normal(TaskManager *taskManager) {
     FieldSystem *fieldSystem = TaskManager_GetFieldSystem(taskManager);
     SaveVarsFlags *varsFlags = Save_VarsFlags_Get(fieldSystem->saveData);
@@ -440,8 +477,15 @@ static BOOL FieldTask_ContinueGame_Normal(TaskManager *taskManager) {
         } else {
             FieldSystem_EnterLocation(fieldSystem, NULL);
             FieldSystem_LoadMapMatrixAndMode(fieldSystem);
+#ifdef PLATFORM_PC
+            if (!FieldSystem_RepairSavedPosition(fieldSystem)) {
+                FieldSystem_StartBugContestTimer(fieldSystem);
+                FieldSystem_RestorePlayerAndMapObjects(fieldSystem);
+            }
+#else
             FieldSystem_StartBugContestTimer(fieldSystem);
             FieldSystem_RestorePlayerAndMapObjects(fieldSystem);
+#endif
         }
         FieldSystem_RandomizeRoamers(fieldSystem);
         *state_p = 2;

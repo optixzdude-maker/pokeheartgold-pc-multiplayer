@@ -36,6 +36,7 @@
 #include "launch_application.h"
 #include "link_synchronization.h"
 #include "map_object.h"
+#include "overlay_01.h"
 #include "player_avatar.h"
 #include "player_data.h"
 #include "save_arrays.h"
@@ -643,6 +644,9 @@ static BOOL Task_Meeting(TaskManager *taskManager) {
         break;
 
     case M_LINK:
+        if (sSession.activity == MP_TRADE) {   /* it saves the game: not with the place of the last save */
+            FieldSystem_TryStorePlayerLocation(fieldSystem);
+        }
         if (sSession.activity == MP_COOP || sSession.activity == MP_MULTI) {   /* with a partner: three each, the battle has no room for more */
             mp_coop_prepare(taskManager);
         }
