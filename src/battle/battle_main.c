@@ -345,7 +345,7 @@ void Battle_BattleInit(OverlayManager *manager) {
     battleSystem->msgFormat = MessageFormat_New(HEAP_ID_BATTLE);
     battleSystem->msgBuffer = String_New(320, HEAP_ID_BATTLE);
     MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_BG), battleSystem->bgPaletteBackup, 224);
-    MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_OBJ), battleSystem->objPaletteBackup, 224);
+    MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_OBJ), battleSystem->objPaletteBackup, sizeof(battleSystem->objPaletteBackup));
     colorIndex = BattleSystem_GetBgTimeOfDay(battleSystem);
     PaletteData_FillPaletteInBuffer(battleSystem->palette, PLTTBUF_MAIN_BG, PLTTSEL_BOTH, gBattleBgFillColors[battleSystem->backgroundId][colorIndex], 0, 112);
     PaletteData_FillPaletteInBuffer(battleSystem->palette, PLTTBUF_MAIN_BG, PLTTSEL_BOTH, gBattleBgFillColors[battleSystem->backgroundId][colorIndex], 192, 256);

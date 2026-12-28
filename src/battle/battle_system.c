@@ -1053,22 +1053,22 @@ MonPicData *BattleSystem_GetMonPicData(BattleSystem *battleSystem, int index) {
 }
 
 u8 *MonPicData_GetCharBuffer(MonPicData *ptr, int index) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     return ptr[index].charBuffer;
 }
 
 void MonPicData_SetNarcId(MonPicData *ptr, int index, int narcId) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     ptr[index].narcId = narcId;
 }
 
 void MonPicData_SetPaletteId(MonPicData *ptr, int index, int paletteId) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     ptr[index].paletteId = paletteId;
 }
 
 void MonPicData_SetHeight(MonPicData *ptr, int index, int height) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     ptr[index].height = height;
 }
 

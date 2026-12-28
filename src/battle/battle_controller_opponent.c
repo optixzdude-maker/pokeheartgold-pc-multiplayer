@@ -3305,7 +3305,9 @@ static void Task_PokemonSlideIn(SysTask *task, void *data) {
     case SLIDE_IN_STATE_INIT:
         work->delay = 0;
         work->battlerSprites = NULL;
-        if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
+        if (BattleSystem_IsTriple(work->battleSystem)) {
+            // no room for copies of the enemies beside three trainers, their balls and six health boxes
+        } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
             if (!(BattleSystem_GetBattleSpecial(work->battleSystem) & BATTLE_SPECIAL_RECORDED) && work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
                 work->battlerSprites = BattleAnimBattlerSprites_NewAll(work->battleSystem, HEAP_ID_BATTLE);
             }
@@ -3444,7 +3446,9 @@ static void Task_FollowMonSlideIn(SysTask *task, void *data) {
     case FOLLOW_SLIDE_IN_STATE_INIT:
         work->delay = 0;
         work->battlerSprites = NULL;
-        if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
+        if (BattleSystem_IsTriple(work->battleSystem)) {
+            // no room for copies of the enemies beside three trainers, their balls and six health boxes
+        } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
             if (!(BattleSystem_GetBattleSpecial(work->battleSystem) & BATTLE_SPECIAL_RECORDED) && work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
                 work->battlerSprites = BattleAnimBattlerSprites_NewAll(work->battleSystem, HEAP_ID_BATTLE);
             }
@@ -4183,6 +4187,12 @@ static void Task_ThrowPokeball(SysTask *task, void *data) {
         }
         break;
     case THROW_BALL_STATE_PLAYER_SLIDE_OUT:
+#ifdef PLATFORM_PC
+        // The first of three players stands near the edge: throw first, or they are gone with the ball still in hand.
+        if (BattleSystem_IsTriple(work->battleSystem) && work->opponentData->ballData && ManagedSprite_GetAnimationFrame(work->opponentData->managedSprite) < 2 && BallThrow_GetMode(work->opponentData->ballData) != 0) {
+            break;
+        }
+#endif
         ManagedSprite_OffsetPositionXY(work->opponentData->managedSprite, -5, 0);
         ManagedSprite_GetPositionXY(work->opponentData->managedSprite, &x, &y);
         if (work->opponentData->ballData) {
@@ -4203,6 +4213,11 @@ static void Task_ThrowPokeball(SysTask *task, void *data) {
                 }
             }
         }
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(work->battleSystem) && work->opponentData->ballData && BallThrow_GetMode(work->opponentData->ballData) != 0) {
+            break;
+        }
+#endif
         if (x <= -40) {
             SpriteManager *mgr = BattleSystem_GetSpriteManager(work->battleSystem);
             Sprite_DeleteAndFreeResources(work->opponentData->managedSprite);
@@ -6230,7 +6245,7 @@ static void Task_PrintSelectionMessage(SysTask *task, void *data) {
         MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, 0xA0);                                                   \
     } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_DOUBLES) {                                  \
         dest = PaletteData_GetUnfadedBuf(palette, PLTTBUF_MAIN_OBJ);                                                    \
-        MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, 0xE0);                                                   \
+        MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, BattleSystem_IsTriple(work->battleSystem) ? 0x100 : 0xE0); \
     } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_TRAINER) {                                  \
         dest = PaletteData_GetUnfadedBuf(palette, PLTTBUF_MAIN_OBJ);                                                    \
         MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, 0xA0);                                                   \

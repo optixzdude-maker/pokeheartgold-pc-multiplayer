@@ -470,6 +470,9 @@ static void BattleHpBar_LoadBoxResources(SpriteSystem *spriteSystem, SpriteManag
     SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 71, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20006);
     SpriteSystem_LoadCellResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_CELL]), TRUE, pRes->resIdList[GF_GFX_RES_TYPE_CELL]);
     SpriteSystem_LoadAnimResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_ANIM]), TRUE, pRes->resIdList[GF_GFX_RES_TYPE_ANIM]);
+#ifdef PLATFORM_PC
+    if (!PcTriple_On()) // for the flash of a full Exp. bar, which has none; five trainers and six balls need the room
+#endif
     SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 71, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20007);
     if (barType == 6 || barType == 7) {
         SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 81, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20008);
@@ -652,6 +655,14 @@ void BattleHpBar_LoadResources(BattleHpBar *hpBar) {
 
     BattleHpBar_LoadBoxResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
     hpBar->boxObj = BattleHpBar_CreateBoxSprite(spriteSystem, spriteManager, hpBar->type);
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && (hpBar->type == HP_BAR_TYPE_DOUBLE_PLAYER_RHS || hpBar->type == HP_BAR_TYPE_TRIPLE_PLAYER)) {
+        // Without its upper edge, which is above the name in both halves: it would hide the HP bar of the box above.
+        u8 *tiles = (u8 *)G2_GetOBJCharPtr() + Sprite_GetImageProxy(hpBar->boxObj->sprite)->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN];
+        MI_CpuFill16(tiles, 0, 0x200);
+        MI_CpuFill16(tiles + 0x800, 0, 0x200);
+    }
+#endif
 
     BattleHpBar_LoadArrowResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
     if (hpBar->arrowObj) {
@@ -1375,9 +1386,9 @@ static const ManagedSpriteTemplate *GetTripleTemplate(u8 barType) {
         [HP_BAR_TYPE_DOUBLE_PLAYER_LHS] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, 82,  0x1C },
         [HP_BAR_TYPE_DOUBLE_ENEMY_LHS] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  14,  0x19 },
         [HP_BAR_TYPE_DOUBLE_PLAYER_RHS] = { &sSpriteTemplate_HpBarDoublePlayerRHS, 198, 107, 0x1B },
-        [HP_BAR_TYPE_DOUBLE_ENEMY_RHS] = { &sSpriteTemplate_HpBarDoubleEnemyRHS,  58,  39,  0x1A },
+        [HP_BAR_TYPE_DOUBLE_ENEMY_RHS] = { &sSpriteTemplate_HpBarDoubleEnemyRHS,  58,  41,  0x1A },
         [HP_BAR_TYPE_TRIPLE_PLAYER] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, 132, 0x1A },
-        [HP_BAR_TYPE_TRIPLE_ENEMY] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  64,  0x1B },
+        [HP_BAR_TYPE_TRIPLE_ENEMY] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  68,  0x1B },
     };
     static ManagedSpriteTemplate sTemplates[NELEMS(sBoxes)];
     ManagedSpriteTemplate *ret = &sTemplates[barType];
