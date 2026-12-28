@@ -558,9 +558,17 @@ static void BattleControllerPlayer_SelectionScreenInput(BattleSystem *battleSyst
             if (BattleBuffer_GetNext(ctx, battlerId) == 0xff) {
                 ctx->selectionState[battlerId] = SSI_STATE_SELECT_COMMAND_INIT;
             } else if (BattleBuffer_GetNext(ctx, battlerId)) {
+#ifdef PLATFORM_PC
+                ctx->battleBuffer[battlerId][0] = BattleSystem_FreePartySlot(battleSystem, battlerId, ctx->battleBuffer[battlerId][0] - 1) + 1;
+#endif
                 ctx->playerActions[battlerId].commandParam = ctx->battleBuffer[battlerId][0] - 1;
                 ctx->switchMonIndex[battlerId] = ctx->battleBuffer[battlerId][0] - 1;
                 ctx->selectionState[battlerId] = SSI_STATE_13;
+#ifdef PLATFORM_PC
+                if (ctx->switchMonIndex[battlerId] == PARTY_SIZE) { // another place of the trainer was faster: stay
+                    ctx->playerActions[battlerId].command = CONTROLLER_COMMAND_40;
+                }
+#endif
             }
             break;
         case SSI_STATE_11: // Flee after a mon fainted..?
@@ -798,7 +806,7 @@ static void BattleControllerPlayer_BeforeTurn(BattleSystem *battleSystem, Battle
             ctx->stateBeforeTurn++;
             break;
         case BT_STATE_QUICK_CLAW:
-            for (battlerId = 0; battlerId < 4; battlerId++) {
+            for (battlerId = 0; battlerId < 4 || battlerId < maxBattlers; battlerId++) {
                 ctx->quickClawRandom[battlerId] = BattleSystem_Random(battleSystem);
             }
             ctx->stateBeforeTurn++;
@@ -1297,8 +1305,8 @@ static void BattleControllerPlayer_UpdateMonCondition(BattleSystem *battleSystem
             ctx->stateUpdateMonCondition++;
             break;
         case UMC_STATE_LEECH_SEED:
-            if ((ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_LEECH_SEED) && ctx->battleMons[ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER].hp != 0 && GetBattlerAbility(ctx, battlerId) != ABILITY_MAGIC_GUARD && ctx->battleMons[battlerId].hp != 0) {
-                ctx->battlerIdLeechSeedRecv = ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER;
+            if ((ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_LEECH_SEED) && ctx->battleMons[Battler_GetLeechSeedReceiver(ctx, battlerId)].hp != 0 && GetBattlerAbility(ctx, battlerId) != ABILITY_MAGIC_GUARD && ctx->battleMons[battlerId].hp != 0) {
+                ctx->battlerIdLeechSeedRecv = Battler_GetLeechSeedReceiver(ctx, battlerId);
                 ctx->battlerIdLeechSeeded = battlerId;
                 ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_LEECH_SEED_EFFECT);
                 ctx->commandNext = ctx->command;
@@ -1418,13 +1426,13 @@ static void BattleControllerPlayer_UpdateMonCondition(BattleSystem *battleSystem
                 if (BattleContext_HasMoveFailed(ctx, battlerId)) {
                     i = BATTLE_SUBSCRIPT_UPROAR_END;
                     ctx->battleMons[battlerId].status2 &= ~STATUS2_UPROAR;
-                    ctx->fieldCondition &= (MaskOfFlagNo(battlerId) << 8) ^ 0xFFFFFFFF;
+                    ctx->fieldCondition &= FIELD_CONDITION_UPROAR_OF(battlerId) ^ 0xFFFFFFFF;
                 } else if (ctx->battleMons[battlerId].status2 & STATUS2_UPROAR) {
                     i = BATTLE_SUBSCRIPT_UPROAR_CONTINUES;
                 } else {
                     i = BATTLE_SUBSCRIPT_UPROAR_END;
                     ctx->battleMons[battlerId].status2 &= ~STATUS2_UPROAR;
-                    ctx->fieldCondition &= (MaskOfFlagNo(battlerId) << 8) ^ 0xFFFFFFFF;
+                    ctx->fieldCondition &= FIELD_CONDITION_UPROAR_OF(battlerId) ^ 0xFFFFFFFF;
                 }
                 ctx->battlerIdTemp = battlerId;
                 ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, i);
@@ -2121,7 +2129,7 @@ BOOL BattleControllerPlayer_DeductPP(BattleSystem *battleSystem, BattleContext *
         && !(ctx->battleStatus & BATTLE_STATUS_CHARGE_MOVE_HIT)
         && !(ctx->battleMons[ctx->battlerIdAttacker].status2 & STATUS2_LOCKED_INTO_MOVE)
         && !(ctx->battleMons[ctx->battlerIdAttacker].status2 & STATUS2_RAMPAGE)
-        && !(ctx->fieldCondition & (MaskOfFlagNo(ctx->battlerIdAttacker) << FIELD_CONDITION_UPROAR_SHIFT))
+        && !(ctx->fieldCondition & FIELD_CONDITION_UPROAR_OF(ctx->battlerIdAttacker))
         && index < 4) {
         ctx->moveStatusFlag |= MOVE_STATUS_NO_PP;
     }
@@ -2356,7 +2364,7 @@ static BOOL BattleControllerPlayer_CheckAttackerStatus(BattleSystem *battleSyste
             break;
         case 13:
             if (ctx->battleMons[ctx->battlerIdAttacker].status2 & STATUS2_ATTRACT) {
-                ctx->battlerIdTemp = LowestFlagNo((ctx->battleMons[ctx->battlerIdAttacker].status2 & STATUS2_ATTRACT) >> STATUS2_ATTRACT_SHIFT);
+                ctx->battlerIdTemp = Battler_GetAttractedTo(ctx, ctx->battlerIdAttacker);
                 if (BattleSystem_Random(battleSystem) & 1) {
                     ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_INFATUATED);
                     ctx->commandNext = ctx->command;
@@ -3326,7 +3334,7 @@ static void BattleControllerPlayer_CheckMultiHit(BattleSystem *battleSystem, Bat
 }
 
 static void BattleControllerPlayer_FaintAfterMove(BattleSystem *battleSystem, BattleContext *ctx) {
-    if (ctx->battleStatus & BATTLE_STATUS_FAINTED) {
+    if (BattleContext_AnyFainted(ctx)) {
         TryFaintMon(ctx, CONTROLLER_COMMAND_34, CONTROLLER_COMMAND_34, 0);
     } else {
         ctx->command = CONTROLLER_COMMAND_35;
@@ -3388,6 +3396,16 @@ static void BattleControllerPlayer_NextMoveTarget(BattleSystem *battleSystem, Ba
 }
 
 static void BattleControllerPlayer_CheckSelfDestruct(BattleSystem *battleSystem, BattleContext *ctx) {
+#ifdef PLATFORM_PC
+    if (ctx->selfdestructedBits) {
+        ctx->battlerIdFainted = LowestFlagNo(ctx->selfdestructedBits);
+        ctx->selfdestructedBits = 0;
+        ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_AFTER_SELFDESTRUCT);
+        ctx->command = CONTROLLER_COMMAND_RUN_SCRIPT;
+        ctx->commandNext = CONTROLLER_COMMAND_37;
+        return;
+    }
+#endif
     if (ctx->battleStatus & BATTLE_STATUS_SELFDESTRUCTED) {
         ctx->battlerIdFainted = LowestFlagNo((ctx->battleStatus & BATTLE_STATUS_SELFDESTRUCTED) >> BATTLE_STATUS_SELFDESTRUCTED_SHIFT);
         ctx->battleStatus &= ~BATTLE_STATUS_SELFDESTRUCTED;
@@ -3561,6 +3579,28 @@ static BOOL BattleControllerPlayer_TryReplaceFaintedMons(BattleSystem *battleSys
 
     for (battlerId = 0; battlerId < maxBattlers; battlerId++) {
         ctx->showPartyFlags[battlerId] &= ~1;
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem) && BattleSystem_SharesParty(battleSystem, battlerId)) {
+            // One place of a team after the other: the next one chooses when this one has come, and the turn's end is
+            // looked at again.
+            int allies[2];
+            BOOL wait = ctx->battleMons[battlerId].hp != 0;
+            for (int i = BattleSystem_GetAllies(battleSystem, battlerId, allies) - 1; i >= 0; i--) {
+                wait |= allies[i] < battlerId && (ctx->showPartyFlags[allies[i]] & 1) && BattleSystem_IsSameParty(battleSystem, battlerId, allies[i]);
+            }
+            if (!wait) {
+                if (BattleSystem_FreePartySlot(battleSystem, battlerId, PARTY_SIZE) == PARTY_SIZE) {
+                    ctx->switchInFlag |= MaskOfFlagNo(battlerId);
+                    ctx->selectedMonIndex[battlerId] = PARTY_SIZE;
+                } else {
+                    ctx->commandNext = cmd;
+                    ctx->command = CONTROLLER_COMMAND_RUN_SCRIPT;
+                    ctx->showPartyFlags[battlerId] |= 1;
+                }
+            }
+            continue;
+        }
+#endif
         if (((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & (BATTLE_TYPE_MULTI | BATTLE_TYPE_TAG))) || ((battleType & BATTLE_TYPE_TAG) && BattleSystem_GetFieldSide(battleSystem, battlerId) == 0) || BattleSystem_SharesParty(battleSystem, battlerId)) {
             if (ctx->battleMons[battlerId].hp != 0 || ctx->battleMons[battlerId ^ 2].hp != 0 || !(battlerId & 2)) {
                 if (ctx->battleMons[battlerId].hp == 0) {
@@ -3661,6 +3701,12 @@ static BOOL BattleControllerPlayer_CheckBattleOver(BattleSystem *battleSystem, B
                 int hp = 0;
                 Party *party = BattleSystem_GetParty(battleSystem, battlerId);
                 Party *partnerParty = BattleSystem_GetParty(battleSystem, BattleSystem_GetBattlerIdPartner(battleSystem, battlerId));
+#ifdef PLATFORM_PC
+                int allies[2];
+                for (int ally = BattleSystem_GetAllies(battleSystem, battlerId, allies) - 1; ally > 0; ally--) { // the third one's
+                    hp += BattleSystem_GetPartyHp(battleSystem, allies[ally]);
+                }
+#endif
                 OpponentData *opponent = BattleSystem_GetOpponentData(battleSystem, battlerId);
 
                 for (i = 0; i < Party_GetCount(party); i++) {
@@ -3767,6 +3813,14 @@ static BOOL BattleControllerPlayer_NeedsTargetSelection(BattleSystem *battleSyst
 
     if (battleType & BATTLE_TYPE_DOUBLES) {
         if (*out == RANGE_ALLY) {
+#ifdef PLATFORM_PC
+            int allies[2];
+            for (int i = BattleSystem_GetAllies(battleSystem, battlerId, allies) - 1; i > 0; i--) { // any of the two
+                if (!(ctx->switchInFlag & MaskOfFlagNo(allies[i]))) {
+                    return TRUE;
+                }
+            }
+#endif
             return (ctx->switchInFlag & MaskOfFlagNo(BattleSystem_GetBattlerIdPartner(battleSystem, battlerId))) == 0;
         } else {
             return TRUE;
@@ -3798,13 +3852,22 @@ static BOOL TryFaintMon(BattleContext *ctx, ControllerCommand commandNext, Contr
     int turn = 0;
     int faintedFlag = MaskOfFlagNo(ctx->turnOrder[turn]) << BATTLE_STATUS_FAINTED_SHIFT;
 
-    if (ctx->battleStatus & BATTLE_STATUS_FAINTED) {
+    if (BattleContext_AnyFainted(ctx)) {
+#ifdef PLATFORM_PC
+        u32 fainted = (ctx->battleStatus & BATTLE_STATUS_FAINTED) >> BATTLE_STATUS_FAINTED_SHIFT | ctx->faintedBits;
+        while (!(fainted & MaskOfFlagNo(ctx->turnOrder[turn]))) {
+            turn++;
+        }
+        ctx->battlerIdFainted = ctx->turnOrder[turn];
+        BattleContext_SetFainted(ctx, ctx->battlerIdFainted, FALSE);
+#else
         while ((ctx->battleStatus & faintedFlag) == 0) {
             turn++;
             faintedFlag = MaskOfFlagNo(ctx->turnOrder[turn]) << BATTLE_STATUS_FAINTED_SHIFT;
         }
         ctx->battleStatus &= faintedFlag ^ 0xFFFFFFFF;
         ctx->battlerIdFainted = LowestFlagNo(faintedFlag >> BATTLE_STATUS_FAINTED_SHIFT);
+#endif
 
         if (flag == 1) {
             ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_FAINT_MON);
@@ -3822,6 +3885,16 @@ static BOOL TryFaintMon(BattleContext *ctx, ControllerCommand commandNext, Contr
 }
 
 static BOOL BattleControllerPlayer_TryGrantExp(BattleContext *ctx, ControllerCommand commandNext, ControllerCommand command) {
+#ifdef PLATFORM_PC
+    if (!(ctx->battleStatus2 & BATTLE_STATUS2_EXP_GAIN) && ctx->expGainBits) {
+        ctx->battlerIdFainted = LowestFlagNo(ctx->expGainBits);
+        ctx->expGainBits &= ~MaskOfFlagNo(ctx->battlerIdFainted);
+        ReadBattleScriptFromNarc(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_GRANT_EXP);
+        ctx->command = CONTROLLER_COMMAND_RUN_SCRIPT;
+        ctx->commandNext = commandNext;
+        return TRUE;
+    }
+#endif
     if (ctx->battleStatus2 & BATTLE_STATUS2_EXP_GAIN) {
         int flag = 1 << BATTLE_STATUS2_EXP_GAIN_SHIFT;
 

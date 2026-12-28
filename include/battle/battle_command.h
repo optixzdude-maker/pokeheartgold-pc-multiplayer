@@ -235,4 +235,19 @@ BOOL BtlCmd_223(BattleSystem *battleSystem, BattleContext *ctx);
 BOOL BtlCmd_EndScript(BattleSystem *battleSystem, BattleContext *ctx);
 int BattleScriptReadWord(BattleContext *ctx);
 
+// Who fainted and whose faint is still to be shown: BATTLE_STATUS_FAINTED has bits for battlers 0 to 3 only.
+#ifdef PLATFORM_PC
+BOOL BattleContext_AnyFainted(BattleContext *ctx);
+void BattleContext_SetFainted(BattleContext *ctx, int battlerId, BOOL fainted);
+// In a triple battle, for the places of a trainer who has more than one: the Pokemon that wanted if it can come out here,
+// or else the first that can; PARTY_SIZE if there is none. For everybody else always wanted.
+int BattleSystem_FreePartySlot(BattleSystem *battleSystem, int battlerId, int wanted);
+// The HP of the whole team, 0: it has lost.
+int BattleSystem_GetPartyHp(BattleSystem *battleSystem, int battlerId);
+#else
+#define BattleContext_AnyFainted(ctx) ((ctx)->battleStatus & BATTLE_STATUS_FAINTED)
+#define BattleContext_SetFainted(ctx, battlerId, fainted) \
+    ((fainted) ? ((ctx)->battleStatus |= MaskOfFlagNo(battlerId) << BATTLE_STATUS_FAINTED_SHIFT) : ((ctx)->battleStatus &= (MaskOfFlagNo(battlerId) << BATTLE_STATUS_FAINTED_SHIFT) ^ -1))
+#endif
+
 #endif

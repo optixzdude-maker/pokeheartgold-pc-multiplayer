@@ -128,6 +128,10 @@ int Battler_GetLeechSeedReceiver(BattleContext *ctx, int battlerId);
 void Battler_SetLeechSeedReceiver(BattleContext *ctx, int battlerId, int receiver); // does not set LEECH_SEED itself
 int Battler_GetAttractedTo(BattleContext *ctx, int battlerId);                      // BATTLER_NONE: not infatuated
 void Battler_SetAttractedTo(BattleContext *ctx, int battlerId, int source);         // sets a STATUS2_ATTRACT bit too
+#else
+#define Battler_GetLeechSeedReceiver(ctx, battlerId)    ((ctx)->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER)
+#define Battler_GetAttractedTo(ctx, battlerId)          LowestFlagNo(((ctx)->battleMons[battlerId].status2 & STATUS2_ATTRACT) >> STATUS2_ATTRACT_SHIFT)
+#define Battler_SetAttractedTo(ctx, battlerId, source)  ((ctx)->battleMons[battlerId].status2 |= MaskOfFlagNo(source) << STATUS2_ATTRACT_SHIFT)
 #endif
 
 // The following functions are static, but the rest of the file is still being worked on

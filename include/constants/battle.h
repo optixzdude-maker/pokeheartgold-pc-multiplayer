@@ -273,7 +273,13 @@ typedef enum Terrain {
 #define FIELD_CONDITION_HAIL                (1 << 6)
 #define FIELD_CONDITION_HAIL_PERMANENT      (1 << 7)
 #define FIELD_CONDITION_HAIL_ALL            (FIELD_CONDITION_HAIL | FIELD_CONDITION_HAIL_PERMANENT)
-#define FIELD_CONDITION_UPROAR              (15 << 8)
+#ifdef PLATFORM_PC // a bit per battler: 8 to 11, and 20 and 21 for battlers 4 and 5 of a triple battle
+#define FIELD_CONDITION_UPROAR                (15 << 8 | 3 << 20)
+#define FIELD_CONDITION_UPROAR_OF(battlerId)  (1 << ((battlerId) < 4 ? 8 + (battlerId) : 16 + (battlerId)))
+#else
+#define FIELD_CONDITION_UPROAR                (15 << 8)
+#define FIELD_CONDITION_UPROAR_OF(battlerId)  (MaskOfFlagNo(battlerId) << 8)
+#endif
 #define FIELD_CONDITION_GRAVITY_INIT        (5 << 12)
 #define FIELD_CONDITION_GRAVITY             (7 << 12)
 #define FIELD_CONDITION_FOG                 (1 << 15)

@@ -111,6 +111,80 @@ BOOL RunBattleScript(BattleSystem *battleSystem, BattleContext *ctx) {
     return ret;
 }
 
+static inline void SetExperienceEarnFlagsOfEnemies(BattleSystem *battleSystem, BattleContext *ctx) {
+    BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
+    BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY3);
+    }
+#endif
+}
+
+#ifdef PLATFORM_PC
+BOOL BattleContext_AnyFainted(BattleContext *ctx) {
+    return (ctx->battleStatus & BATTLE_STATUS_FAINTED) || ctx->faintedBits;
+}
+
+void BattleContext_SetFainted(BattleContext *ctx, int battlerId, BOOL fainted) {
+    u32 bit = MaskOfFlagNo(battlerId);
+    if (battlerId >= BATTLERS_IN_DOUBLES) {
+        ctx->faintedBits = fainted ? ctx->faintedBits | bit : ctx->faintedBits & ~bit;
+    } else if (fainted) {
+        ctx->battleStatus |= bit << BATTLE_STATUS_FAINTED_SHIFT;
+    } else {
+        ctx->battleStatus &= ~(bit << BATTLE_STATUS_FAINTED_SHIFT);
+    }
+}
+
+static BOOL IsFighter(Pokemon *mon) {
+    int species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL);
+    return species != SPECIES_NONE && species != SPECIES_EGG;
+}
+
+int BattleSystem_GetPartyHp(BattleSystem *battleSystem, int battlerId) {
+    int hp = 0;
+    for (int i = 0; i < BattleSystem_GetPartySize(battleSystem, battlerId); i++) {
+        Pokemon *mon = BattleSystem_GetPartyMon(battleSystem, battlerId, i);
+        hp += IsFighter(mon) ? GetMonData(mon, MON_DATA_HP, NULL) : 0;
+    }
+    return hp;
+}
+
+static BOOL CanComeOut(BattleSystem *battleSystem, int battlerId, int partySlot) {
+    if (partySlot < 0 || partySlot >= BattleSystem_GetPartySize(battleSystem, battlerId) || partySlot == battleSystem->ctx->selectedMonIndex[battlerId]) {
+        return FALSE;
+    }
+    Pokemon *mon = BattleSystem_GetPartyMon(battleSystem, battlerId, partySlot);
+    return IsFighter(mon) && GetMonData(mon, MON_DATA_HP, NULL) != 0 && !BattleSystem_IsMonTaken(battleSystem, battlerId, partySlot);
+}
+
+int BattleSystem_FreePartySlot(BattleSystem *battleSystem, int battlerId, int wanted) {
+    if (!BattleSystem_IsTriple(battleSystem) || !BattleSystem_SharesParty(battleSystem, battlerId) || CanComeOut(battleSystem, battlerId, wanted)) {
+        return wanted;
+    }
+    for (int i = 0; i < PARTY_SIZE; i++) {
+        if (CanComeOut(battleSystem, battlerId, i)) {
+            return i;
+        }
+    }
+    return PARTY_SIZE;
+}
+
+// Scripts know BATTLE_STATUS_FAINTED and two more masks like it, with bits for battlers 0 to 3. Where the same is kept for
+// battlers 4 and 5, if this is such a mask.
+static u8 *BitsOfThirdPlaces(BattleContext *ctx, int varId, u32 mask) {
+    if (varId == BSCRIPT_VAR_BATTLE_STATUS && mask == BATTLE_STATUS_FAINTED) {
+        return &ctx->faintedBits;
+    } else if (varId == BSCRIPT_VAR_BATTLE_STATUS && mask == BATTLE_STATUS_SELFDESTRUCTED) {
+        return &ctx->selfdestructedBits;
+    } else if (varId == BSCRIPT_VAR_BATTLE_STATUS_2 && mask == BATTLE_STATUS2_EXP_GAIN) {
+        return &ctx->expGainBits;
+    }
+    return NULL;
+}
+#endif
+
 BOOL BtlCmd_PlayEncounterAnimation(BattleSystem *battleSystem, BattleContext *ctx) {
     BattleScriptIncrementPointer(ctx, 1);
     BattleController_EmitPlayEncounterAnimation(battleSystem, FALSE);
@@ -170,8 +244,7 @@ BOOL BtlCmd_PokemonSlideIn(BattleSystem *battleSystem, BattleContext *ctx) {
                 BattleSystem_SetPokedexSeen(battleSystem, battlerId);
             }
         }
-        BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-        BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+        SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         break;
     case BATTLER_CATEGORY_ENEMY:
         for (battlerId = 0; battlerId < battlersMax; battlerId++) {
@@ -187,8 +260,7 @@ BOOL BtlCmd_PokemonSlideIn(BattleSystem *battleSystem, BattleContext *ctx) {
     case BATTLER_CATEGORY_ATTACKER:
         opponentData = BattleSystem_GetOpponentData(battleSystem, ctx->battlerIdAttacker);
         if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+            SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         } else {
             BattleSystem_ClearExperienceEarnFlags(ctx, ctx->battlerIdAttacker);
             BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, ctx->battlerIdAttacker);
@@ -199,8 +271,7 @@ BOOL BtlCmd_PokemonSlideIn(BattleSystem *battleSystem, BattleContext *ctx) {
     case BATTLER_CATEGORY_DEFENDER:
         opponentData = BattleSystem_GetOpponentData(battleSystem, ctx->battlerIdTarget);
         if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+            SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         } else {
             BattleSystem_ClearExperienceEarnFlags(ctx, ctx->battlerIdTarget);
             BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, ctx->battlerIdTarget);
@@ -211,8 +282,7 @@ BOOL BtlCmd_PokemonSlideIn(BattleSystem *battleSystem, BattleContext *ctx) {
     case BATTLER_CATEGORY_SWITCHED_MON:
         opponentData = BattleSystem_GetOpponentData(battleSystem, ctx->battlerIdSwitch);
         if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+            SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         } else {
             BattleSystem_ClearExperienceEarnFlags(ctx, ctx->battlerIdSwitch);
             BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, ctx->battlerIdSwitch);
@@ -248,8 +318,7 @@ BOOL BtlCmd_PokemonSendOut(BattleSystem *battleSystem, BattleContext *ctx) {
                 BattleSystem_SetPokedexSeen(battleSystem, battlerId);
             }
         }
-        BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-        BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+        SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         break;
     case 4:
         for (battlerId = 0; battlerId < battlersMax; battlerId++) {
@@ -265,8 +334,7 @@ BOOL BtlCmd_PokemonSendOut(BattleSystem *battleSystem, BattleContext *ctx) {
     case 1:
         opponentData = BattleSystem_GetOpponentData(battleSystem, ctx->battlerIdAttacker);
         if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+            SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         } else {
             BattleSystem_ClearExperienceEarnFlags(ctx, ctx->battlerIdAttacker);
             BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, ctx->battlerIdAttacker);
@@ -277,8 +345,7 @@ BOOL BtlCmd_PokemonSendOut(BattleSystem *battleSystem, BattleContext *ctx) {
     case 2:
         opponentData = BattleSystem_GetOpponentData(battleSystem, ctx->battlerIdTarget);
         if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+            SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         } else {
             BattleSystem_ClearExperienceEarnFlags(ctx, ctx->battlerIdTarget);
             BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, ctx->battlerIdTarget);
@@ -289,8 +356,7 @@ BOOL BtlCmd_PokemonSendOut(BattleSystem *battleSystem, BattleContext *ctx) {
     case 6:
         opponentData = BattleSystem_GetOpponentData(battleSystem, ctx->battlerIdSwitch);
         if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY);
-            BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, BATTLER_ENEMY2);
+            SetExperienceEarnFlagsOfEnemies(battleSystem, ctx);
         } else {
             BattleSystem_ClearExperienceEarnFlags(ctx, ctx->battlerIdSwitch);
             BattleSystem_SetExperienceEarnFlags(battleSystem, ctx, ctx->battlerIdSwitch);
@@ -736,6 +802,12 @@ BOOL BtlCmd_HealthbarSlideOut(BattleSystem *battleSystem, BattleContext *ctx) {
         for (battlerId = 0; battlerId < battlersMax; battlerId++) {
             opponentData = BattleSystem_GetOpponentData(battleSystem, battlerId);
             if (opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) {
+#ifdef PLATFORM_PC
+                // Only the script of a lost battle does this, after it called back the first two.
+                if (opponentData->battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_3 && ctx->battleMons[battlerId].hp != 0) {
+                    BattleController_EmitRecallPokemon(battleSystem, ctx, battlerId);
+                }
+#endif
                 BattleController_EmitHealthbarSlideOut(battleSystem, battlerId);
             }
         }
@@ -998,7 +1070,7 @@ BOOL BtlCmd_TryFaintMon(BattleSystem *battleSystem, BattleContext *ctx) {
 
     if (ctx->battleMons[battlerId].hp == 0) {
         ctx->battlerIdFainted = battlerId;
-        ctx->battleStatus |= MaskOfFlagNo(battlerId) << BATTLE_STATUS_FAINTED_SHIFT;
+        BattleContext_SetFainted(ctx, battlerId, TRUE);
         ctx->totalTimesFainted[battlerId]++;
         UpdateFriendshipFainted(battleSystem, ctx, battlerId);
     }
@@ -1011,8 +1083,18 @@ BOOL BtlCmd_PlayFaintAnimation(BattleSystem *battleSystem, BattleContext *ctx) {
 
     BattleController_EmitPlayFaintAnimation(battleSystem, ctx, ctx->battlerIdFainted);
 
-    ctx->battleStatus &= (MaskOfFlagNo(ctx->battlerIdFainted) << BATTLE_STATUS_FAINTED_SHIFT) ^ -1;
+    BattleContext_SetFainted(ctx, ctx->battlerIdFainted, FALSE);
+#ifdef PLATFORM_PC
+    if (ctx->battlerIdFainted >= BATTLERS_IN_DOUBLES) {
+        ctx->expGainBits |= MaskOfFlagNo(ctx->battlerIdFainted);
+    } else
+#endif
     ctx->battleStatus2 |= MaskOfFlagNo(ctx->battlerIdFainted) << BATTLE_STATUS2_EXP_GAIN_SHIFT;
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) { // Pursuit caught it leaving: who was to come is free again
+        ctx->switchMonIndex[ctx->battlerIdFainted] = PARTY_SIZE;
+    }
+#endif
     ctx->playerActions[ctx->battlerIdFainted].command = CONTROLLER_COMMAND_40;
 
     InitFaintedWork(battleSystem, ctx, ctx->battlerIdFainted);
@@ -1071,6 +1153,18 @@ BOOL BtlCmd_CompareVarToValue(BattleSystem *battleSystem, BattleContext *ctx) {
     u32 adrs = BattleScriptReadWord(ctx);
 
     int *var = BattleScriptGetVarPointer(battleSystem, ctx, varId);
+#ifdef PLATFORM_PC
+    int wide = *var;
+    u8 *bits = BitsOfThirdPlaces(ctx, varId, cmp);
+    if (bits != NULL && *bits != 0) {
+        wide |= cmp;
+    } else if (varId == BSCRIPT_VAR_FIELD_CONDITION && cmp == (15 << FIELD_CONDITION_UPROAR_SHIFT) && (*var & FIELD_CONDITION_UPROAR)) {
+        wide |= cmp;
+    } else if (varId == BSCRIPT_VAR_BATTLER_FAINTED && opcode == OPCODE_GT && cmp == BATTLER_ENEMY2) { // "nobody"
+        cmp = BATTLER_MAX - 1;
+    }
+    var = &wide;
+#endif
 
     switch (opcode) {
     case OPCODE_EQU:
@@ -1400,6 +1494,8 @@ BOOL BtlCmd_ShowParty(BattleSystem *battleSystem, BattleContext *ctx) {
     return FALSE;
 }
 
+#define SHOW_PARTY_CHOSEN 2 // in showPartyFlags: chose already, while others still do
+
 BOOL BtlCmd_WaitMonSelection(BattleSystem *battleSystem, BattleContext *ctx) {
     int battlerId;
 
@@ -1416,6 +1512,16 @@ BOOL BtlCmd_WaitMonSelection(BattleSystem *battleSystem, BattleContext *ctx) {
         if ((ctx->showPartyFlags[battlerId] & 1) && BattleBuffer_GetNext(ctx, battlerId)) {
             ctx->switchMonIndex[battlerId] = ctx->battleBuffer[battlerId][0] - 1;
             switchCnt--;
+#ifdef PLATFORM_PC
+            ctx->switchMonIndex[battlerId] = BattleSystem_FreePartySlot(battleSystem, battlerId, ctx->battleBuffer[battlerId][0] - 1);
+            if (battlerId >= BATTLERS_IN_DOUBLES) { // these have no bit there
+                if (!(ctx->showPartyFlags[battlerId] & SHOW_PARTY_CHOSEN)) {
+                    ctx->showPartyFlags[battlerId] |= SHOW_PARTY_CHOSEN;
+                    BattleController_EmitShowWaitMessage(battleSystem, battlerId);
+                }
+                continue;
+            }
+#endif
             if (!(ctx->battleStatus2 & (MaskOfFlagNo(battlerId) << BATTLE_STATUS_FAINTED_SHIFT))) {
                 ctx->battleStatus2 |= (MaskOfFlagNo(battlerId) << BATTLE_STATUS_FAINTED_SHIFT);
                 BattleController_EmitShowWaitMessage(battleSystem, battlerId);
@@ -1430,6 +1536,11 @@ BOOL BtlCmd_WaitMonSelection(BattleSystem *battleSystem, BattleContext *ctx) {
             }
         }
         ctx->battleStatus2 &= 0xf0ffffff;
+#ifdef PLATFORM_PC
+        for (battlerId = BATTLERS_IN_DOUBLES; battlerId < maxBattlers; battlerId++) {
+            ctx->showPartyFlags[battlerId] &= ~SHOW_PARTY_CHOSEN;
+        }
+#endif
         BattleScriptIncrementPointer(ctx, 1);
     }
 
@@ -1552,6 +1663,12 @@ BOOL BtlCmd_UpdateVar(BattleSystem *battleSystem, BattleContext *ctx) {
     int val = BattleScriptReadWord(ctx);
 
     int *var = BattleScriptGetVarPointer(battleSystem, ctx, varId);
+#ifdef PLATFORM_PC
+    u8 *bits = BitsOfThirdPlaces(ctx, varId, val);
+    if (bits != NULL && opcode == OPCODE_FLAG_OFF) {
+        *bits = 0;
+    }
+#endif
 
     switch (opcode) {
     case OPCODE_SET:
@@ -1581,6 +1698,11 @@ BOOL BtlCmd_UpdateVar(BattleSystem *battleSystem, BattleContext *ctx) {
     case OPCODE_RIGHT_SHIFT: {
         u32 uvar = *var;
         *var = uvar >> val;
+#ifdef PLATFORM_PC
+        if (varId == BSCRIPT_VAR_CALC_TEMP && val == BATTLE_STATUS2_EXP_GAIN_SHIFT) { // Pursuit: who gives Exp. Points
+            *var |= ctx->expGainBits;
+        }
+#endif
         break;
     }
     case OPCODE_FLAG_INDEX:
@@ -1982,6 +2104,18 @@ BOOL BtlCmd_UpdateVar2(BattleSystem *battleSystem, BattleContext *ctx) {
 
     int *var = BattleScriptGetVarPointer(battleSystem, ctx, varId);
     int *val = BattleScriptGetVarPointer(battleSystem, ctx, valId);
+#ifdef PLATFORM_PC
+    // The attacker's bit of these is made in a script, which does not know battlers 4 and 5.
+    if (opcode == OPCODE_FLAG_ON && valId == BSCRIPT_VAR_CALC_TEMP && ctx->battlerIdAttacker >= BATTLERS_IN_DOUBLES) {
+        if (varId == BSCRIPT_VAR_BATTLE_STATUS) { // Explosion, Memento
+            ctx->selfdestructedBits |= MaskOfFlagNo(ctx->battlerIdAttacker);
+            return FALSE;
+        } else if (varId == BSCRIPT_VAR_FIELD_CONDITION) { // Uproar
+            ctx->fieldCondition |= FIELD_CONDITION_UPROAR_OF(ctx->battlerIdAttacker);
+            return FALSE;
+        }
+    }
+#endif
 
     switch (opcode) {
     case 7:
@@ -2049,6 +2183,17 @@ BOOL BtlCmd_UpdateMonDataFromVar(BattleSystem *battleSystem, BattleContext *ctx)
 
     int battlerId = BattleSystem_GetBattlerIDBySide(battleSystem, ctx, side);
 
+#ifdef PLATFORM_PC
+    if (opcode == OPCODE_FLAG_ON && valId == BSCRIPT_VAR_BATTLER_ATTACKER) {
+        if (varId == BMON_DATA_MOVE_EFFECT) {
+            Battler_SetLeechSeedReceiver(ctx, battlerId, ctx->battlerIdAttacker);
+            CopyBattleMonToPartyMon(battleSystem, ctx, battlerId);
+            return FALSE;
+        } else if (varId == BMON_DATA_MEAN_LOOK_TARGET && BattleSystem_IsTriple(battleSystem)) {
+            opcode = OPCODE_SET; // not mixed with who looked before
+        }
+    }
+#endif
     int var = GetBattlerVar(ctx, battlerId, varId, NULL);
     int *val = BattleScriptGetVarPointer(battleSystem, ctx, valId);
 
@@ -2144,10 +2289,17 @@ BOOL BtlCmd_SetMirrorMove(BattleSystem *battleSystem, BattleContext *ctx) {
     if (ctx->moveNoCopied[ctx->battlerIdAttacker]) {
         move = ctx->moveNoCopied[ctx->battlerIdAttacker];
     } else if (battleType & BATTLE_TYPE_DOUBLES) {
+        int battlers = BATTLERS_IN_DOUBLES;
         move = ctx->moveNoCopiedHit[ctx->battlerIdAttacker][0] + ctx->moveNoCopiedHit[ctx->battlerIdAttacker][1] + ctx->moveNoCopiedHit[ctx->battlerIdAttacker][2] + ctx->moveNoCopiedHit[ctx->battlerIdAttacker][3];
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            battlers = BATTLER_MAX;
+            move += ctx->moveNoCopiedHit[ctx->battlerIdAttacker][BATTLER_PLAYER3] + ctx->moveNoCopiedHit[ctx->battlerIdAttacker][BATTLER_ENEMY3];
+        }
+#endif
         if (move) {
             do {
-                move = ctx->moveNoCopiedHit[ctx->battlerIdAttacker][BattleSystem_Random(battleSystem) % 4];
+                move = ctx->moveNoCopiedHit[ctx->battlerIdAttacker][BattleSystem_Random(battleSystem) % battlers];
             } while (!move);
         }
     }
@@ -2490,6 +2642,16 @@ BOOL BtlCmd_CompareVarToVar(BattleSystem *battleSystem, BattleContext *ctx) {
 
     u32 *var = BattleScriptGetVarPointer(battleSystem, ctx, varNo);
     u32 *cmp = BattleScriptGetVarPointer(battleSystem, ctx, cmpNo);
+#ifdef PLATFORM_PC
+    u32 fainted, who;
+    if (varNo == BSCRIPT_VAR_BATTLE_STATUS && cmpNo == BSCRIPT_VAR_TEMP_DATA && ctx->battlerIdFainted >= BATTLERS_IN_DOUBLES && ctx->battlerIdFainted < BATTLER_MAX) {
+        // the switch of a Pokemon: has the last one that fainted a bit in BATTLE_STATUS_FAINTED?
+        fainted = ctx->faintedBits;
+        who = MaskOfFlagNo(ctx->battlerIdFainted);
+        var = &fainted;
+        cmp = &who;
+    }
+#endif
 
     switch (opcode) {
     case 0:
@@ -2627,7 +2789,7 @@ BOOL BtlCmd_TryLightScreen(BattleSystem *battleSystem, BattleContext *ctx) {
         ctx->buffMsg.tag = TAG_MOVE_SIDE;
         ctx->buffMsg.param[0] = ctx->moveNoCur;
         ctx->buffMsg.param[1] = ctx->battlerIdAttacker;
-        if (GetMonsHitCount(battleSystem, ctx, 1, ctx->battlerIdAttacker) == 2) {
+        if (GetMonsHitCount(battleSystem, ctx, 1, ctx->battlerIdAttacker) >= 2) {
             // "{0} raised your team's Special Defence slightly!"
             ctx->buffMsg.id = msg_0197_00192;
         } else {
@@ -2658,7 +2820,7 @@ BOOL BtlCmd_TryReflect(BattleSystem *battleSystem, BattleContext *ctx) {
         ctx->buffMsg.tag = TAG_MOVE_SIDE;
         ctx->buffMsg.param[0] = ctx->moveNoCur;
         ctx->buffMsg.param[1] = ctx->battlerIdAttacker;
-        if (GetMonsHitCount(battleSystem, ctx, 1, ctx->battlerIdAttacker) == 2) {
+        if (GetMonsHitCount(battleSystem, ctx, 1, ctx->battlerIdAttacker) >= 2) {
             // "{0} raised your team's Defence slightly!"
             ctx->buffMsg.id = msg_0197_00196;
         } else {
@@ -3151,6 +3313,19 @@ BOOL BtlCmd_TryPartyStatusRefresh(BattleSystem *battleSystem, BattleContext *ctx
         }
     }
 
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) { // the script knows one ally; here the other one
+        int allies[2];
+        for (int i = BattleSystem_GetAllies(battleSystem, ctx->battlerIdAttacker, allies) - 1; i >= 0; i--) {
+            if (allies[i] != BattleSystem_GetBattlerIDBySide(battleSystem, ctx, BATTLER_CATEGORY_ATTACKER_PARTNER) && ctx->battleMons[allies[i]].hp != 0
+                && (ctx->moveNoCur != MOVE_HEAL_BELL || !CheckBattlerAbilityIfNotIgnored(ctx, ctx->battlerIdAttacker, allies[i], ABILITY_SOUNDPROOF))) {
+                ctx->battleMons[allies[i]].status = STATUS_NONE;
+                ctx->battleMons[allies[i]].status2 &= ~STATUS2_NIGHTMARE;
+                BattleController_EmitHealthbarStatus(battleSystem, allies[i], BATTLE_ANIMATION_NONE);
+            }
+        }
+    }
+#endif
     BattleControl_EmitPartyStatusHeal(battleSystem, ctx, ctx->battlerIdAttacker, ctx->moveNoCur);
 
     return FALSE;
@@ -3308,6 +3483,23 @@ BOOL BtlCmd_TryWhirlwind(BattleSystem *battleSystem, BattleContext *ctx) {
             }
         }
 
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            int slots[PARTY_SIZE];
+            cnt = 0;
+            for (monIndex = 0; monIndex < partySize; monIndex++) {
+                if (CanComeOut(battleSystem, ctx->battlerIdTarget, monIndex)) {
+                    slots[cnt++] = monIndex;
+                }
+            }
+            if (cnt != 0 && WhirlwindCheck(battleSystem, ctx)) {
+                ctx->switchMonIndex[ctx->battlerIdTarget] = slots[BattleSystem_Random(battleSystem) % cnt];
+            } else {
+                BattleScriptIncrementPointer(ctx, adrs);
+            }
+            return FALSE;
+        }
+#endif
         if (cnt <= cntMax) {
             BattleScriptIncrementPointer(ctx, adrs);
         } else if (WhirlwindCheck(battleSystem, ctx)) {
@@ -3587,7 +3779,7 @@ BOOL BtlCmd_TryAttract(BattleSystem *battleSystem, BattleContext *ctx) {
     if (ctx->battleMons[ctx->battlerIdTemp].gender == ctx->battleMons[ctx->battlerIdStatChange].gender || ctx->battleMons[ctx->battlerIdStatChange].status2 & STATUS2_ATTRACT || ctx->battleMons[ctx->battlerIdTemp].gender == 2 || ctx->battleMons[ctx->battlerIdStatChange].gender == 2) {
         BattleScriptIncrementPointer(ctx, adrs);
     } else {
-        ctx->battleMons[ctx->battlerIdStatChange].status2 |= MaskOfFlagNo(ctx->battlerIdTemp) << 16;
+        Battler_SetAttractedTo(ctx, ctx->battlerIdStatChange, ctx->battlerIdTemp);
     }
 
     return FALSE;
@@ -3701,7 +3893,7 @@ BOOL BtlCmd_RapidSpin(BattleSystem *battleSystem, BattleContext *ctx) {
     // Leech Seed
     if (ctx->battleMons[ctx->battlerIdAttacker].moveEffectFlags & MOVE_EFFECT_FLAG_LEECH_SEED) {
         ctx->battleMons[ctx->battlerIdAttacker].moveEffectFlags &= ~MOVE_EFFECT_FLAG_LEECH_SEED;
-        ctx->battleMons[ctx->battlerIdAttacker].moveEffectFlags &= ~3;
+        ctx->battleMons[ctx->battlerIdAttacker].moveEffectFlags &= ~(MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER | MOVE_EFFECT_FLAG_LEECH_SEED_HIGH);
         ctx->moveTemp = 73;
         BattleScriptGotoSubscript(ctx, NARC_a_0_0_1, BATTLE_SUBSCRIPT_BLOW_AWAY_HAZARDS);
         return FALSE;
@@ -3928,6 +4120,26 @@ BOOL BtlCmd_FollowMe(BattleSystem *battleSystem, BattleContext *ctx) {
     return FALSE;
 }
 
+#ifdef PLATFORM_PC
+// The ally that was chosen, if it is there, or else the first one that has still to act.
+static int AllyToHelp(BattleSystem *battleSystem, BattleContext *ctx) {
+    int allies[2];
+    int count = BattleSystem_GetAllies(battleSystem, ctx->battlerIdAttacker, allies);
+    int chosen = ctx->playerActions[ctx->battlerIdAttacker].battlerIdTarget;
+    for (int i = 0; i < count; i++) {
+        if (allies[i] == chosen && ctx->battleMons[chosen].hp != 0) {
+            return chosen;
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        if (ctx->battleMons[allies[i]].hp != 0 && ctx->playerActions[allies[i]].command != CONTROLLER_COMMAND_40 && !ctx->turnData[allies[i]].helpingHandFlag) {
+            return allies[i];
+        }
+    }
+    return allies[0];
+}
+#endif
+
 BOOL BtlCmd_TryHelpingHand(BattleSystem *battleSystem, BattleContext *ctx) {
     int battlerId;
 
@@ -3938,6 +4150,11 @@ BOOL BtlCmd_TryHelpingHand(BattleSystem *battleSystem, BattleContext *ctx) {
 
     if (battleType & BATTLE_TYPE_DOUBLES) {
         battlerId = BattleSystem_GetBattlerIDBySide(battleSystem, ctx, 16);
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            battlerId = AllyToHelp(battleSystem, ctx);
+        }
+#endif
         if ((ctx->switchInFlag & MaskOfFlagNo(battlerId)) == 0 && ctx->playerActions[battlerId].command != CONTROLLER_COMMAND_40 && ctx->battleMons[battlerId].hp && !ctx->turnData[ctx->battlerIdAttacker].helpingHandFlag && !ctx->turnData[battlerId].helpingHandFlag) {
             ctx->battlerIdTemp = battlerId;
             ctx->turnData[battlerId].helpingHandFlag = TRUE;
@@ -4167,6 +4384,14 @@ BOOL BtlCmd_TryImprison(BattleSystem *battleSystem, BattleContext *ctx) {
 
     ctx->battleMons[battlerIdA].moveEffectFlags |= MOVE_EFFECT_FLAG_IMPRISON;
     ctx->battleMons[battlerIdB].moveEffectFlags |= MOVE_EFFECT_FLAG_IMPRISON;
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) { // all three of them
+        int foes[3];
+        for (i = BattleSystem_GetFoes(battleSystem, ctx->battlerIdAttacker, foes) - 1; i >= 0; i--) {
+            ctx->battleMons[foes[i]].moveEffectFlags |= MOVE_EFFECT_FLAG_IMPRISON;
+        }
+    }
+#endif
 
     if (ctx->battleMons[ctx->battlerIdAttacker].moveEffectFlags & MOVE_EFFECT_FLAG_IMPRISON_USER) {
         BattleScriptIncrementPointer(ctx, adrs);
@@ -5494,6 +5719,12 @@ BOOL BtlCmd_CheckWhiteout(BattleSystem *battleSystem, BattleContext *ctx) {
                     partyHp += GetMonData(mon, MON_DATA_HP, 0);
                 }
             }
+#ifdef PLATFORM_PC
+            int allies[2];
+            for (i = BattleSystem_GetAllies(battleSystem, battlerId, allies) - 1; i > 0; i--) { // the third one's
+                partyHp += BattleSystem_GetPartyHp(battleSystem, allies[i]);
+            }
+#endif
         }
 
         if (partyHp == 0) {
@@ -5643,6 +5874,16 @@ BOOL BtlCmd_TryRestoreStatusOnSwitch(BattleSystem *battleSystem, BattleContext *
 
     int side = BattleScriptReadWord(ctx);
     int adrs = BattleScriptReadWord(ctx);
+#ifdef PLATFORM_PC
+    if (side == BATTLER_CATEGORY_PLAYER_SLOT_2 && BattleSystem_IsTriple(battleSystem)) { // the end of the battle: slot 3 too
+        int third = BattleSystem_GetBattlerFromBattlerType(battleSystem, BATTLER_TYPE_PLAYER_SIDE_SLOT_3);
+        PcAbility_SwitchOut(battleSystem, ctx, third);
+        if (ctx->battleMons[third].hp != 0 && (ctx->battleMons[third].ability == ABILITY_NATURAL_CURE || CheckStatusHealSwitch(ctx, ctx->battleMons[third].ability, ctx->battleMons[third].status))) {
+            ctx->battleMons[third].status = STATUS_NONE;
+            CopyBattleMonToPartyMon(battleSystem, ctx, third);
+        }
+    }
+#endif
 
     int battlerId = BattleSystem_GetBattlerIDBySide(battleSystem, ctx, side);
 #ifdef PLATFORM_PC
@@ -7548,6 +7789,15 @@ static s32 GetMonWeight(u16 species) {
     return weight;
 }
 
+#ifdef PLATFORM_PC
+// Of the two allies in a triple battle the first that is there.
+static int FirstAlly(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+    int allies[2];
+    BattleSystem_GetAllies(battleSystem, battlerId, allies);
+    return ctx->battleMons[allies[0]].hp == 0 && ctx->battleMons[allies[1]].hp != 0 ? allies[1] : allies[0];
+}
+#endif
+
 static int BattleSystem_GetBattlerIDBySide(BattleSystem *battleSystem, BattleContext *ctx, int side) {
     int battlerID;
     switch (side) {
@@ -7634,6 +7884,12 @@ static int BattleSystem_GetBattlerIDBySide(BattleSystem *battleSystem, BattleCon
         battlerID = ctx->battlerIdLeechSeeded;
         break;
     case BATTLER_CATEGORY_ATTACKER_PARTNER: {
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            battlerID = FirstAlly(battleSystem, ctx, ctx->battlerIdAttacker);
+            break;
+        }
+#endif
         int maxBattlers = BattleSystem_GetMaxBattlers(battleSystem);
         for (battlerID = 0; battlerID < maxBattlers; battlerID++) {
             if (battlerID != ctx->battlerIdAttacker
@@ -7646,6 +7902,12 @@ static int BattleSystem_GetBattlerIDBySide(BattleSystem *battleSystem, BattleCon
         }
     } break;
     case BATTLER_CATEGORY_DEFENDER_PARTNER: {
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            battlerID = FirstAlly(battleSystem, ctx, ctx->battlerIdTarget);
+            break;
+        }
+#endif
         int maxBattlers = BattleSystem_GetMaxBattlers(battleSystem);
         for (battlerID = 0; battlerID < maxBattlers; battlerID++) {
             if (battlerID != ctx->battlerIdTarget
@@ -8268,6 +8530,11 @@ static void UpdateFriendshipFainted(BattleSystem *battleSystem, BattleContext *c
             if (ctx->battleMons[enemyID_slot2].level > ctx->battleMons[enemyID].level) { // The penalty is incurred by the higher level opponent, regardless of which (if either) landed the finishing blow.
                 enemyID = enemyID_slot2;
             }
+#ifdef PLATFORM_PC
+            if (BattleSystem_IsTriple(battleSystem) && ctx->battleMons[BATTLER_ENEMY3].level > ctx->battleMons[enemyID].level) {
+                enemyID = BATTLER_ENEMY3;
+            }
+#endif
         } else {
             enemyID = BattleSystem_GetBattlerFromBattlerType(battleSystem, BATTLER_TYPE_SOLO_ENEMY);
         }

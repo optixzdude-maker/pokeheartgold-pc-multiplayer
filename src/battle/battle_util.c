@@ -1950,7 +1950,7 @@ void InitSwitchWork(BattleSystem *battleSystem, BattleContext *ctx, int battlerI
     ctx->conversion2Type[battlerId] = 0;
     ctx->moveNoMetronome[battlerId] = 0;
 
-    ctx->fieldCondition &= (MaskOfFlagNo(battlerId) << 8) ^ 0xFFFFFFFF; //??
+    ctx->fieldCondition &= FIELD_CONDITION_UPROAR_OF(battlerId) ^ 0xFFFFFFFF; //??
 
     if (ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_POWER_TRICK) {
         i = ctx->battleMons[battlerId].atk;
@@ -2026,7 +2026,7 @@ void InitFaintedWork(BattleSystem *battleSystem, BattleContext *ctx, int battler
     ctx->conversion2Type[battlerId] = 0;
     ctx->moveNoMetronome[battlerId] = 0;
 
-    ctx->fieldCondition &= (MaskOfFlagNo(battlerId) << 8) ^ 0xFFFFFFFF; //??
+    ctx->fieldCondition &= FIELD_CONDITION_UPROAR_OF(battlerId) ^ 0xFFFFFFFF; //??
 
     for (i = 0; i < maxBattlers; i++) {
         if (i != battlerId && BattleSystem_GetFieldSide(battleSystem, i) != BattleSystem_GetFieldSide(battleSystem, battlerId)) {
