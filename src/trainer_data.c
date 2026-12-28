@@ -28,7 +28,7 @@ void EnemyTrainerSet_Init(BattleSetup *battleSetup, SaveData *saveData, enum Hea
 
     msgData = NewMsgDataFromNarc(MSGDATA_LOAD_LAZY, NARC_msgdata_msg, NARC_msg_msg_0729_bin, heapID);
     rivalName = Save_Misc_RivalName_Const_Get(Save_Misc_Const_Get(saveData));
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         if (battleSetup->trainerId[i] != 0) {
             TrainerData_ReadTrData(battleSetup->trainerId[i], &trainer);
             battleSetup->trainer[i] = trainer;

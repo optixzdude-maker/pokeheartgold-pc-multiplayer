@@ -382,7 +382,7 @@ void BattleRecord_StoreSetup(BattleSetup *setup) {
         data->positions[i] = setup->linkPositions[i];
         data->chatot[i] = setup->chatotVoiceParam[i];
     }
-    for (int i = 0; i < BATTLER_MAX; i++) {
+    for (int i = 0; i < BATTLERS_IN_DOUBLES; i++) {
         BattleRecordParty_FromParty(setup->party[i], &data->parties[i]);
         PlayerProfile_Copy(setup->profile[i], &data->profiles[i]);
         data->chatot[i] = Chatot_GetVoiceParam(setup->chatot[i]);

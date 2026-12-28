@@ -30,7 +30,7 @@ typedef struct BattleInputFightMenu {
 } BattleInputFightMenu;
 
 typedef struct BattleInputTargetMenu {
-    TargetPokemon targetMons[4];
+    TargetPokemon targetMons[BATTLER_MAX];
     u8 battlerType;
     u8 selectionType;
 } BattleInputTargetMenu;
@@ -179,7 +179,7 @@ struct BattleInput {
     u16 *bgPalNormal;
     u16 *bgPalTouch;
     SysTask *bgTask;                     // Handles the subscreen background palette update; only ever set to Task_BattleMenuMessageWaitForTouchResponse
-    BattleInputMoveMemory moveMemory[4]; // Holds the move display info for ALL the currently active pokemon
+    BattleInputMoveMemory moveMemory[BATTLER_MAX]; // Holds the move display info for ALL the currently active pokemon
     void *fontSystem;
     BattleInputTextObject textObj[13];
     void *unk5B8;

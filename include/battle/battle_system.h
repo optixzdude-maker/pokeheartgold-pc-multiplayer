@@ -18,11 +18,23 @@ Party *BattleSystem_GetParty(BattleSystem *battleSystem, int battlerId);
 int BattleSystem_GetPartySize(BattleSystem *battleSystem, int battlerId);
 Pokemon *BattleSystem_GetPartyMon(BattleSystem *battleSystem, int battlerId, int index);
 #ifdef PLATFORM_PC
-// TRUE if this battler and its partner come from one team, also in a multi battle: a trainer alone against two players.
+// TRUE in a triple battle: three players of a shared battle, battlers 0, 2, 4 against 1, 3, 5.
+BOOL BattleSystem_IsTriple(BattleSystem *battleSystem);
+// The other battlers of this side, 0 to 2 of them; also places nobody stands on.
+int BattleSystem_GetAllies(BattleSystem *battleSystem, int battlerId, int allies[2]);
+// The battlers of the other side, 1 to 3 of them, from the nearest: the one right in front first.
+int BattleSystem_GetFoes(BattleSystem *battleSystem, int battlerId, int foes[3]);
+// TRUE if both take their Pokemon from the same team.
+BOOL BattleSystem_IsSameParty(BattleSystem *battleSystem, int battlerId1, int battlerId2);
+// TRUE if this battler and another one of its side come from one team, also in a multi battle: a trainer alone against
+// two or three players.
 BOOL BattleSystem_SharesParty(BattleSystem *battleSystem, int battlerId);
+// TRUE if another battler of the same team has this Pokemon out, or has chosen it to come next.
+BOOL BattleSystem_IsMonTaken(BattleSystem *battleSystem, int battlerId, int partySlot);
 // TRUE if nobody has stood here since the battle began: the trainer has fewer Pokemon than places.
 BOOL BattleSystem_IsPlaceEmpty(BattleSystem *battleSystem, int battlerId);
 #else
+#define BattleSystem_IsTriple(battleSystem)               FALSE
 #define BattleSystem_SharesParty(battleSystem, battlerId) FALSE
 #endif
 PokepicManager *BattleSystem_GetPokepicManager(BattleSystem *battleSystem);

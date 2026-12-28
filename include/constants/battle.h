@@ -7,7 +7,14 @@
 #define BATTLER_ENEMY   1
 #define BATTLER_PLAYER2 2
 #define BATTLER_ENEMY2  3
+#ifdef PLATFORM_PC // triple battles: three players of a shared battle, see BattleSystem_IsTriple
+#define BATTLER_PLAYER3 4
+#define BATTLER_ENEMY3  5
+#define BATTLER_MAX     6
+#else
 #define BATTLER_MAX     4
+#endif
+#define BATTLERS_IN_DOUBLES 4
 
 // Battler Positions
 #define BATTLER_TYPE_SOLO_PLAYER        0
@@ -16,6 +23,13 @@
 #define BATTLER_TYPE_ENEMY_SIDE_SLOT_1  3
 #define BATTLER_TYPE_PLAYER_SIDE_SLOT_2 4
 #define BATTLER_TYPE_ENEMY_SIDE_SLOT_2  5
+#ifdef PLATFORM_PC
+#define BATTLER_TYPE_PLAYER_SIDE_SLOT_3 6
+#define BATTLER_TYPE_ENEMY_SIDE_SLOT_3  7
+#define BATTLER_TYPE_MAX                8
+#else
+#define BATTLER_TYPE_MAX                6
+#endif
 
 #define BATTLER_TYPE_IS_ENEMY 1 // All enemy battler positions are odd, so this is often used as shorthand.
 

@@ -154,6 +154,10 @@ static const u8 sLinkSinglesBattlerTypes[4] = { 0, 1, 1, 0 };
 
 static const u8 sSinglesBattlerTypes[4] = { 0, 1, 0, 0 };
 
+#ifdef PLATFORM_PC
+static const u8 sTriplesBattlerTypes[BATTLER_MAX] = { 2, 3, 4, 5, 6, 7 };
+#endif
+
 static const u8 sLinkDoublesBattlerTypes[2][4] = { { 2, 3, 4, 5 }, { 3, 2, 5, 4 } };
 
 static const GraphicsModes sBattleGraphicsModes = {
@@ -478,9 +482,11 @@ void Battle_BattleExit(OverlayManager *man) {
     for (i = 0; i < BATTLER_MAX; i++) {
         Party_Copy(battleSystem->trainerParty[i], setup->party[i]);
 #ifdef PLATFORM_PC
-        if (i == BATTLER_ENEMY && battleSystem->trainerParty[BATTLER_ENEMY2] == battleSystem->trainerParty[BATTLER_ENEMY]) {
-            // the same one, freed there
-        } else
+        BOOL again = FALSE; // the team of a later place too: freed there
+        for (int j = i + 1; j < BATTLER_MAX; j++) {
+            again |= battleSystem->trainerParty[j] == battleSystem->trainerParty[i];
+        }
+        if (!again)
 #endif
         Heap_Free(battleSystem->trainerParty[i]);
         PlayerProfile_Copy(battleSystem->playerProfile[i], setup->profile[i]);
@@ -739,22 +745,37 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
         BattleSystem_ChooseLinkServer(battleSystem, setup);
 
         if (battleSystem->battleType & BATTLE_TYPE_FRONTIER) {
-            for (i = 0; i < BATTLER_MAX; i++) {
+            int count = BATTLERS_IN_DOUBLES;
+#ifdef PLATFORM_PC
+            if (pc_mp_coop_triple()) {
+                count = BATTLER_MAX;
+            }
+            battleSystem->maxBattlers = count; // BattleSystem_IsTriple, before the battlers are there
+#endif
+            for (i = 0; i < count; i++) {
                 battlerInitData.battler = i;
+#ifdef PLATFORM_PC
+                battlerInitData.battlerType = sTriplesBattlerTypes[i];
+#else
                 battlerInitData.battlerType = gDoublesBattlerTypes[i];
+#endif
                 battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
             }
 
             battleSystem->maxBattlers = i;
 
-            for (i = 0; i < BATTLER_MAX; i++) {
+            for (i = 0; i < count; i++) {
                 OpponentData_SetInputTasks(battleSystem, battleSystem->opponentData[i]);
                 Party_Copy(setup->party[i], battleSystem->trainerParty[i]);
             }
 #ifdef PLATFORM_PC
-            if (pc_mp_coop_one_trainer()) { // one team for both places
-                Heap_Free(battleSystem->trainerParty[BATTLER_ENEMY2]);
-                battleSystem->trainerParty[BATTLER_ENEMY2] = battleSystem->trainerParty[BATTLER_ENEMY];
+            // One team for all places of a trainer: both or all three if they are alone. Of two against three players the
+            // first one has two places.
+            for (i = BATTLER_ENEMY2; i < count; i += 2) {
+                if (pc_mp_coop_one_trainer() || i != BATTLER_ENEMY2) {
+                    Heap_Free(battleSystem->trainerParty[i]);
+                    battleSystem->trainerParty[i] = battleSystem->trainerParty[BATTLER_ENEMY];
+                }
             }
 #endif
 
@@ -764,7 +785,8 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
                     if (GetMonData(mon, MON_DATA_SPECIES, NULL)
                         && !GetMonData(mon, MON_DATA_IS_EGG, NULL)
 #ifdef PLATFORM_PC
-                        && !(i == BATTLER_ENEMY2 && BattleSystem_SharesParty(battleSystem, i) && slot == battleSystem->ctx->selectedMonIndex[BATTLER_ENEMY])
+                        && !(i >= BATTLER_ENEMY2 && BattleSystem_IsSameParty(battleSystem, i, BATTLER_ENEMY) && slot == battleSystem->ctx->selectedMonIndex[BATTLER_ENEMY])
+                        && !(i > BATTLER_ENEMY2 && BattleSystem_IsSameParty(battleSystem, i, BATTLER_ENEMY2) && slot == battleSystem->ctx->selectedMonIndex[BATTLER_ENEMY2])
 #endif
                         && GetMonData(mon, MON_DATA_HP, NULL)) {
                         break;
@@ -780,13 +802,13 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
             }
             BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);
         } else if (battleSystem->battleType & BATTLE_TYPE_MULTI) {
-            for (i = 0; i < BATTLER_MAX; i++) {
+            for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
                 battlerInitData.battler = i;
                 battlerInitData.battlerType = sLinkMultiBattlerTypes[BattleSystem_GetLinkPosition(battleSystem, networkID)][BattleSystem_GetLinkPosition(battleSystem, i)];
                 battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
             }
             battleSystem->maxBattlers = i;
-            for (i = 0; i < BATTLER_MAX; i++) {
+            for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
                 OpponentData_SetInputTasks(battleSystem, battleSystem->opponentData[i]);
                 Party_Copy(setup->party[i], battleSystem->trainerParty[i]);
             }
@@ -803,7 +825,7 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
             }
             BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);
         } else if (battleSystem->battleType & BATTLE_TYPE_DOUBLES) {
-            for (i = 0; i < BATTLER_MAX; i++) {
+            for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
                 battlerInitData.battler = i;
                 battlerInitData.battlerType = sLinkDoublesBattlerTypes[networkID][i];
                 battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
@@ -832,7 +854,7 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
                 BattleContext_Set(battleSystem, battleSystem->ctx, 2, i, slot);
             }
         } else {
-            for (i = 0; i < BATTLER_MAX / 2; i++) {
+            for (i = 0; i < 2; i++) {
                 battlerInitData.battler = i;
                 battlerInitData.battlerType = sLinkSinglesBattlerTypes[networkID * 2 + i];
                 battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
@@ -855,7 +877,7 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
         BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);
     } else if (battleSystem->battleType & BATTLE_TYPE_TAG) {
         int playerSlot;
-        for (i = 0; i < BATTLER_MAX; i++) {
+        for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
             battlerInitData.battler = i;
             battlerInitData.battlerType = gDoublesBattlerTypes[i];
             battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
@@ -889,7 +911,7 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
         BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);
         battleSystem->isServer = 1;
     } else if (battleSystem->battleType & BATTLE_TYPE_MULTI) {
-        for (i = 0; i < BATTLER_MAX; i++) {
+        for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
             battlerInitData.battler = i;
             battlerInitData.battlerType = gDoublesBattlerTypes[i];
             battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
@@ -913,7 +935,7 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
         BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);
         battleSystem->isServer = 1;
     } else if (battleSystem->battleType & BATTLE_TYPE_DOUBLES) {
-        for (i = 0; i < BATTLER_MAX; i++) {
+        for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
             battlerInitData.battler = i;
             battlerInitData.battlerType = gDoublesBattlerTypes[i];
             battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
@@ -944,7 +966,7 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
         BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);
         battleSystem->isServer = 1;
     } else {
-        for (i = 0; i < BATTLER_MAX / 2; i++) {
+        for (i = 0; i < 2; i++) {
             battlerInitData.battler = i;
             battlerInitData.battlerType = sSinglesBattlerTypes[i];
             battleSystem->opponentData[i] = OpponentData_New(battleSystem, &battlerInitData);
@@ -1600,7 +1622,7 @@ BOOL Battle_VsScreenInit(OverlayManager *man) {
     battleSystem->linkScreenArgs = Heap_Alloc(HEAP_ID_BATTLE, sizeof(LinkBattleScreenArgs));
     MI_CpuClearFast(battleSystem->linkScreenArgs, sizeof(LinkBattleScreenArgs));
     if (battleSystem->battleType & BATTLE_TYPE_MULTI) {
-        for (i = 0; i < BATTLER_MAX; i++) {
+        for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
             battleSystem->linkScreenArgs->parties[Comm_GetBattleSlot(i)] = battleSystem->trainerParty[i];
             slot = Comm_GetBattleSlot(i);
             battleSystem->linkScreenArgs->names[slot] = PlayerProfile_GetPlayerName_NewString(battleSystem->playerProfile[i], HEAP_ID_BATTLE);
@@ -1692,7 +1714,7 @@ BOOL Battle_EndInit(OverlayManager *man) {
         break;
     }
     if (setup->battleType & BATTLE_TYPE_MULTI) {
-        for (i = 0; i < BATTLER_MAX; i++) {
+        for (i = 0; i < BATTLERS_IN_DOUBLES; i++) {
             args->parties[Comm_GetBattleSlot(i)] = setup->party[i];
             slot = Comm_GetBattleSlot(i);
             args->names[slot] = PlayerProfile_GetPlayerName_NewString(setup->profile[i], HEAP_ID_BATTLE);
@@ -1764,8 +1786,8 @@ static inline void SwapInts(int *a, int *b) {
 }
 
 static void BattleSystem_ChooseLinkServer(BattleSystem *battleSystem, BattleSetup *setup) {
-    int ids[4];
-    int values[4];
+    int ids[BATTLER_MAX];
+    int values[BATTLER_MAX];
     int netId;
     int count;
     int i;

@@ -157,8 +157,14 @@ typedef struct Pokepic {
     PokepicAnimScript animScript[10];
 } Pokepic; // size: 0xAC
 
+#ifdef PLATFORM_PC // a triple battle, see BattleSystem_IsTriple
+#define POKEPICS_MAX 6
+#else
+#define POKEPICS_MAX 4
+#endif
+
 typedef struct PokepicManager {
-    Pokepic pics[4];
+    Pokepic pics[POKEPICS_MAX];
     NNSG2dImageProxy imageProxy;
     NNSG2dImagePaletteProxy paletteProxy;
     enum HeapID heapID;

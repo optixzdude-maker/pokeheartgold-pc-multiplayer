@@ -42,8 +42,10 @@ BOOL mp_coop_asks_anyway(const void *extra, int size);
 
 /* The battle running is one of these... */
 BOOL pc_mp_coop_battle(void);
-/* ...against one trainer on both places. */
+/* ...against one trainer on all places. */
 BOOL pc_mp_coop_one_trainer(void);
+/* ...of three players: a triple battle. */
+BOOL pc_mp_coop_triple(void);
 /* Battle_BattleExit: keeps what the battle brings to our player. */
 void pc_mp_coop_battle_over(struct BattleSystem *battleSystem);
 

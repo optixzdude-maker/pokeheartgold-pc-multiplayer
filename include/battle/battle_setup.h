@@ -62,7 +62,7 @@ struct BattleSetup {                     // declared in trainer_data.h
     BOOL fixedDamaageMovesBanned;
     EvolutionTaskData *evolutionTaskData;
     int randSeed;
-    int linkPositions[4];
+    int linkPositions[BATTLER_MAX];
     u16 networkId;
     u8 linkBattleMode;
     u8 unk1B3;

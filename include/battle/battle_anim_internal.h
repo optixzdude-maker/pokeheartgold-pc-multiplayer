@@ -39,16 +39,16 @@ typedef struct BattleAnimContext {
     SPLEmitter *emitters[16];
     u8 unk_9C[0x10];
     SpriteSystem *spriteSystem;
-    MonPicData *picData[4];
-    u8 battlerTypes[4];
-    Pokepic *pokepics[4];
+    MonPicData *picData[BATTLER_MAX];
+    u8 battlerTypes[BATTLER_MAX];
+    Pokepic *pokepics[BATTLER_MAX];
     u32 battleType;
-    u16 species[4];
-    u8 genders[4];
-    u8 shiny[4];
-    u8 forms[4];
-    u32 personalities[4];
-    u32 moveEffectFlags[4];
+    u16 species[BATTLER_MAX];
+    u8 genders[BATTLER_MAX];
+    u8 shiny[BATTLER_MAX];
+    u8 forms[BATTLER_MAX];
+    u32 personalities[BATTLER_MAX];
+    u32 moveEffectFlags[BATTLER_MAX];
     SOUND_CHATOT *chatotCry;
     u8 *battleBgTiles;
     u16 *battleBgPalette;
@@ -134,14 +134,14 @@ struct BattleAnimSystem {
 typedef struct BattleAnimBattlerPicParams {
     int battler;
     int sourceBattler;
-    MonPicData *picData[4];
-    Pokepic *pokepics[4];
-    u16 species[4];
-    u8 genders[4];
-    u8 shiny[4];
-    u8 forms[4];
-    u32 personalities[4];
-    u8 battlerTypes[4];
+    MonPicData *picData[BATTLER_MAX];
+    Pokepic *pokepics[BATTLER_MAX];
+    u16 species[BATTLER_MAX];
+    u8 genders[BATTLER_MAX];
+    u8 shiny[BATTLER_MAX];
+    u8 forms[BATTLER_MAX];
+    u32 personalities[BATTLER_MAX];
+    u8 battlerTypes[BATTLER_MAX];
 } BattleAnimBattlerPicParams;
 
 extern void (*const gBattleAnimEmitterCallbackTable[])(SPLEmitter *);

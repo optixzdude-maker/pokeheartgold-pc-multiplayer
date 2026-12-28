@@ -106,9 +106,57 @@ Pokemon *BattleSystem_GetPartyMon(BattleSystem *battleSystem, int battlerId, int
 }
 
 #ifdef PLATFORM_PC
+BOOL BattleSystem_IsTriple(BattleSystem *battleSystem) {
+    return battleSystem->maxBattlers > BATTLERS_IN_DOUBLES;
+}
+
+int BattleSystem_GetAllies(BattleSystem *battleSystem, int battlerId, int allies[2]) {
+    int count = 0;
+    for (int i = 0; i < battleSystem->maxBattlers; i++) {
+        if (i != battlerId && BattleSystem_GetFieldSide(battleSystem, i) == BattleSystem_GetFieldSide(battleSystem, battlerId)) {
+            allies[count++] = i;
+        }
+    }
+    return count;
+}
+
+int BattleSystem_GetFoes(BattleSystem *battleSystem, int battlerId, int foes[3]) {
+    int count = 0;
+    for (int distance = 0; distance < BATTLER_MAX / 2; distance++) { // in places of the side
+        for (int i = 0; i < battleSystem->maxBattlers; i++) {
+            if (BattleSystem_GetFieldSide(battleSystem, i) != BattleSystem_GetFieldSide(battleSystem, battlerId)
+                && abs(BattleSystem_GetBattlerType(battleSystem, i) / 2 - BattleSystem_GetBattlerType(battleSystem, battlerId) / 2) == distance) {
+                foes[count++] = i;
+            }
+        }
+    }
+    return count;
+}
+
+BOOL BattleSystem_IsSameParty(BattleSystem *battleSystem, int battlerId1, int battlerId2) {
+    return BattleSystem_GetParty(battleSystem, battlerId1) == BattleSystem_GetParty(battleSystem, battlerId2);
+}
+
 BOOL BattleSystem_SharesParty(BattleSystem *battleSystem, int battlerId) {
-    return (battleSystem->battleType & BATTLE_TYPE_DOUBLES)
-        && BattleSystem_GetParty(battleSystem, battlerId) == BattleSystem_GetParty(battleSystem, BattleSystem_GetBattlerIdPartner(battleSystem, battlerId));
+    int allies[2];
+    for (int i = BattleSystem_GetAllies(battleSystem, battlerId, allies) - 1; i >= 0; i--) {
+        if (BattleSystem_IsSameParty(battleSystem, battlerId, allies[i])) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+BOOL BattleSystem_IsMonTaken(BattleSystem *battleSystem, int battlerId, int partySlot) {
+    BattleContext *ctx = battleSystem->ctx;
+    int allies[2];
+    for (int i = BattleSystem_GetAllies(battleSystem, battlerId, allies) - 1; i >= 0; i--) {
+        if (BattleSystem_IsSameParty(battleSystem, battlerId, allies[i])
+            && (ctx->selectedMonIndex[allies[i]] == partySlot || ctx->switchMonIndex[allies[i]] == partySlot)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 BOOL BattleSystem_IsPlaceEmpty(BattleSystem *battleSystem, int battlerId) {
@@ -1296,7 +1344,7 @@ void BattleSystem_GetBattlerIdsByType(BattleSystem *battleSystem, u8 *buffer) {
 void BattleSystem_GetBattlerTypes(BattleSystem *battleSystem, u8 *buffer) {
     int i;
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         buffer[i] = 0xFF;
     }
 
@@ -1308,7 +1356,7 @@ void BattleSystem_GetBattlerTypes(BattleSystem *battleSystem, u8 *buffer) {
 void BattleSystem_GetPokepics(BattleSystem *battleSystem, Pokepic **pokepics) {
     int i;
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         pokepics[i] = NULL;
     }
 

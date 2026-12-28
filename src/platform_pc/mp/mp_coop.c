@@ -96,6 +96,7 @@ _Static_assert(sizeof(CoopInfo) <= MP_MAX_EXTRA, "sent with the invitation");
 
 static CoopInfo sInfo;
 static BOOL sCoop;                /* from the setup to the end of the battle */
+static int sPlayers;              /* in the battle: 2, or 3 in a triple battle */
 static BOOL sAlone;               /* the owner fights alone: no offer */
 static u8 sTeam[PARTY_SIZE];      /* place in the party + 1, in the order chosen */
 static BOOL sChoosing;
@@ -118,6 +119,10 @@ BOOL pc_mp_coop_one_trainer(void) {
     return sCoop && (sInfo.trainer2 == 0 || sInfo.trainer2 == sInfo.trainer1);
 }
 
+BOOL pc_mp_coop_triple(void) {
+    return sCoop && sPlayers == 3;
+}
+
 BOOL pc_mp_coop_harmless(void) {
     return sInfo.harmless;
 }
@@ -134,6 +139,7 @@ void pc_mp_coop_trainer_message(int trainerId, int battlerId, BOOL won, String *
 }
 
 static BattleSetup *NewSetup(FieldSystem *fieldSystem) {
+    sPlayers = mp_link_count();
     BattleSetup *setup = BattleSetup_New(HEAP_ID_FIELD2, COOP_BATTLE_TYPE);
     BattleSetup_InitForLinkBattle(setup, fieldSystem, sTeam);
     setup->battleBg = sInfo.battleBg;
@@ -144,6 +150,9 @@ static BattleSetup *NewSetup(FieldSystem *fieldSystem) {
     setup->mapNumber = sInfo.mapNumber;
     setup->trainerId[BATTLER_ENEMY] = sInfo.trainer1;
     setup->trainerId[BATTLER_ENEMY2] = pc_mp_coop_one_trainer() ? sInfo.trainer1 : sInfo.trainer2;
+    if (pc_mp_coop_triple()) {
+        setup->trainerId[BATTLER_ENEMY3] = sInfo.trainer1;
+    }
     EnemyTrainerSet_Init(setup, fieldSystem->saveData, HEAP_ID_FIELD2);
     setup->battleType = COOP_BATTLE_TYPE;   /* one trainer on two places: one team, see BattleSystem_InitFromSetup */
     return setup;

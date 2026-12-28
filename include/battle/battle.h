@@ -28,6 +28,13 @@
 #include "message_printer_number.h"
 #include "font_sprite.h"
 
+#ifdef PLATFORM_PC
+#define BATTLER_ID_BITS 3
+#else
+#define BATTLER_ID_BITS 2
+#endif
+#define AI_TRAINERS (BATTLER_MAX / 2) // of the enemy side: battlerId >> 1
+
 typedef struct BattleMessage {
     u8 command;
     u8 tag;
@@ -47,30 +54,34 @@ typedef struct GetterWork GetterWork;
 
 typedef struct FieldConditionData {
     u32 weatherTurns;
-    u8 futureSightTurns[4];
-    u8 wishTurns[4];
-    u16 futureSightMoveNo[4];
-    int battlerIdFutureSight[4];
-    int futureSightDamage[4];
-    u8 wishTarget[4];
+    u8 futureSightTurns[BATTLER_MAX];
+    u8 wishTurns[BATTLER_MAX];
+    u16 futureSightMoveNo[BATTLER_MAX];
+    int battlerIdFutureSight[BATTLER_MAX];
+    int futureSightDamage[BATTLER_MAX];
+    u8 wishTarget[BATTLER_MAX];
 } FieldConditionData;
 
 typedef struct SideConditionData {
-    u32 reflectBattler : 2;
+    u32 reflectBattler : BATTLER_ID_BITS;
     u32 reflectTurns : 3;
-    u32 lightScreenBattler : 2;
+    u32 lightScreenBattler : BATTLER_ID_BITS;
     u32 lightScreenTurns : 3;
-    u32 mistBattler : 2;
+    u32 mistBattler : BATTLER_ID_BITS;
     u32 mistTurns : 3;
-    u32 safeguardBattler : 2;
+    u32 safeguardBattler : BATTLER_ID_BITS;
     u32 safeguardTurns : 3;
     u32 followMeFlag : 1;
-    u32 battlerIdFollowMe : 2;
+    u32 battlerIdFollowMe : BATTLER_ID_BITS;
     u32 battlerBitKnockedOffItem : 6;
+#ifndef PLATFORM_PC
     u32 unk0_1D : 3;
+#endif
     u32 spikesLayers : 2;
     u32 toxicSpikesLayers : 2;
+#ifndef PLATFORM_PC
     u32 unk4_4 : 28;
+#endif
 } SideConditionData;
 
 typedef struct TurnData {
@@ -84,10 +95,10 @@ typedef struct TurnData {
     u32 runFlag : 2; // 1 - Fled using item, 2 - Fled using ability
     u32 endureFlag : 1;
     u32 unk0_A : 22;
-    int physicalDamage[4];
+    int physicalDamage[BATTLER_MAX];
     int battlerIdPhysicalDamage;
     int battlerBitPhysicalDamage;
-    int specialDamage[4];
+    int specialDamage[BATTLER_MAX];
     int battlerIdSpecialDamage;
     int battlerBitSpecialDamage;
     int lastDamageTaken;
@@ -132,16 +143,16 @@ typedef struct TrainerAIData {
     u8 abilities[BATTLER_MAX];
 #endif
     u16 heldItems[BATTLER_MAX];
-    u16 trainerItems[2][4];
+    u16 trainerItems[AI_TRAINERS][4];
     u32 scriptStackPointer[8];
     u8 scriptStackSize;
-    u8 trainerItemCounts[2];
+    u8 trainerItemCounts[AI_TRAINERS];
     u8 battlerIdAttacker;
     u8 battlerIdTarget;
-    u8 useItem[2];
-    u8 usedItemCondition[2];
-    u16 usedItem[2];
-    u8 selectedTarget[4];
+    u8 useItem[AI_TRAINERS];
+    u8 usedItemCondition[AI_TRAINERS];
+    u16 usedItem[AI_TRAINERS];
+    u8 selectedTarget[BATTLER_MAX];
     MoveTbl moveData[NUM_MOVES + 1];
     ItemData *itemData;
     u16 unk280[4];
@@ -176,10 +187,10 @@ typedef struct MoveEffectData {
     u32 stockpileSpDefCount : 3;
     u32 truantFlag : 1;
     u32 flashFire : 1;
-    u32 battlerIdLockOn : 2;
+    u32 battlerIdLockOn : BATTLER_ID_BITS;
     u32 mimicedMoveIndex : 4;
-    u32 battlerIdBinding : 2;
-    u32 battlerIdMeanLook : 2;
+    u32 battlerIdBinding : BATTLER_ID_BITS;
+    u32 battlerIdMeanLook : BATTLER_ID_BITS;
     u32 lastResortCount : 3;
     u32 magnetRiseTurns : 3;
     u32 healBlockTurns : 3;
@@ -191,7 +202,9 @@ typedef struct MoveEffectData {
     u32 custapBerryFlag : 1;
     u32 quickClawFlag : 1;
     u32 meFirstFlag : 1;
+#ifndef PLATFORM_PC
     u32 unk4_2F : 1; // unused
+#endif
     int rechargeCount;
     int fakeOutCount;
     int slowStartTurns;
@@ -285,8 +298,8 @@ typedef struct PlayerActions {
 } PlayerActions;
 
 typedef struct BattleContext {
-    u8 selectionState[4];
-    u8 selectionNextState[4];
+    u8 selectionState[BATTLER_MAX];
+    u8 selectionNextState[BATTLER_MAX];
     ControllerCommand command;
     ControllerCommand commandNext;
     int stateFieldConditionUpdate;
@@ -326,7 +339,7 @@ typedef struct BattleContext {
     int lastBattlerId;
     int gainedExp;
     int partyGainedExp;
-    u32 expEarnFlags[2];
+    u32 expEarnFlags[BATTLER_MAX / 2]; // per place of the enemy side
     NarcId scriptNarcId;
     int scriptFileId;
     int scriptSeqNo;
@@ -346,11 +359,11 @@ typedef struct BattleContext {
     int msgTemp;
     int calcTemp;
     int tempData;
-    u32 showPartyFlags[4];
+    u32 showPartyFlags[BATTLER_MAX];
     u32 payDayCount;
     int totalTurns;
-    int totalTimesFainted[4];
-    int totalDamage[4];
+    int totalTimesFainted[BATTLER_MAX];
+    int totalDamage[BATTLER_MAX];
     int meFirstTotal;
     GetterWork *getterWork;
     PokemonStats *prevLevelStats;
@@ -358,9 +371,9 @@ typedef struct BattleContext {
     FieldConditionData fieldConditionData;
     u32 fieldSideConditionFlags[2];
     SideConditionData fieldSideConditionData[2];
-    TurnData turnData[4];
-    SelfTurnData selfTurnData[4];
-    MoveFailFlags moveFail[4];
+    TurnData turnData[BATTLER_MAX];
+    SelfTurnData selfTurnData[BATTLER_MAX];
+    MoveFailFlags moveFail[BATTLER_MAX];
     TrainerAIData trainerAIData;
     u32 *aiScriptTemp;
     u32 aiScriptCursor;
@@ -387,44 +400,44 @@ typedef struct BattleContext {
     u32 multiHitLoop;
     u32 moveCheckSkipFlags;
     u32 checkMultiHit;
-    u32 status2ClearMask[4];
-    u8 selectedMonIndex[4];
-    u8 switchMonIndex[4];
-    u8 aiSwitchedPartySlot[4];
-    PlayerActions playerActions[4];
-    u8 executionOrder[4]; // accounts for running, items, etc used in battler
+    u32 status2ClearMask[BATTLER_MAX];
+    u8 selectedMonIndex[BATTLER_MAX];
+    u8 switchMonIndex[BATTLER_MAX];
+    u8 aiSwitchedPartySlot[BATTLER_MAX];
+    PlayerActions playerActions[BATTLER_MAX];
+    u8 executionOrder[BATTLER_MAX]; // accounts for running, items, etc used in battler
                           // slots
-    u8 turnOrder[4];      // by pokemon speed, accounting for trick room
-    u32 effectiveSpeed[4];
-    u8 linkBuffer[4][4][16];
-    u8 battleBuffer[4][256];
+    u8 turnOrder[BATTLER_MAX];      // by pokemon speed, accounting for trick room
+    u32 effectiveSpeed[BATTLER_MAX];
+    u8 linkBuffer[4][BATTLER_MAX][16];
+    u8 battleBuffer[BATTLER_MAX][256];
     int battleScriptBuffer[400];
-    BattleMon battleMons[4];
+    BattleMon battleMons[BATTLER_MAX];
     u32 moveNoTemp;
     u32 moveNoCur;
     u32 moveNoPrev;
-    u32 moveNoLockedInto[4];
-    u16 moveNoProtect[4];
-    u16 moveNoHit[4];
-    u16 moveNoHitBattler[4];
-    u16 moveNoHitType[4];
-    u16 moveNoBattlerPrev[4];
-    u16 moveNoCopied[4];
-    u16 moveNoCopiedHit[4][4];
-    u16 moveNoSketch[4];
-    u16 moveNoSelected[4];
-    u16 movePos[4];
-    u16 conversion2Move[4];
-    u16 conversion2BattlerId[4];
-    u16 conversion2Type[4];
-    u16 moveNoMetronome[4];
-    int storedDamage[4];
-    int battlerIdStoredDamage[4];
+    u32 moveNoLockedInto[BATTLER_MAX];
+    u16 moveNoProtect[BATTLER_MAX];
+    u16 moveNoHit[BATTLER_MAX];
+    u16 moveNoHitBattler[BATTLER_MAX];
+    u16 moveNoHitType[BATTLER_MAX];
+    u16 moveNoBattlerPrev[BATTLER_MAX];
+    u16 moveNoCopied[BATTLER_MAX];
+    u16 moveNoCopiedHit[BATTLER_MAX][BATTLER_MAX];
+    u16 moveNoSketch[BATTLER_MAX];
+    u16 moveNoSelected[BATTLER_MAX];
+    u16 movePos[BATTLER_MAX];
+    u16 conversion2Move[BATTLER_MAX];
+    u16 conversion2BattlerId[BATTLER_MAX];
+    u16 conversion2Type[BATTLER_MAX];
+    u16 moveNoMetronome[BATTLER_MAX];
+    int storedDamage[BATTLER_MAX];
+    int battlerIdStoredDamage[BATTLER_MAX];
     int turnOrderIndexTemp;
     u8 switchInFlag;
     u8 levelUpMons;
     u16 unk_310A;
-    u16 quickClawRandom[4];
+    u16 quickClawRandom[BATTLER_MAX];
     int flingData;
     int flingScript;
     u8 safariCatchRateStage;
@@ -434,11 +447,11 @@ typedef struct BattleContext {
     u8 magnitude;
     u8 weatherCheckFlag;
     s16 hpTemp;
-    u16 recycleItem[4];
-    u8 partyOrder[4][6];
+    u16 recycleItem[BATTLER_MAX];
+    u8 partyOrder[BATTLER_MAX][6];
     int victoryMusicPlayed;
     int queueTimeout;
-    u8 recordInputFlags[4];
+    u8 recordInputFlags[BATTLER_MAX];
     int battlersOnField;
     u32 battleContinueFlag : 1;
     u32 unused : 31;
@@ -446,11 +459,11 @@ typedef struct BattleContext {
     u8 megaChosen; // battlers whose trainer chose to Mega Evolve this turn (platform_pc/mega.c)
     u8 megaDone;
     /* platform_pc/powers.c */
-    u8 powerChosen[4];  // PC_POWER_ of the turn
+    u8 powerChosen[BATTLER_MAX];  // PC_POWER_ of the turn
     u8 powerUsed;       // battlers, bits
-    u8 dynamaxTurns[4];
-    u8 teraType[4];     // type + 1 of the one that this battler's trainer Terastallized
-    u8 teraMon[4];      // its place in the party
+    u8 dynamaxTurns[BATTLER_MAX];
+    u8 teraType[BATTLER_MAX];     // type + 1 of the one that this battler's trainer Terastallized
+    u8 teraMon[BATTLER_MAX];      // its place in the party
     u8 zReady;          // the message of the Z-Move was said
     u8 maxEffect;       // a Max Move has still to have its other effect
     u8 powerTurnEnd;
@@ -479,7 +492,7 @@ typedef struct BattleContext {
         u8 cud; // turns until Cud Chew
         u8 commanded;
         u16 eaten; // the last berry
-    } later[4];
+    } later[BATTLER_MAX];
     /* more_moves.c */
     u8 wonderRoom, magicRoom, fairyLock; // turns
     u8 ionDeluge; // this turn
@@ -615,24 +628,24 @@ struct BattleSystem {
     PaletteData *palette;
     u32 battleType;
     BattleContext *ctx;
-    OpponentData *opponentData[4];
+    OpponentData *opponentData[BATTLER_MAX];
     int maxBattlers;
-    PlayerProfile *playerProfile[4];
+    PlayerProfile *playerProfile[BATTLER_MAX];
     Bag *bag;
     BagCursor *bagCursor;
     Pokedex *pokedex;
     PCStorage *storage;
-    Party *trainerParty[4];
-    SOUND_CHATOT *chatotVoice[4];
+    Party *trainerParty[BATTLER_MAX];
+    SOUND_CHATOT *chatotVoice[BATTLER_MAX];
     PokepicManager *pokepicManager;
     struct BattleAnimSystem *animSystem;
     SpriteSystem *spriteRenderer;
     SpriteManager *gfxHandler;
     u32 *unk98;
     struct BattleSetupSub_134 *unk9C;
-    u16 trainerId[4];
-    u8 trainerGender[4];
-    Trainer trainers[4];
+    u16 trainerId[BATTLER_MAX];
+    u8 trainerGender[BATTLER_MAX];
+    Trainer trainers[BATTLER_MAX];
     BattleTerrain terrains[2]; // Battle Background..?
     BattleInput *battleInput;
     struct PartyGauge *partyGauges[2];
@@ -646,7 +659,7 @@ struct BattleSystem {
     struct LinkBattleScreenArgs *linkScreenArgs;
     struct PokepicAnimManager *pokepicAnimManager; // related to animations
     NNSG2dCellTransferState *cellTransferState;
-    MonPicData monPicData[4];
+    MonPicData monPicData[BATTLER_MAX];
     BattleSystemUnusedWords unk210;
     GameStats *gameStats;
     u8 *bgTiles;
@@ -677,7 +690,7 @@ struct BattleSystem {
     u32 battleSpecial;
     TIMEOFDAY timezone; // might be timeOfDay? unclear
     int safariBallCnt;
-    u8 monsBattled[4];
+    u8 monsBattled[BATTLER_MAX];
     u32 regulationFlag;
     u8 battleOutcomeFlag;
     u8 tutorialState;
@@ -695,10 +708,10 @@ struct BattleSystem {
     u16 networkId;
     u32 rand;
     u32 randTemp;
-    u16 recordSentCount[4];
-    u16 recordRecvCount[4];
-    u16 recordInputCount[4];
-    int linkPositions[4];
+    u16 recordSentCount[BATTLER_MAX];
+    u16 recordRecvCount[BATTLER_MAX];
+    u16 recordInputCount[BATTLER_MAX];
+    int linkPositions[BATTLER_MAX];
     u32 isRecordingPaused : 1;
     u32 momsSavingsActive : 1;
     u32 hasNonHgssPlayer : 1;
@@ -706,9 +719,9 @@ struct BattleSystem {
     u32 unk2474_4 : 28;
     u32 linkVersionMismatch;
     SysTask *recordingStopTask;
-    u8 chatotVoiceParam[4];
+    u8 chatotVoiceParam[BATTLER_MAX];
     Pokemon *bugContestCaughtMon;
-    u8 followMonSlot[4];
+    u8 followMonSlot[BATTLER_MAX];
 #ifdef PLATFORM_PC
     int pcCommandsRunning; // link battle: commands received and not complete yet
     int pcLostTimer;
