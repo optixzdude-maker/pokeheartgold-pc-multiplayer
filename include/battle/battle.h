@@ -513,6 +513,9 @@ typedef struct BattleContext {
     } pending[6];
     u8 fickleBeam;
     struct BattleSystem *pcSystem;
+    /* Battlers 4 and 5 of a triple battle have no bits in these: a bit per battler. */
+    u8 faintedBits, selfdestructedBits, expGainBits;
+    u8 attractedTo[BATTLER_MAX]; // battler + 1; STATUS2_ATTRACT says whether it still counts
 #endif
 } BattleContext;
 

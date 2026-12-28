@@ -122,6 +122,14 @@ BOOL BattleController_TryEmitExitRecording(BattleSystem *battleSystem, BattleCon
 int BattleContext_Get(BattleSystem *battleSystem, BattleContext *ctx, int var, int battlerId);
 void BattleContext_Set(BattleSystem *battleSystem, BattleContext *ctx, int var, int battlerId, int data);
 
+#ifdef PLATFORM_PC
+// Of the state that keeps a battler's id in two bits, or a bit for each of four battlers: here for all six.
+int Battler_GetLeechSeedReceiver(BattleContext *ctx, int battlerId);
+void Battler_SetLeechSeedReceiver(BattleContext *ctx, int battlerId, int receiver); // does not set LEECH_SEED itself
+int Battler_GetAttractedTo(BattleContext *ctx, int battlerId);                      // BATTLER_NONE: not infatuated
+void Battler_SetAttractedTo(BattleContext *ctx, int battlerId, int source);         // sets a STATUS2_ATTRACT bit too
+#endif
+
 // The following functions are static, but the rest of the file is still being worked on
 BOOL BattleSystem_IsTypeMatchupActive(BattleContext *ctx, int battlerIdAttacker, int battlerIdTarget, int index);
 

@@ -6986,3 +6986,26 @@ static int GetDynamicMoveType(BattleSystem *battleSystem, BattleContext *ctx, in
 
     return type;
 }
+
+#ifdef PLATFORM_PC
+int Battler_GetLeechSeedReceiver(BattleContext *ctx, int battlerId) {
+    u32 flags = ctx->battleMons[battlerId].moveEffectFlags;
+    return (flags & MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER) | (flags & MOVE_EFFECT_FLAG_LEECH_SEED_HIGH ? 4 : 0);
+}
+
+void Battler_SetLeechSeedReceiver(BattleContext *ctx, int battlerId, int receiver) {
+    u32 *flags = &ctx->battleMons[battlerId].moveEffectFlags;
+    *flags &= ~(MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER | MOVE_EFFECT_FLAG_LEECH_SEED_HIGH);
+    *flags |= (receiver & MOVE_EFFECT_FLAG_LEECH_SEED_BATTLER) | (receiver & 4 ? MOVE_EFFECT_FLAG_LEECH_SEED_HIGH : 0);
+}
+
+int Battler_GetAttractedTo(BattleContext *ctx, int battlerId) {
+    return ctx->battleMons[battlerId].status2 & STATUS2_ATTRACT ? ctx->attractedTo[battlerId] - 1 : BATTLER_NONE;
+}
+
+void Battler_SetAttractedTo(BattleContext *ctx, int battlerId, int source) {
+    ctx->battleMons[battlerId].status2 &= ~STATUS2_ATTRACT;
+    ctx->battleMons[battlerId].status2 |= MaskOfFlagNo(source & 3) << STATUS2_ATTRACT_SHIFT;
+    ctx->attractedTo[battlerId] = source + 1;
+}
+#endif
