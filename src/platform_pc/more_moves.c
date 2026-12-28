@@ -586,6 +586,9 @@ void PcMore_Reflect(BattleContext *ctx, int battlerId, int stat, int change) {
 /* The place in the party of the one that is shown for `index`: the last that can fight. */
 int PcMore_IllusionOf(BattleSystem *battleSystem, int battlerId, int index) {
     Party *party = BattleSystem_GetParty(battleSystem, battlerId);
+    if (index >= Party_GetCount(party)) { /* an empty place, see BattleSystem_IsPlaceEmpty */
+        return index;
+    }
     Pokemon *self = Party_GetMonByIndex(party, index);
     int species = GetMonData(self, MON_DATA_SPECIES, NULL);
     if (pc_expansion_id() == 0 || (species != 620 && species != 621) || GetMonData(self, MON_DATA_ABILITY, NULL) != ABILITY_ILLUSION
