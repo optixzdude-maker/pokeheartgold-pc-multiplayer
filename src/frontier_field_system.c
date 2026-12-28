@@ -528,7 +528,11 @@ void FrontierFieldSystem_GenerateStatTrainers(FrontierFieldSystem *frontierFsys)
 }
 
 u32 FrontierFieldSystem_GetTrainerOverworld(FrontierFieldSystem *frontierFsys, u32 index) {
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return GetFrontierTrainerOverworld(frontierFsys->opponents[index].trainerClass);
+#else
     GetFrontierTrainerOverworld(frontierFsys->opponents[index].trainerClass);
+#endif
 }
 
 u32 FrontierFieldSystem_GetBattleTowerMode(FrontierFieldSystem *frontierFsys) {

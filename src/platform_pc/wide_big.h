@@ -68,6 +68,12 @@ bool pc_wide_apricorn(int page, float width, PcPicture *out);
 bool pc_wide_flip(float width, PcPicture *out);
 bool pc_wide_unown(int page, float width, PcPicture *out);
 void pc_wide_dowsing(float width, PcPicture *out);
+bool pc_wide_album(float width, PcPicture *out);
+bool pc_wide_signature(float width, PcPicture *out);
+void pc_wide_viewfinder(float width, PcPicture *out);
+void pc_wide_number(float width, PcPicture *out);
+void pc_wide_photo(float width, PcPicture *out);
+void pc_wide_tool(float width, PcPicture *out);
 
 /* A part of a DS screen as it is; what is from the touch screen can be clicked. */
 void wide_big_part(int screen, int sx, int sy, int w, int h, int x, int y);

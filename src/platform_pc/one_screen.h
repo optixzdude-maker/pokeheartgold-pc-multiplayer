@@ -35,6 +35,9 @@ typedef struct {
 
 /* What to show now in a picture so wide. Once per frame. */
 void pc_one_screen(float width, PcPicture *out);
+
+/* A photo is taken: field_take_photo.c. */
+extern bool g_pc_viewfinder;
 /* The mouse was used in the last seconds. */
 bool pc_gfx_mouse_awake(void);
 /* How wide the picture is, in units. */

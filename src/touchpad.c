@@ -262,6 +262,11 @@ void TouchOutput_CollectValid(TouchOutput *out, int latest) {
         if (index < 0) {
             index += NELEMS(gTouchpadState.samples);
         }
+#ifdef PLATFORM_PC // the samples of a lifted pen are valid here, and would join two strokes by a line
+        if (gTouchpadState.samples[index].touch == 0) {
+            continue;
+        }
+#endif
         if (gTouchpadState.samples[index].validity == 0) {
             out->samples[out->count] = gTouchpadState.samples[index];
             out->count++;

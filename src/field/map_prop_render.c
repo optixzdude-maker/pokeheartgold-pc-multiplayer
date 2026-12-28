@@ -116,6 +116,9 @@ MapPropAnimationPoolList *MapPropAnimationPoolList_New(enum HeapID heapID) {
     poolList->unk0 = 0;
     poolList->head = 0;
     poolList->tail = 0;
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return poolList;
+#endif
 }
 
 MapPropAnimationPool *MapPropAnimationPoolList_AddPool(MapPropAnimationPoolList *poolList, enum HeapID heapID, u16 count) {

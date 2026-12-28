@@ -55,7 +55,7 @@ bool pc_wide_card(float width, PcPicture *out) {
         s_card = g > r + g / 6 && b > r + g / 6 && b < g + g / 6;
     }
     if (!s_card) {
-        return false;
+        return pc_wide_signature(width, out);
     }
     int rows, w = wide_start_for(width, 256 + BAND_W, 215, &rows);
     /* the pattern of both screens; on the touch screen it goes on in the same way */

@@ -8,7 +8,7 @@ APP(Field_Continue_AppInit); APP(Field_NewGame_AppInit); APP(FieldMap_Init);
 APP(Battle_Init); APP(Bag_Init);
 APP(Pokedex_Init); APP(Pokegear_Init); APP(PokegearConfigure_Init); APP(PokegearMap_Init);
 APP(PokegearPhone_Init); APP(PokegearRadio_Init); APP(FlyMap_Init); APP(PCBox_Init);
-APP(TrainerCard_Init); APP(OptionsMenu_Init); APP(NamingScreenApp_Init); APP(HatchEggApp_Init);
+APP(PhotoAlbum_Init); APP(TrainerCard_Init); APP(OptionsMenu_Init); APP(NamingScreenApp_Init); APP(HatchEggApp_Init);
 APP(TradeSequence_Init); APP(WirelessTradeSelectMon_Init); APP(OakSpeech_Init); APP(ChooseStarter_Init); APP(UseMail_Init);
 APP(MailboxApp_Init); APP(MoveRelearner_Init); APP(ApricornBox_Init); APP(AlphPuzzle_Init);
 APP(UnownReport_Init); APP(VoltorbFlip_Init); APP(RegisterHallOfFame_Init);
@@ -47,6 +47,7 @@ static const struct { OverlayFunction init; short situation, page; } k_apps[] = 
     { ApricornBox_Init, PC_AT_APRICORN, 0 },
     { ApricornBoxScreen_Init, PC_AT_APRICORN, 1 },
     { AprijuiceScreen_Init, PC_AT_APRICORN, 2 },
+    { PhotoAlbum_Init, PC_AT_ALBUM, 0 },
     { AlphPuzzle_Init, PC_AT_UNOWN, 0 },
     { UnownReport_Init, PC_AT_UNOWN, 1 },
     { VoltorbFlip_Init, PC_AT_VOLTORB_FLIP, 0 },

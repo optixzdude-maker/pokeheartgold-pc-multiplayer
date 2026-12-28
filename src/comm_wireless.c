@@ -681,6 +681,9 @@ BOOL CommWireless_Main(int count) {
     if (sCommWireless.work != NULL) {
         CommWireless_Update(count, sCommWireless.work);
     }
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return TRUE;
+#endif
 }
 
 static BOOL CommWireless_IsAidConnected(u16 aid) {

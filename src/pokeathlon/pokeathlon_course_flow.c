@@ -1834,6 +1834,9 @@ BOOL PokeathlonCourseLink_SendCommand(int command, void *data, int size, Pokeath
     } else {
         // BUG: nothing is returned here, although the callers use the result.
         PokeathlonCourseCmdQueue_Add(link->queue, command, data, size);
+#ifdef PLATFORM_PC // a value left in the register on the DS
+        return TRUE;
+#endif
     }
 }
 
@@ -1843,6 +1846,9 @@ static BOOL PokeathlonCourseLink_SendLargeCommand(int cmd, void *data, int size,
     } else {
         // BUG: nothing is returned here, although the callers use the result.
         PokeathlonCourseCmdQueue_AddLarge(link->queue, cmd, data, size);
+#ifdef PLATFORM_PC // a value left in the register on the DS
+        return TRUE;
+#endif
     }
 }
 

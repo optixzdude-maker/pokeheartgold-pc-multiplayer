@@ -163,6 +163,9 @@ static BOOL EmoteBubble_Show(LocalMapObject *mapObject, int kind) {
     VEC_Add(&position, &facing, &position);
     u32 priority = MapObject_GetPriority(mapObject) + 1;
     FieldEffectManager_CreateEffect(manager, &sEmoteBubbleEffectTemplate, &position, kind, &args, priority);
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return TRUE;
+#endif
 }
 
 void FieldSystem_ShowEmoteBubble(FieldSystem *fieldSystem, LocalMapObject *mapObject, int kind) {

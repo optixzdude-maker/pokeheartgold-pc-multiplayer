@@ -226,6 +226,7 @@ add_executable(pokeheartgold
     wide_trade.c
     wide_title.c
     wide_unown.c
+    wide_tools.c
     wide_mail.c
     wide_apricorn.c
     wide_flip.c

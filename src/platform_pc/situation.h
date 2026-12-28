@@ -8,6 +8,8 @@
 #ifndef PHG_SITUATION_H
 #define PHG_SITUATION_H
 
+#include <stdbool.h>
+
 typedef enum {
     PC_AT_OTHER,            /* an application without a name of its own */
     PC_AT_FIELD,            /* walking, no menu */
@@ -45,6 +47,7 @@ typedef enum {
     PC_AT_MAIL,             /* page 1 a letter to read or write, 2 its words, 3 the mailbox, 0 between them */
     PC_AT_RELEARNER,
     PC_AT_APRICORN,         /* page 1 the Apricorn box, 2 a Pokemon drinks Aprijuice, 0 between them */
+    PC_AT_ALBUM,            /* the photo album */
     PC_AT_UNOWN,            /* Ruins of Alph puzzle, page 1: Unown report */
     PC_AT_VOLTORB_FLIP,
     PC_AT_CUTSCENE,         /* train, ship, legends, hall of fame, credits */
@@ -70,6 +73,7 @@ void pc_situation_ran(void);                        /* ...and is through with it
 void pc_situation_page_now(int page);               /* which part of it the running application shows, each frame */
 void pc_situation_show(PcSituation situation);      /* a scene which is not an application, each frame */
 void pc_situation_field(int menu, int textbox, int task);
+bool pc_situation_textbox(void);     /* a text box is open in the field */
 void pc_situation_field_app(int bottomScreenAppId); /* enum BottomScreenAppId, 100: photo */
 void pc_situation_field_page(int page);             /* choice menu: 1 YES/NO, 2 list; touch mart: screen */
 void pc_situation_battle(PcSituation situation, int page);

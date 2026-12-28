@@ -413,6 +413,9 @@ void *WifiSetupPool_Push(WifiSetupPool *pool, void *item) {
     pool->items[pool->tail] = item;
     pool->tail = next;
     OS_EnableIrqMask(irq);
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return item;
+#endif
 }
 
 void *WifiSetupPool_Pop(WifiSetupPool *pool) {

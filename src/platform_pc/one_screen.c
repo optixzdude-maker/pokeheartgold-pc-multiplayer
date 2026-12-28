@@ -216,6 +216,8 @@ static void battle(void) {
     s_out->side_layers = 1 << 2 | 1 << 3 | 1 << 4 | PC_BATTLE_WIDE | PC_BATTLE_BOX;
 }
 
+bool g_pc_viewfinder;
+
 void pc_one_screen(float width, PcPicture *out) {
     static PcSituation s_last;
     static int s_gap;
@@ -248,6 +250,9 @@ void pc_one_screen(float width, PcPicture *out) {
         break;
     case PC_AT_FIELD_TALK:
     case PC_AT_FIELD_BUSY:
+        if (g_pc_viewfinder && s_w >= WIDE_LEAST) {
+            pc_wide_viewfinder(width, out);
+        }
         break;
     case PC_AT_FIELD_MENU: {
         const bool wide = s_w >= WIDE_LEAST;   /* dot for dot */
@@ -268,8 +273,25 @@ void pc_one_screen(float width, PcPicture *out) {
         list_below(141, 51);
         break;
     case PC_AT_FIELD_TOOL:
-        if (pc_situation_page() == 1 && s_w >= WIDE_LEAST) {
-            pc_wide_dowsing(width, out);
+        if (s_w >= WIDE_LEAST) {
+            switch (pc_situation_page()) {
+            case 1:
+                pc_wide_dowsing(width, out);
+                break;
+            case 2:
+                pc_wide_number(width, out);
+                break;
+            case 4:
+                pc_wide_photo(width, out);
+                break;
+            default:
+                if (pc_situation_textbox()) {        /* smaller, above the text */
+                    window(1, s_w - 194, 2, 144);
+                } else {
+                    pc_wide_tool(width, out);
+                }
+                break;
+            }
             break;
         }
         window(1, s_w - 150, 30, 144);

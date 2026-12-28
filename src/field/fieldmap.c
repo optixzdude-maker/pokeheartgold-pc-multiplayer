@@ -67,6 +67,7 @@
 #include "vram_transfer_manager.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/field_sun.h"
+#include "platform_pc/one_screen.h"
 #include "platform_pc/shiny_sparkle.h"
 #endif
 
@@ -127,6 +128,9 @@ BOOL FieldMap_Init(OverlayManager *man, int *state) {
 
     switch (*state) {
     case FIELD_MAP_INIT_STATE_RESET:
+#ifdef PLATFORM_PC
+        g_pc_viewfinder = FALSE;
+#endif
         FS_LoadOverlay(MI_PROCESSOR_ARM9, FS_OVERLAY_ID(ds_protect));
 
         Main_SetVBlankIntrCB(NULL, NULL);
@@ -228,10 +232,14 @@ BOOL FieldMap_Init(OverlayManager *man, int *state) {
             ret = TRUE;
             fieldSystem->runningFieldMap = TRUE;
         }
+#ifndef PLATFORM_PC
+        // Without a DS card this began two tasks at each return to the map, and
+        // they never end: after some 60 battles no task was left, and it crashed.
         if (FieldMap_DSProtCardSpiCheck() == FALSE) {
             SysTask_CreateOnMainQueue(Task_AntipiracyMath, NULL, 1000);
             SysTask_CreateOnMainQueue(Task_AntipiracyMath, NULL, 1400);
         }
+#endif
         break;
     }
     (*state)++;

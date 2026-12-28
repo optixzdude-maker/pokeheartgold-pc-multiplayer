@@ -693,5 +693,9 @@ static int MailboxApp_PrintMailToBagResult(MailboxApp *app) {
     } else {
         MailboxApp_PrintMessage(app, 4);
     }
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return MailboxApp_WaitForText(app, TRUE, MAILBOX_STATE_RETURN_TO_MAIL_LIST);
+#else
     MailboxApp_WaitForText(app, TRUE, MAILBOX_STATE_RETURN_TO_MAIL_LIST);
+#endif
 }

@@ -769,10 +769,15 @@ static int PhotoAlbumApp_HandleGridInput(PhotoAlbumApp *app) {
     if (app->fadeRunning) {
         return PHOTO_ALBUM_STATE_GRID;
     }
+#ifdef PLATFORM_PC // the results were only left in the register
+    int state = PhotoAlbumApp_HandleGridTouch(app, &done);
+    return done ? state : PhotoAlbumApp_HandleGridKeys(app);
+#else
     PhotoAlbumApp_HandleGridTouch(app, &done);
     if (!done) {
         PhotoAlbumApp_HandleGridKeys(app);
     }
+#endif
 }
 
 // Handles a selection on the photo grid: 0-11 = photo, 12 = close, 13/14 = previous/next page.
@@ -828,7 +833,11 @@ static int PhotoAlbumApp_HandleGridTouch(PhotoAlbumApp *app, int *done) {
         PhotoAlbumApp_SetCursorPos(app, app->cursorX, app->cursorY, TRUE);
         PlaySE(SEQ_SE_DP_SELECT);
     }
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return PhotoAlbumApp_HandleGridSelection(app, (u8)hit);
+#else
     PhotoAlbumApp_HandleGridSelection(app, (u8)hit);
+#endif
 }
 
 static int PhotoAlbumApp_HandleGridKeys(PhotoAlbumApp *app) {
@@ -901,10 +910,15 @@ static int PhotoAlbumApp_HandleGridKeys(PhotoAlbumApp *app) {
 
 static int PhotoAlbumApp_HandleMoveInput(PhotoAlbumApp *app) {
     int done = 0;
+#ifdef PLATFORM_PC // the results were only left in the register
+    int state = PhotoAlbumApp_HandleMoveTouch(app, &done);
+    return done ? state : PhotoAlbumApp_HandleMoveKeys(app);
+#else
     PhotoAlbumApp_HandleMoveTouch(app, &done);
     if (!done) {
         PhotoAlbumApp_HandleMoveKeys(app);
     }
+#endif
 }
 
 static BOOL PhotoAlbumApp_RunMoveDone(PhotoAlbumApp *app) {
@@ -1002,7 +1016,11 @@ static int PhotoAlbumApp_HandleMoveTouch(PhotoAlbumApp *app, int *done) {
         PhotoAlbumApp_SetCursorPos(app, app->cursorX, app->cursorY, TRUE);
         PlaySE(SEQ_SE_DP_SELECT);
     }
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return PhotoAlbumApp_HandleMoveSelection(app, (u8)hit);
+#else
     PhotoAlbumApp_HandleMoveSelection(app, (u8)hit);
+#endif
 }
 
 static int PhotoAlbumApp_HandleMoveKeys(PhotoAlbumApp *app) {

@@ -42,6 +42,7 @@ static const char *const k_names[PC_AT_COUNT] = {
     [PC_AT_MAIL] = "MAIL",
     [PC_AT_RELEARNER] = "RELEARNER",
     [PC_AT_APRICORN] = "APRICORN",
+    [PC_AT_ALBUM] = "ALBUM",
     [PC_AT_UNOWN] = "UNOWN",
     [PC_AT_VOLTORB_FLIP] = "VOLTORB_FLIP",
     [PC_AT_CUTSCENE] = "CUTSCENE",
@@ -106,6 +107,10 @@ void pc_situation_page_now(int page) {
 void pc_situation_show(PcSituation situation) {
     s_app = situation;
     s_app_page = 0;
+}
+
+bool pc_situation_textbox(void) {
+    return s_field.textbox != 0;
 }
 
 void pc_situation_field(int menu, int textbox, int task) {

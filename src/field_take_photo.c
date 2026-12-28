@@ -26,6 +26,11 @@
 #include "field_overworld_restore.h"
 #include "field_warp_reset_suppress.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/one_screen.h"
+#include "platform_pc/wide_big.h"
+#endif
+
 typedef enum FieldViewPhotoTaskState {
     VIEW_PHOTO_STATE_INIT,
     VIEW_PHOTO_STATE_SELECT,
@@ -369,7 +374,12 @@ static BOOL FieldTask_DoViewPhoto(TaskManager *taskManager) {
         setCameraParam(fieldSystem->camera);
         TakePhoto_IterateMapObjectsDummy(fieldSystem, photo);
         TakePhoto_CullHiddenProps(fieldSystem, photo);
-        NNS_G3dGlbSetViewPort(4, 3, 252, 188);
+#ifdef PLATFORM_PC
+        if (pc_wide_big_on()) { // no black frame around the wide picture
+            NNS_G3dGlbSetViewPort(0, 0, 255, 191);
+        } else
+#endif
+            NNS_G3dGlbSetViewPort(4, 3, 252, 188);
         {
             u8 profileGender = PlayerProfile_GetTrainerGender(Save_PlayerData_GetProfile(FieldSystem_GetSaveData(fieldSystem)));
             TakePhoto_RestorePlayerSprite(fieldSystem->playerAvatar, photo->avatarStateBak, profileGender);
@@ -847,6 +857,16 @@ static void drawCameraGfx(BgConfig *bgConfig, enum HeapID heapID) {
     GfGfxLoader_GXLoadPal(NARC_graphic_camera_viewfinder, NARC_camera_viewfinder_camera_viewfinder_NCLR, GF_PAL_LOCATION_MAIN_BG, (enum GFPalSlotOffset)0, 0, heapID);
     GfGfxLoader_LoadCharData(NARC_graphic_camera_viewfinder, NARC_camera_viewfinder_camera_viewfinder_NCGR_lz, bgConfig, GF_BG_LYR_MAIN_2, 0, 0, TRUE, heapID);
     GfGfxLoader_LoadScrnData(NARC_graphic_camera_viewfinder, NARC_camera_viewfinder_camera_viewfinder_NSCR_lz, bgConfig, GF_BG_LYR_MAIN_2, 0, 0x600, TRUE, heapID);
+#ifdef PLATFORM_PC
+    if (pc_wide_big_on()) { // its corners are put at the edges of the wide picture
+        u16 blank = ((u16 *)GetBgTilemapBuffer(bgConfig, GF_BG_LYR_MAIN_2))[5 * 32 + 5];
+        FillBgTilemapRect(bgConfig, GF_BG_LYR_MAIN_2, blank, 0, 0, 5, 24, TILEMAP_FILL_OVWT_PAL);
+        FillBgTilemapRect(bgConfig, GF_BG_LYR_MAIN_2, blank, 27, 0, 5, 24, TILEMAP_FILL_OVWT_PAL);
+    }
+#endif
     BgCommitTilemapBufferToVram(bgConfig, GF_BG_LYR_MAIN_2);
     SetBgPriority(GF_BG_LYR_MAIN_2, 0);
+#ifdef PLATFORM_PC
+    g_pc_viewfinder = TRUE; // till the next map is loaded
+#endif
 }

@@ -120,14 +120,16 @@ void InitSystemForTheGame(void) {
     GX_Init();
     OS_InitTick();
     InitHeapSystem();
-    gSystem.mainTaskQueue = SysTaskQueue_PlacementNew(160, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(160), 4));
 #ifdef PLATFORM_PC
+    // Other players and visible wild Pokemon come on top of a map's own people.
+    gSystem.mainTaskQueue = SysTaskQueue_PlacementNew(320, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(320), 4));
     // On the DS, V-Blank interrupts fire during long loads (several real
     // frames) and drain these queues as they fill. On PC a load completes
     // before the next V-Blank, so more tasks wait at once: bigger queues.
     gSystem.vblankTaskQueue = SysTaskQueue_PlacementNew(256, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(256), 4));
     gSystem.vwaitTaskQueue = SysTaskQueue_PlacementNew(256, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(256), 4));
 #else
+    gSystem.mainTaskQueue = SysTaskQueue_PlacementNew(160, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(160), 4));
     gSystem.vblankTaskQueue = SysTaskQueue_PlacementNew(32, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(32), 4));
     gSystem.vwaitTaskQueue = SysTaskQueue_PlacementNew(32, OS_AllocFromArenaLo(OS_ARENA_MAIN, SysTaskQueue_GetArenaSize(32), 4));
 #endif

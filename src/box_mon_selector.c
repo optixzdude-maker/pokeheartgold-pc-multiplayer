@@ -284,6 +284,9 @@ enum BoxMonSelectorRunResult BoxMonSelector_Run(BoxMonSelector *selector) {
         return BOX_MON_SELECTOR_RUNNING;
     case BOX_MON_SELECTOR_STATE_IDLE:
         // BUG: returns no value in this state
+#ifdef PLATFORM_PC // a value left in the register on the DS
+        return BOX_MON_SELECTOR_RUNNING;
+#endif
         break;
     case BOX_MON_SELECTOR_STATE_REMOVE_INIT:
         BoxMonSelector_ShowRemovePrompt(selector);

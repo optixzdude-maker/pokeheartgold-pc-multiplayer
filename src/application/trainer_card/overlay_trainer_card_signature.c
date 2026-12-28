@@ -407,7 +407,11 @@ static void TrainerCardSignature_InitStrings(TrainerCardSignature *signature) {
     u32 countMask = 0xf0;
 
     for (i = 0, pen = (u8 *)signature, styleAndCount = signature->strokes[0].y + 8; i < TRAINER_CARD_SIGNATURE_PEN_COUNT; i++, pen += 4, styleAndCount += sizeof(TrainerCardSignatureStroke)) {
+#ifdef PLATFORM_PC
+        signature->penNames[i] = String_New(8, HEAP_ID_39); // a pointer is not 4 bytes long here
+#else
         ((TrainerCardSignature *)pen)->penNames[0] = String_New(8, HEAP_ID_39);
+#endif
         *styleAndCount &= ~countMask;
         ((TrainerCardSignature *)pen)->penPos[0].count = 0;
     }
@@ -942,6 +946,11 @@ static void TrainerCardSignature_PackCanvas(u8 *signature, const u8 *pixels) {
         if (bit == 8) {
             signature++;
             byteCount++;
+#ifdef PLATFORM_PC
+            if (i + 1 == 6144) {
+                break; // full: not one byte more
+            }
+#endif
             *signature = 0;
             bit = 0;
         }

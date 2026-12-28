@@ -1384,6 +1384,9 @@ BOOL EasyChatWordListView_StartFadeIn(EasyChatWordListView *wordList) {
     ToggleBgLayer(GF_BG_LYR_MAIN_2, GF_PLANE_TOGGLE_ON);
     wordList->fadeDone = 0;
     EasyChatBlendFade_StartAlpha(&wordList->fade, GX_BLEND_PLANEMASK_BG2, EC_BLEND_PLANEMASK_ALL, 0, 124, 12);
+#ifdef PLATFORM_PC // a value left in the register on the DS
+    return TRUE;
+#endif
 }
 
 BOOL EasyChatWordListView_UpdateFadeIn(EasyChatWordListView *wordList) {
