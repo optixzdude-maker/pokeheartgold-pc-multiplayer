@@ -397,6 +397,49 @@ extern const u32 gBattleEncounterFadeColors[];
 extern const s16 gBallThrowOffsets[][6][2];
 extern const u8 gBattleEncounterTerrains[];
 
+// By battler type: where a Pokemon stands, where it is before it slides in with the ground, and how its ball is thrown
+// and called back. The tables end with the types of a double battle.
+#ifdef PLATFORM_PC
+static int GetPlaceX(int battlerType) {
+    int x, y;
+    PcTriple_GetPicPosition(battlerType, &x, &y);
+    return x;
+}
+
+static int GetPlaceY(int battlerType) {
+    int x, y;
+    PcTriple_GetPicPosition(battlerType, &x, &y);
+    return y;
+}
+
+static int GetPlaceStartX(int battlerType) {
+    if (PcTriple_On() && battlerType >= BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+        return GetPlaceX(battlerType) + (battlerType & BATTLER_TYPE_IS_ENEMY ? -276 : 276);
+    }
+    return gBattlerPokepicPositions[0][battlerType][0];
+}
+
+static int GetBallKind(int battlerType) {
+    return battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_3 ? BALL_THROW_KIND_THIRD_PLAYER
+        : battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_3   ? BALL_THROW_KIND_THIRD_ENEMY
+                                                          : gOpponentBallKinds[battlerType];
+}
+
+static int GetRecallBallKind(int battlerType) {
+    return battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_3 ? BALL_THROW_KIND_THIRD_PLAYER_RECALL : gOpponentRecallBallKinds.kinds[battlerType];
+}
+
+// Taken by the other two places of the trainer; the game itself knows of one.
+#define IS_TAKEN_IN_TRIPLE(battleSystem, battlerId, slot) (BattleSystem_IsTriple(battleSystem) && BattleSystem_IsMonTaken(battleSystem, battlerId, slot))
+#else
+#define GetPlaceX(battlerType)      gBattlerSlideInTargetX[battlerType][0]
+#define GetPlaceY(battlerType)      gBattlerPokepicPositions[0][battlerType][1]
+#define GetPlaceStartX(battlerType) gBattlerPokepicPositions[0][battlerType][0]
+#define PcTriple_GetPicZ(battlerType) gBattlerPokepicPositions[0][battlerType][2]
+#define GetBallKind(battlerType)    gOpponentBallKinds[battlerType]
+#define IS_TAKEN_IN_TRIPLE(battleSystem, battlerId, slot) FALSE
+#endif
+
 // Task data of the command workers.
 typedef struct OpponentEncounterAnimWork {
     BattleSystem *battleSystem;
@@ -1119,7 +1162,8 @@ int TrainerAI_PostKOSwitchIn(BattleSystem *battleSystem, int battler) {
                 && ctx->selectedMonIndex[slot1] != i
                 && ctx->selectedMonIndex[slot2] != i
                 && i != ctx->aiSwitchedPartySlot[slot1]
-                && i != ctx->aiSwitchedPartySlot[slot2]) {
+                && i != ctx->aiSwitchedPartySlot[slot2]
+                && !IS_TAKEN_IN_TRIPLE(battleSystem, battler, i)) {
                 opponentType1 = GetBattlerVar(ctx, opponent, BMON_DATA_TYPE_1, NULL);
                 opponentType2 = GetBattlerVar(ctx, opponent, BMON_DATA_TYPE_2, NULL);
                 monType1 = GetMonData(mon, MON_DATA_TYPE_1, NULL);
@@ -1193,7 +1237,8 @@ int TrainerAI_PostKOSwitchIn(BattleSystem *battleSystem, int battler) {
             && ctx->selectedMonIndex[slot1] != i
             && ctx->selectedMonIndex[slot2] != i
             && i != ctx->aiSwitchedPartySlot[slot1]
-            && i != ctx->aiSwitchedPartySlot[slot2]) {
+            && i != ctx->aiSwitchedPartySlot[slot2]
+            && !IS_TAKEN_IN_TRIPLE(battleSystem, battler, i)) {
             for (j = 0; j < MAX_MON_MOVES; j++) {
                 move = GetMonData(mon, MON_DATA_MOVE1 + j, NULL);
                 moveType = TrainerAI_GetMoveType(battleSystem, ctx, mon, move);
@@ -1363,7 +1408,7 @@ void OpponentData_CreateBallData(BattleSystem *battleSystem, OpponentData *oppon
 
     if ((BattleSystem_GetBattleType(battleSystem) & (BATTLE_TYPE_SAFARI | BATTLE_TYPE_PAL_PARK)) == 0) {
         if ((opponentData->battlerType & BATTLER_TYPE_IS_ENEMY) == 0 || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TRAINER)) {
-            ballParams.kind = gOpponentBallKinds[opponentData->battlerType];
+            ballParams.kind = GetBallKind(opponentData->battlerType);
             ballParams.heapID = HEAP_ID_BATTLE;
             ballParams.mode = 4;
             ballParams.resTagOffset = opponentData->battlerId;
@@ -1987,7 +2032,7 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentDa
     NARC_ReadPokepicAnimScript(opponentData->pokepicAnimNarc, anim.scripts, packet->species, opponentData->battlerType);
 
     battlerType = opponentData->battlerType;
-    work->pokepic = opponentData->pokepic = BattleControllerOpponent_CreatePokepic(battleSystem, pokepicManager, &pokepicTemplate, gBattlerPokepicPositions[0][battlerType][0], gBattlerPokepicPositions[0][battlerType][1], gBattlerPokepicPositions[0][battlerType][2], height, anim.shadowHeight, anim.shadowXOffset, anim.shadowSize, opponentData->battlerId, anim.scripts, NULL);
+    work->pokepic = opponentData->pokepic = BattleControllerOpponent_CreatePokepic(battleSystem, pokepicManager, &pokepicTemplate, GetPlaceStartX(battlerType), GetPlaceY(battlerType), PcTriple_GetPicZ(battlerType), height, anim.shadowHeight, anim.shadowXOffset, anim.shadowSize, opponentData->battlerId, anim.scripts, NULL);
 
     if (work->facing == 2) {
         Pokepic_StartPaletteFade(work->pokepic, 8, 8, 0, 0);
@@ -1999,7 +2044,7 @@ static void OpponentData_PokemonEncounter(BattleSystem *battleSystem, OpponentDa
         Pokepic_SetAttr(work->pokepic, POKEPIC_Y, y - 136);
         work->target = y;
     } else {
-        work->target = gBattlerSlideInTargetX[opponentData->battlerType][0];
+        work->target = GetPlaceX(opponentData->battlerType);
     }
 
     work->battleSystem = battleSystem;
@@ -2208,8 +2253,16 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentDa
             isLink = TRUE;
         }
     }
-    x = gBattlerPokepicPositions[0][position][0];
-    y = gBattlerPokepicPositions[0][position][1];
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && work->facing == 0) { // three players; the enemies are one or two trainers as ever
+        x = GetPlaceStartX(position);
+        y = GetPlaceY(position);
+    } else
+#endif
+    {
+        x = gBattlerPokepicPositions[0][position][0];
+        y = gBattlerPokepicPositions[0][position][1];
+    }
     opponentData->managedSprite = BattleControllerOpponent_CreateTrainerSprite(battleSystem, position, packet->trainerClass, opponentData->battlerType, isLink, x, y);
     work->managedSprite = opponentData->managedSprite;
     if (work->facing == 0 && (BattleSystem_GetBattleType(battleSystem) == BATTLE_TYPE_NONE || BattleSystem_GetBattleType(battleSystem) == BATTLE_TYPE_SAFARI || BattleSystem_GetBattleType(battleSystem) == BATTLE_TYPE_ROAMER || BattleSystem_GetBattleType(battleSystem) == BATTLE_TYPE_PAL_PARK || BattleSystem_GetBattleType(battleSystem) == BATTLE_TYPE_TUTORIAL || BattleSystem_GetBattleType(battleSystem) == BATTLE_TYPE_BUG_CONTEST)) {
@@ -2225,6 +2278,11 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentDa
     } else {
         work->pokepic = NULL;
     }
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && work->facing == 0) {
+        work->targetX = GetPlaceX(position);
+    } else
+#endif
     work->targetX = gBattlerSlideInTargetX[position][0];
     work->battleSystem = battleSystem;
     work->command = packet->command;
@@ -2718,6 +2776,53 @@ static void OpponentData_PrintEncounterMessage(BattleSystem *battleSystem, Oppon
     SysTask_CreateOnMainQueue(Task_WaitBattleMessage, work, 0);
 }
 
+#ifdef PLATFORM_PC
+// "X sent out ..!" of a triple battle: the game's own texts name up to two Pokemon, so there are up to two of them.
+static int GetTripleSendOutMessages(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketFirstSendOutMessage *packet, BattleMessage msgs[2]) {
+    int places[3], allies[2];
+#define MON_PARAM(battler) ((battler) | (packet->selectedMonIndex[battler] << 8))
+    if (!(opponentData->battlerType & BATTLER_TYPE_IS_ENEMY)) {
+        int own = BattleSystem_GetNetworkId(battleSystem) * 2;
+        BattleSystem_GetAllies(battleSystem, own, allies);
+        msgs[0].id = msg_0197_00974; // {0} sent out {1}!
+        msgs[0].tag = 27;
+        msgs[0].param[0] = allies[0];
+        msgs[0].param[1] = MON_PARAM(allies[0]);
+        msgs[1].id = msg_0197_00977; // {0} sent out {1}! Go! {2}!
+        msgs[1].tag = 49;
+        msgs[1].param[0] = allies[1];
+        msgs[1].param[1] = MON_PARAM(allies[1]);
+        msgs[1].param[2] = MON_PARAM(own);
+        return 2;
+    }
+    int count = 0;
+    for (int trainer = BATTLER_ENEMY; trainer <= (pc_mp_coop_one_trainer() ? BATTLER_ENEMY : BATTLER_ENEMY2); trainer += 2) {
+        int mons = 0;
+        for (int i = trainer; i < BATTLER_MAX; i += 2) {
+            if (BattleSystem_IsSameParty(battleSystem, trainer, i) && !BattleSystem_IsPlaceEmpty(battleSystem, i)) {
+                places[mons++] = i;
+            }
+        }
+        BattleMessage *msg = &msgs[count++];
+        msg->id = mons == 1 ? msg_0197_00972 : msg_0197_00973; // {0} {1} sent out {2} (and {3})!
+        msg->tag = mons == 1 ? 50 : 57;
+        msg->param[0] = trainer;
+        msg->param[1] = trainer;
+        msg->param[2] = MON_PARAM(places[0]);
+        msg->param[3] = mons == 1 ? 0 : MON_PARAM(places[1]);
+        if (mons == 3) {
+            msg = &msgs[count++];
+            msg->id = msg_0197_00974;
+            msg->tag = 27;
+            msg->param[0] = trainer;
+            msg->param[1] = MON_PARAM(places[2]);
+        }
+    }
+#undef MON_PARAM
+    return count;
+}
+#endif
+
 static void OpponentData_PrintFirstSendOutMessage(BattleSystem *battleSystem, OpponentData *opponentData, BattleControllerPacketFirstSendOutMessage *packet) {
     BattleMessage msg;
     OpponentMessageWork *work;
@@ -2729,6 +2834,15 @@ static void OpponentData_PrintFirstSendOutMessage(BattleSystem *battleSystem, Op
     work->battleSystem = battleSystem;
     work->command = packet->command;
     work->battlerId = opponentData->battlerId;
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        BattleMessage msgs[2];
+        int count = GetTripleSendOutMessages(battleSystem, opponentData, packet, msgs);
+        work->printerId = BattleSystem_PrintBattleMessages(battleSystem, msgData, msgs, count, BattleSystem_GetTextFrameDelay(battleSystem));
+        SysTask_CreateOnMainQueue(Task_WaitBattleMessage, work, 0);
+        return;
+    }
+#endif
     work->printerId = BattleSystem_PrintBattleMessage(battleSystem, msgData, &msg, BattleSystem_GetTextFrameDelay(battleSystem));
     SysTask_CreateOnMainQueue(Task_WaitBattleMessage, work, 0);
 }
@@ -3191,7 +3305,9 @@ static void Task_PokemonSlideIn(SysTask *task, void *data) {
     case SLIDE_IN_STATE_INIT:
         work->delay = 0;
         work->battlerSprites = NULL;
-        if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
+        if (BattleSystem_IsTriple(work->battleSystem)) {
+            // no room for copies of the enemies beside three trainers, their balls and six health boxes
+        } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
             if (!(BattleSystem_GetBattleSpecial(work->battleSystem) & BATTLE_SPECIAL_RECORDED) && work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
                 work->battlerSprites = BattleAnimBattlerSprites_NewAll(work->battleSystem, HEAP_ID_BATTLE);
             }
@@ -3224,9 +3340,14 @@ static void Task_PokemonSlideIn(SysTask *task, void *data) {
             }
             work->delay = 0;
         }
+#ifdef PLATFORM_PC
+        if (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_3 && ++work->delay < 24) {
+            break;
+        }
+#endif
         pokepicManager = BattleSystem_GetPokepicManager(work->battleSystem);
         NARC_ReadPokepicAnimScript(work->opponentData->pokepicAnimNarc, scripts, work->species, work->battlerType);
-        work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, gBattlerSlideInTargetX[work->battlerType][0], gBattlerPokepicPositions[0][work->battlerType][1], gBattlerPokepicPositions[0][work->battlerType][2], work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
+        work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, GetPlaceX(work->battlerType), GetPlaceY(work->battlerType), PcTriple_GetPicZ(work->battlerType), work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEW, 0);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEH, 0);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_SHADOW_YADJ_REQ, 0);
@@ -3325,7 +3446,9 @@ static void Task_FollowMonSlideIn(SysTask *task, void *data) {
     case FOLLOW_SLIDE_IN_STATE_INIT:
         work->delay = 0;
         work->battlerSprites = NULL;
-        if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
+        if (BattleSystem_IsTriple(work->battleSystem)) {
+            // no room for copies of the enemies beside three trainers, their balls and six health boxes
+        } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_MULTI) {
             if (!(BattleSystem_GetBattleSpecial(work->battleSystem) & BATTLE_SPECIAL_RECORDED) && work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
                 work->battlerSprites = BattleAnimBattlerSprites_NewAll(work->battleSystem, HEAP_ID_BATTLE);
             }
@@ -3347,9 +3470,14 @@ static void Task_FollowMonSlideIn(SysTask *task, void *data) {
             }
             work->delay = 0;
         }
+#ifdef PLATFORM_PC
+        if (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_3 && ++work->delay < 24) {
+            break;
+        }
+#endif
         pokepicManager = BattleSystem_GetPokepicManager(work->battleSystem);
         NARC_ReadPokepicAnimScript(work->opponentData->pokepicAnimNarc, scripts, work->species, work->battlerType);
-        work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, gBattlerPokepicPositions[1][work->battlerType][0], gBattlerPokepicPositions[1][work->battlerType][1], gBattlerPokepicPositions[0][work->battlerType][2], work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
+        work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, gBattlerPokepicPositions[1][work->battlerType & BATTLER_TYPE_IS_ENEMY][0], gBattlerPokepicPositions[1][work->battlerType & BATTLER_TYPE_IS_ENEMY][1], PcTriple_GetPicZ(work->battlerType), work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEW, 0x100);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEH, 0x100);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_SHADOW_YADJ_REQ, 0);
@@ -3432,7 +3560,7 @@ static void Task_PokemonSendOut(SysTask *task, void *data) {
     state = work->state;
     switch (state) {
     case SEND_OUT_STATE_INIT:
-        ballParams.kind = gOpponentBallKinds[work->battlerType];
+        ballParams.kind = GetBallKind(work->battlerType);
         ballParams.heapID = HEAP_ID_BATTLE;
         ballParams.resTagOffset = work->battlerId;
         ballParams.ball = work->ball;
@@ -3449,7 +3577,7 @@ static void Task_PokemonSendOut(SysTask *task, void *data) {
         {
             PokepicManager *pokepicManager = BattleSystem_GetPokepicManager(work->battleSystem);
             NARC_ReadPokepicAnimScript(work->opponentData->pokepicAnimNarc, scripts, work->species, work->battlerType);
-            work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, gBattlerSlideInTargetX[work->battlerType][0], gBattlerPokepicPositions[0][work->battlerType][1], gBattlerPokepicPositions[0][work->battlerType][2], work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
+            work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, GetPlaceX(work->battlerType), GetPlaceY(work->battlerType), PcTriple_GetPicZ(work->battlerType), work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
         }
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEW, 0);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEH, 0);
@@ -3580,7 +3708,7 @@ static void Task_FollowMonSendOut(SysTask *task, void *data) {
     case FOLLOW_SEND_OUT_STATE_CREATE_POKEPIC: {
         PokepicManager *pokepicManager = BattleSystem_GetPokepicManager(work->battleSystem);
         NARC_ReadPokepicAnimScript(work->opponentData->pokepicAnimNarc, scripts, work->species, work->battlerType);
-        work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, gBattlerPokepicPositions[1][work->battlerType][0], gBattlerPokepicPositions[1][work->battlerType][1], gBattlerPokepicPositions[0][work->battlerType][2], work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
+        work->opponentData->pokepic = BattleControllerOpponent_CreatePokepic(work->battleSystem, pokepicManager, &work->pokepicTemplate, gBattlerPokepicPositions[1][work->battlerType & BATTLER_TYPE_IS_ENEMY][0], gBattlerPokepicPositions[1][work->battlerType & BATTLER_TYPE_IS_ENEMY][1], PcTriple_GetPicZ(work->battlerType), work->height, work->shadowHeight, work->shadowXOffset, work->shadowSize, work->battlerId, scripts, NULL);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEW, 0x100);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_AFFINEH, 0x100);
         Pokepic_SetAttr(work->opponentData->pokepic, POKEPIC_SHADOW_YADJ_REQ, 0);
@@ -3687,7 +3815,7 @@ static void Task_RecallPokemon(SysTask *task, void *data) {
     case RECALL_STATE_CREATE_BALL: {
         int battlerType = work->battlerType;
         if (battlerType & BATTLER_TYPE_IS_ENEMY) {
-            enemyBallParams.kind = gOpponentBallKinds[battlerType];
+            enemyBallParams.kind = GetBallKind(battlerType);
             enemyBallParams.heapID = HEAP_ID_BATTLE;
             enemyBallParams.mode = 5;
             enemyBallParams.resTagOffset = work->battlerId;
@@ -3698,8 +3826,12 @@ static void Task_RecallPokemon(SysTask *task, void *data) {
             enemyBallParams.keepSubSurface = 0;
             work->ballData = BallThrow_New(&enemyBallParams);
         } else {
+#ifdef PLATFORM_PC
+            playerBallParams.kind = GetRecallBallKind(battlerType);
+#else
             ballKinds = gOpponentRecallBallKinds;
             playerBallParams.kind = ballKinds.kinds[battlerType];
+#endif
             playerBallParams.heapID = HEAP_ID_BATTLE;
             playerBallParams.mode = 5;
             playerBallParams.resTagOffset = work->battlerId;
@@ -3716,11 +3848,17 @@ static void Task_RecallPokemon(SysTask *task, void *data) {
         case BATTLER_TYPE_SOLO_PLAYER:
         case BATTLER_TYPE_PLAYER_SIDE_SLOT_1:
         case BATTLER_TYPE_PLAYER_SIDE_SLOT_2:
+#ifdef PLATFORM_PC
+        case BATTLER_TYPE_PLAYER_SIDE_SLOT_3:
+#endif
             PlaySE_SetPan(SEQ_SE_DP_BOWA2, -117);
             break;
         case BATTLER_TYPE_SOLO_ENEMY:
         case BATTLER_TYPE_ENEMY_SIDE_SLOT_1:
         case BATTLER_TYPE_ENEMY_SIDE_SLOT_2:
+#ifdef PLATFORM_PC
+        case BATTLER_TYPE_ENEMY_SIDE_SLOT_3:
+#endif
             PlaySE_SetPan(SEQ_SE_DP_BOWA2, 117);
             break;
         }
@@ -3902,6 +4040,11 @@ static void Task_TrainerEncounter(SysTask *task, void *data) {
                 }
             }
             ManagedSprite_GetPositionXY(work->terrain->sprite, &x1, &y1);
+#ifdef PLATFORM_PC
+            if (PcTriple_On()) {
+                ManagedSprite_SetPositionXY(work->managedSprite, x1 + work->targetX - 64, y2); // with the ground
+            } else
+#endif
             if (work->battlerType == BATTLER_TYPE_SOLO_PLAYER || (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1 && (battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_FRONTIER) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_TAG) || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_LINK)))) {
                 ManagedSprite_SetPositionXY(work->managedSprite, x1, y2);
             } else if (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
@@ -4004,7 +4147,19 @@ static void Task_ThrowPokeball(SysTask *task, void *data) {
                 BallThrow_SetDrawFlag(work->opponentData->ballData, TRUE);
                 BallThrow_SetMode(work->opponentData->ballData, 0);
 #ifdef PLATFORM_PC
-                if (pc_mp_coop_one_trainer() && !BattleSystem_IsPlaceEmpty(work->battleSystem, BattleSystem_GetBattlerIdPartner(work->battleSystem, work->battlerId))) {
+                if (BattleSystem_IsTriple(work->battleSystem)) { // the balls of all places of this trainer, one after another
+                    int allies[2];
+                    int count = BattleSystem_GetAllies(work->battleSystem, work->battlerId, allies);
+                    int delay = 0;
+                    for (int i = 0; i < count; i++) {
+                        if (BattleSystem_IsSameParty(work->battleSystem, work->battlerId, allies[i]) && !BattleSystem_IsPlaceEmpty(work->battleSystem, allies[i])) {
+                            BallThrow *ballData = BattleSystem_GetOpponentData(work->battleSystem, allies[i])->ballData;
+                            BallThrow_SetDrawFlag(ballData, TRUE);
+                            BallThrow_SetMode(ballData, 0);
+                            BallThrow_SetDelay(ballData, delay += 12);
+                        }
+                    }
+                } else if (pc_mp_coop_one_trainer() && !BattleSystem_IsPlaceEmpty(work->battleSystem, BattleSystem_GetBattlerIdPartner(work->battleSystem, work->battlerId))) {
                     battleType = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES;
                 }
 #endif
@@ -4032,6 +4187,12 @@ static void Task_ThrowPokeball(SysTask *task, void *data) {
         }
         break;
     case THROW_BALL_STATE_PLAYER_SLIDE_OUT:
+#ifdef PLATFORM_PC
+        // The first of three players stands near the edge: throw first, or they are gone with the ball still in hand.
+        if (BattleSystem_IsTriple(work->battleSystem) && work->opponentData->ballData && ManagedSprite_GetAnimationFrame(work->opponentData->managedSprite) < 2 && BallThrow_GetMode(work->opponentData->ballData) != 0) {
+            break;
+        }
+#endif
         ManagedSprite_OffsetPositionXY(work->opponentData->managedSprite, -5, 0);
         ManagedSprite_GetPositionXY(work->opponentData->managedSprite, &x, &y);
         if (work->opponentData->ballData) {
@@ -4052,6 +4213,11 @@ static void Task_ThrowPokeball(SysTask *task, void *data) {
                 }
             }
         }
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(work->battleSystem) && work->opponentData->ballData && BallThrow_GetMode(work->opponentData->ballData) != 0) {
+            break;
+        }
+#endif
         if (x <= -40) {
             SpriteManager *mgr = BattleSystem_GetSpriteManager(work->battleSystem);
             Sprite_DeleteAndFreeResources(work->opponentData->managedSprite);
@@ -4779,7 +4945,7 @@ static void Task_PlayerSelectTarget(SysTask *task, void *data) {
 static void Task_AISelectTarget(SysTask *task, void *data) {
     OpponentSelectTargetWork *work = data;
     int input = BattleContext_Get(work->battleSystem, BattleSystem_GetBattleContext(work->battleSystem), 11, work->battlerId) + 1;
-    GF_ASSERT(input < 5);
+    GF_ASSERT(input <= BATTLER_MAX);
     BattleController_ReplyTargetSelection(work->battleSystem, work->battlerId, input);
     BattleController_EmitCommandComplete(work->battleSystem, work->battlerId, work->command);
     Heap_Free(work);
@@ -5499,7 +5665,7 @@ static void Task_AIShowMonList(SysTask *task, void *data) {
             party = BattleSystem_GetParty(work->battleSystem, work->battlerId);
             for (i = 0; i < Party_GetCount(party); i++) {
                 Pokemon *mon = BattleSystem_GetPartyMon(work->battleSystem, work->battlerId, i);
-                if (GetMonData(mon, MON_DATA_HP, NULL) != 0 && i != work->selectedMonIndex[battlerId] && i != work->selectedMonIndex[partner]) {
+                if (GetMonData(mon, MON_DATA_HP, NULL) != 0 && i != work->selectedMonIndex[battlerId] && i != work->selectedMonIndex[partner] && !IS_TAKEN_IN_TRIPLE(work->battleSystem, battlerId, i)) {
                     break;
                 }
             }
@@ -6079,7 +6245,7 @@ static void Task_PrintSelectionMessage(SysTask *task, void *data) {
         MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, 0xA0);                                                   \
     } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_DOUBLES) {                                  \
         dest = PaletteData_GetUnfadedBuf(palette, PLTTBUF_MAIN_OBJ);                                                    \
-        MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, 0xE0);                                                   \
+        MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, BattleSystem_IsTriple(work->battleSystem) ? 0x100 : 0xE0); \
     } else if (BattleSystem_GetBattleType(work->battleSystem) & BATTLE_TYPE_TRAINER) {                                  \
         dest = PaletteData_GetUnfadedBuf(palette, PLTTBUF_MAIN_OBJ);                                                    \
         MIi_CpuCopy16(BattleSystem_GetObjPaletteBackup(work->battleSystem), dest, 0xA0);                                                   \
@@ -6285,6 +6451,9 @@ static void Task_ShowPartyGauge(SysTask *task, void *data) {
             show = 1;
             switch (work->battlerType) {
             case BATTLER_TYPE_ENEMY_SIDE_SLOT_1:
+#ifdef PLATFORM_PC
+            case BATTLER_TYPE_ENEMY_SIDE_SLOT_3: // the same trainer
+#endif
                 variant = 0;
                 break;
             case BATTLER_TYPE_ENEMY_SIDE_SLOT_2:

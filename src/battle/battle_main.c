@@ -274,6 +274,9 @@ void Battle_BattleInit(OverlayManager *manager) {
     int colorIndex;
     u32 gender;
 
+#ifdef PLATFORM_PC
+    PcTriple_Set(BattleSystem_IsTriple(battleSystem));
+#endif
     paletteSize = GetMainBgPlttSize();
     MIi_CpuClear16(0, GetMainBgPlttAddr(), paletteSize);
     paletteSize = GetSubBgPlttSize();
@@ -326,6 +329,11 @@ void Battle_BattleInit(OverlayManager *manager) {
 
     battleSystem->pokepicManager = PokepicManager_Create(HEAP_ID_BATTLE);
     PokepicManager_SetPlttBaseAddrAndSize(battleSystem->pokepicManager, 0, 192);
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        PokepicManager_MakeRoomForSix(battleSystem->pokepicManager);
+    }
+#endif
     BattleSystem_HpBar_Init(battleSystem);
     Battle_ReserveTexAndPlttVram();
     battleSystem->animSystem = BattleAnimSystem_New(HEAP_ID_BATTLE);
@@ -337,7 +345,7 @@ void Battle_BattleInit(OverlayManager *manager) {
     battleSystem->msgFormat = MessageFormat_New(HEAP_ID_BATTLE);
     battleSystem->msgBuffer = String_New(320, HEAP_ID_BATTLE);
     MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_BG), battleSystem->bgPaletteBackup, 224);
-    MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_OBJ), battleSystem->objPaletteBackup, 224);
+    MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_OBJ), battleSystem->objPaletteBackup, sizeof(battleSystem->objPaletteBackup));
     colorIndex = BattleSystem_GetBgTimeOfDay(battleSystem);
     PaletteData_FillPaletteInBuffer(battleSystem->palette, PLTTBUF_MAIN_BG, PLTTSEL_BOTH, gBattleBgFillColors[battleSystem->backgroundId][colorIndex], 0, 112);
     PaletteData_FillPaletteInBuffer(battleSystem->palette, PLTTBUF_MAIN_BG, PLTTSEL_BOTH, gBattleBgFillColors[battleSystem->backgroundId][colorIndex], 192, 256);
@@ -353,8 +361,8 @@ void Battle_BattleInit(OverlayManager *manager) {
     battleSystem->bgScrollY = -51;
     BattleSystem_SetupTextFlags(battleSystem);
     BagCursor_Battle_Init(BattleSystem_GetBagCursor(battleSystem));
-    battleSystem->pokepicAnimManager = PokepicAnimManager_New(HEAP_ID_BATTLE, 4, FALSE);
-    battleSystem->cellTransferState = CreateCellTransferStateManager(4, HEAP_ID_BATTLE);
+    battleSystem->pokepicAnimManager = PokepicAnimManager_New(HEAP_ID_BATTLE, BATTLER_MAX, FALSE);
+    battleSystem->cellTransferState = CreateCellTransferStateManager(BATTLER_MAX, HEAP_ID_BATTLE);
     if (battleSystem->battleSpecial & BATTLE_SPECIAL_RECORDING) {
         for (i = 0; i < BATTLER_MAX; i++) {
             battleSystem->chatotVoiceParam[i] = setup->chatotVoiceParam[i];
@@ -568,6 +576,9 @@ void Battle_BattleExit(OverlayManager *man) {
     if (battleSystem->recordingStopTask) {
         BattleRecordingStop_DestroyTask(battleSystem->recordingStopTask);
     }
+#ifdef PLATFORM_PC
+    PcTriple_Set(FALSE);
+#endif
     Heap_Free(battleSystem);
     UnloadOverlayByID(FS_OVERLAY_ID(OVY_6));
     UnloadOverlayByID(FS_OVERLAY_ID(OVY_7));
@@ -1086,8 +1097,13 @@ static void Battle_Delete3DVramMan(GF3DVramMan *vramMan) {
 }
 
 static void Battle_ReserveTexAndPlttVram(void) {
+#ifdef PLATFORM_PC
+    u32 tex = NNS_GfdDefaultFuncAllocTexVram(PcTriple_On() ? POKEPICS_SIX_CHAR_SIZE : 0x8000, FALSE, 0);
+    u32 pltt = NNS_GfdDefaultFuncAllocPlttVram(PcTriple_On() ? POKEPICS_SIX_PLTT_SIZE : 0xC0, FALSE, 0);
+#else
     u32 tex = NNS_GfdDefaultFuncAllocTexVram(0x8000, FALSE, 0);
     u32 pltt = NNS_GfdDefaultFuncAllocPlttVram(0xC0, FALSE, 0);
+#endif
     GF_ASSERT(tex != 0);
     GF_ASSERT(pltt != 0);
     ParticleSystem_ZeroAll();

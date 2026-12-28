@@ -34,6 +34,13 @@ BOOL BattleSystem_SharesParty(BattleSystem *battleSystem, int battlerId);
 BOOL BattleSystem_IsMonTaken(BattleSystem *battleSystem, int battlerId, int partySlot);
 // TRUE if nobody has stood here since the battle began: the trainer has fewer Pokemon than places.
 BOOL BattleSystem_IsPlaceEmpty(BattleSystem *battleSystem, int battlerId);
+// platform_pc/triples.c: the same as BattleSystem_IsTriple for code that has no BattleSystem, from the start of the
+// battle to its exit.
+void PcTriple_Set(BOOL on);
+BOOL PcTriple_On(void);
+// The middle of a Pokemon's picture, without its own height, in single, double and triple battles.
+void PcTriple_GetPicPosition(int battlerType, int *x, int *y);
+int PcTriple_GetPicZ(int battlerType);
 #else
 #define BattleSystem_IsTriple(battleSystem)               FALSE
 #define BattleSystem_SharesParty(battleSystem, battlerId) FALSE
@@ -167,6 +174,9 @@ BOOL BattleSystem_CheckMonCaught(BattleSystem *battleSystem, int battlerId);
 void BattleSystem_SetDefaultBlend(void);
 u8 BattleSystem_PrintTrainerMessage(BattleSystem *battleSystem, int trainerId, int battlerId, int msgType, int delay);
 u32 BattleSystem_PrintBattleMessage(BattleSystem *battleSystem, MsgData *data, BattleMessage *msg, u8 delay);
+#ifdef PLATFORM_PC
+u32 BattleSystem_PrintBattleMessages(BattleSystem *battleSystem, MsgData *data, BattleMessage *msgs, int count, u8 delay);
+#endif
 u32 BattleSystem_PrintMessageToWindow(BattleSystem *battleSystem, Window *window, MsgData *data, BattleMessage *msg, int x, int y, int flag, int width, int delay);
 
 #endif

@@ -271,7 +271,14 @@ static const u8 (*sSpindaSpotsCoordsPtrs[4])[2] = {
     sSpindaSpot4Coords,
 };
 
-static const int sPokepicUVParams[4][2][4] = {
+#ifdef PLATFORM_PC
+#define PIC_COUNT(pokepicManager) ((pokepicManager)->count)
+#else
+#define PIC_COUNT(pokepicManager) 4
+#endif
+#define SHADOW_PLTT(pokepicManager, palSlot) (PIC_COUNT(pokepicManager) - 1 + (palSlot)) // after those of the pictures
+
+static const int sPokepicUVParams[POKEPICS_MAX][2][4] = {
     {
      { 0x00, 0x00, 0x50, 0x50 },
      { 0x50, 0x00, 0xA0, 0x50 },
@@ -288,6 +295,16 @@ static const int sPokepicUVParams[4][2][4] = {
      { 0xA0, 0x00, 0xF0, 0x50 },
      { 0xA0, 0x50, 0xF0, 0xA0 },
      },
+#ifdef PLATFORM_PC // below the others, in a texture twice as high
+    {
+     { 0x00, 0x140, 0x50, 0x190 },
+     { 0x50, 0x140, 0xA0, 0x190 },
+     },
+    {
+     { 0x00, 0x190, 0x50, 0x1E0 },
+     { 0x50, 0x190, 0xA0, 0x1E0 },
+     },
+#endif
 };
 
 static const int sPokepicShadowUVParams[4][4] = {
@@ -311,7 +328,7 @@ PokepicManager *PokepicManager_Create(enum HeapID heapID) {
     MI_CpuClearFast(ret->plttRawData, 4);
     ret->plttRawDataUnfaded = Heap_Alloc(heapID, 0xC0);
     MI_CpuClearFast(ret->plttRawDataUnfaded, 4);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < POKEPICS_MAX; ++i) {
         MI_CpuClearFast(&ret->pics[i], sizeof(Pokepic));
     }
     NNS_G2dSetupSoftwareSpriteCamera();
@@ -337,8 +354,30 @@ PokepicManager *PokepicManager_Create(enum HeapID heapID) {
     Heap_Free(pNcgrFile);
     ret->needLoadImage = 1;
     ret->needLoadPltt = 1;
+#ifdef PLATFORM_PC
+    ret->count = 4;
+#endif
     return ret;
 }
+
+#ifdef PLATFORM_PC
+void PokepicManager_MakeRoomForSix(PokepicManager *pokepicManager) {
+    u8 *old = pokepicManager->charRawData;
+    pokepicManager->charRawData = Heap_Alloc(pokepicManager->heapID, POKEPICS_SIX_CHAR_SIZE);
+    MI_CpuCopy8(old, pokepicManager->charRawData, 0x8000);
+    MI_CpuFill8(pokepicManager->charRawData + 0x8000, old[0], POKEPICS_SIX_CHAR_SIZE - 0x8000);
+    Heap_Free(old);
+    Heap_Free(pokepicManager->plttRawData);
+    Heap_Free(pokepicManager->plttRawDataUnfaded);
+    pokepicManager->plttRawData = Heap_Alloc(pokepicManager->heapID, POKEPICS_SIX_PLTT_SIZE);
+    pokepicManager->plttRawDataUnfaded = Heap_Alloc(pokepicManager->heapID, POKEPICS_SIX_PLTT_SIZE);
+    MI_CpuClear8(pokepicManager->plttRawData, POKEPICS_SIX_PLTT_SIZE);
+    MI_CpuClear8(pokepicManager->plttRawDataUnfaded, POKEPICS_SIX_PLTT_SIZE);
+    pokepicManager->charSize = POKEPICS_SIX_CHAR_SIZE;
+    pokepicManager->plttSize = POKEPICS_SIX_PLTT_SIZE;
+    pokepicManager->count = POKEPICS_MAX;
+}
+#endif
 
 void PokepicManager_DrawAll(PokepicManager *pokepicManager) {
     int i;
@@ -354,7 +393,7 @@ void PokepicManager_DrawAll(PokepicManager *pokepicManager) {
     NNS_G3dGeFlushBuffer();
     G3_PushMtx();
     G3_TexImageParam(pokepicManager->imageProxy.attr.fmt, GX_TEXGEN_TEXCOORD, pokepicManager->imageProxy.attr.sizeS, pokepicManager->imageProxy.attr.sizeT, GX_TEXREPEAT_NONE, GX_TEXFLIP_NONE, pokepicManager->imageProxy.attr.plttUse, pokepicManager->charBaseAddr);
-    for (i = 0; i < 4; ++i) {
+    for (i = 0; i < PIC_COUNT(pokepicManager); ++i) {
         if (pokepicManager->pics[i].active && !pokepicManager->pics[i].drawParam.hasVanished && !pokepicManager->pics[i].drawParam.dontDraw) {
             if (pokepicManager->pics[i].callback != NULL) {
                 pokepicManager->pics[i].callback(&pokepicManager->pics[i], &pokepicManager->pics[i].drawParam);
@@ -410,7 +449,7 @@ void PokepicManager_DrawAll(PokepicManager *pokepicManager) {
                 if (pokepicManager->needG3Identity != TRUE) {
                     G3_Identity();
                 }
-                G3_TexPlttBase(pokepicManager->plttBaseAddr + 0x20 * (3 + pokepicManager->pics[i].shadow.palSlot), pokepicManager->imageProxy.attr.fmt);
+                G3_TexPlttBase(pokepicManager->plttBaseAddr + 0x20 * SHADOW_PLTT(pokepicManager, pokepicManager->pics[i].shadow.palSlot), pokepicManager->imageProxy.attr.fmt);
                 if (pokepicManager->pics[i].shadow.isAffine) {
                     width = (64 * pokepicManager->pics[i].drawParam.affineWidth) >> 8;
                     height = (16 * pokepicManager->pics[i].drawParam.affineHeight) >> 8;
@@ -476,12 +515,12 @@ BOOL Pokepic_IsAnimFinished(Pokepic *pokepic) {
 
 Pokepic *PokepicManager_CreatePokepic(PokepicManager *pokepicManager, PokepicTemplate *template, int x, int y, int z, int polygonId, PokepicAnimScript *animScript, PokepicCallback callback) {
     int i;
-    for (i = 0; i < 4; ++i) {
+    for (i = 0; i < PIC_COUNT(pokepicManager); ++i) {
         if (!pokepicManager->pics[i].active) {
             break;
         }
     }
-    GF_ASSERT(i != 4);
+    GF_ASSERT(i != PIC_COUNT(pokepicManager));
     return PokepicManager_CreatePokepicAt(pokepicManager, template, x, y, z, polygonId, i, animScript, callback);
 }
 
@@ -523,7 +562,7 @@ void Pokepic_Delete(Pokepic *pokepic) {
 }
 
 void PokepicManager_DeleteAllPics(PokepicManager *pokepicManager) {
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < PIC_COUNT(pokepicManager); ++i) {
         Pokepic_Delete(&pokepicManager->pics[i]);
     }
 }
@@ -948,7 +987,7 @@ void Pokepic_StartPaletteFade(Pokepic *pokepic, int start, int end, int framesPe
 }
 
 void Pokepic_StartPaletteFadeAll(PokepicManager *pokepicManager, int start, int end, int framesPer, int targetColor) {
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < PIC_COUNT(pokepicManager); ++i) {
         if (pokepicManager->pics[i].active) {
             pokepicManager->pics[i].drawParam.fadeActive = TRUE;
             pokepicManager->pics[i].drawParam.fadeCur = start;
@@ -1086,6 +1125,11 @@ void PokepicManager_HandleLoadImgAndOrPltt(PokepicManager *pokepicManager) {
         pokepicManager->charData.szByte = pokepicManager->charSize;
         pokepicManager->charData.pRawData = pokepicManager->charRawData;
         NNS_G2dLoadImage2DMapping(&pokepicManager->charData, pokepicManager->charBaseAddr, NNS_G2D_VRAM_TYPE_3DMAIN, &pokepicManager->imageProxy);
+#ifdef PLATFORM_PC
+        if (pokepicManager->count > 4) {
+            pokepicManager->imageProxy.attr.sizeT = GX_TEXSIZE_T512;
+        }
+#endif
     }
     if (pokepicManager->needLoadPltt) {
         pokepicManager->needLoadPltt = FALSE;
@@ -1121,7 +1165,7 @@ static void PokepicManager_BufferCharData(PokepicManager *pokepicManager) {
     u8 *pRawCharData;
     void *ncgrFile;
     u8 needCharUpdate = FALSE;
-    for (i = 0; i < 4; ++i) {
+    for (i = 0; i < PIC_COUNT(pokepicManager); ++i) {
         if (pokepicManager->pics[i].active && pokepicManager->pics[i].needReloadChar) {
             pokepicManager->pics[i].needReloadChar = FALSE;
             needCharUpdate = TRUE;
@@ -1223,7 +1267,7 @@ static void PokepicManager_BufferPlttData(PokepicManager *pokepicManager) {
     void *nclrFile;
     u8 needPlttUpdate = FALSE;
 
-    for (i = 0; i < 4; ++i) {
+    for (i = 0; i < PIC_COUNT(pokepicManager); ++i) {
         if (pokepicManager->pics[i].active && pokepicManager->pics[i].needReloadPltt) {
             pokepicManager->pics[i].needReloadPltt = FALSE;
             needPlttUpdate = TRUE;
@@ -1241,8 +1285,8 @@ static void PokepicManager_BufferPlttData(PokepicManager *pokepicManager) {
                 NNS_G2dGetUnpackedPaletteData(nclrFile, &plttData);
                 src = plttData->pRawData;
                 for (j = 0; j < 16; ++j) {
-                    pokepicManager->plttRawData[j + 16 * (3 + pokepicManager->pics[i].shadow.palSlot)] = src[j];
-                    pokepicManager->plttRawDataUnfaded[j + 16 * (3 + pokepicManager->pics[i].shadow.palSlot)] = src[j];
+                    pokepicManager->plttRawData[j + 16 * SHADOW_PLTT(pokepicManager, pokepicManager->pics[i].shadow.palSlot)] = src[j];
+                    pokepicManager->plttRawDataUnfaded[j + 16 * SHADOW_PLTT(pokepicManager, pokepicManager->pics[i].shadow.palSlot)] = src[j];
                 }
                 Heap_Free(nclrFile);
             }
@@ -1253,7 +1297,7 @@ static void PokepicManager_BufferPlttData(PokepicManager *pokepicManager) {
                 pokepicManager->pics[i].drawParam.fadeDelayCounter = pokepicManager->pics[i].drawParam.fadeDelayLength;
                 BlendPalette(pokepicManager->plttRawDataUnfaded + 16 * i, pokepicManager->plttRawData + 16 * i, 16, pokepicManager->pics[i].drawParam.fadeCur, pokepicManager->pics[i].drawParam.fadeTargetColor);
                 if (pokepicManager->pics[i].shadow.palSlot != 0) {
-                    BlendPalette(pokepicManager->plttRawDataUnfaded + 16 * (3 + pokepicManager->pics[i].shadow.palSlot), pokepicManager->plttRawData + 16 * (3 + pokepicManager->pics[i].shadow.palSlot), 16, pokepicManager->pics[i].drawParam.fadeCur, pokepicManager->pics[i].drawParam.fadeTargetColor);
+                    BlendPalette(pokepicManager->plttRawDataUnfaded + 16 * SHADOW_PLTT(pokepicManager, pokepicManager->pics[i].shadow.palSlot), pokepicManager->plttRawData + 16 * SHADOW_PLTT(pokepicManager, pokepicManager->pics[i].shadow.palSlot), 16, pokepicManager->pics[i].drawParam.fadeCur, pokepicManager->pics[i].drawParam.fadeTargetColor);
                 }
                 if (pokepicManager->pics[i].drawParam.fadeCur == pokepicManager->pics[i].drawParam.fadeEnd) {
                     pokepicManager->pics[i].drawParam.fadeActive = FALSE;

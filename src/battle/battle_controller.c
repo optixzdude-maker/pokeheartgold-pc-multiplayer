@@ -29,6 +29,19 @@
 
 static void BattleController_InitBallGaugePacket(BattleSystem *battleSystem, BattleContext *ctx, BattleControllerPacketBallGauge *packet, int command, int battlerId);
 
+#ifdef PLATFORM_PC
+// One trainer against two or three players stands there once, and the first of two against three also has the third place.
+static BOOL HasTrainerElsewhere(BattleSystem *battleSystem, int battlerId) {
+    int battlerType = BattleSystem_GetBattlerType(battleSystem, battlerId);
+    return battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_3 || (battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_2 && pc_mp_coop_one_trainer());
+}
+
+// They go through a link with one byte for their size.
+_Static_assert(sizeof(BattleControllerPacketPokemonSendOut) <= 255 && sizeof(BattleControllerPacketFaintAnimation) <= 255 && sizeof(MoveAnimData) <= 255
+        && sizeof(BattleControllerPacketSelectItem) <= 255 && sizeof(BattleControllerPacketShowMonList) <= 255 && sizeof(BattleControllerPacketSelectTarget) <= 255,
+    "too large for a triple battle");
+#endif
+
 void BattleController_SendData(BattleSystem *battleSystem, enum BattleControllerPacketKind direction, int battlerId, const u8 *data, u8 size) {
     u8 *buffer;
     u16 *writePos;
@@ -360,8 +373,7 @@ void BattleController_EmitDeletePokemon(BattleSystem *battleSystem, int battlerI
 
 void BattleController_EmitTrainerEncounter(BattleSystem *battleSystem, int battlerId) {
 #ifdef PLATFORM_PC
-    // One trainer against two players stands there once.
-    if (pc_mp_coop_one_trainer() && BattleSystem_GetBattlerType(battleSystem, battlerId) == BATTLER_TYPE_ENEMY_SIDE_SLOT_2) {
+    if (HasTrainerElsewhere(battleSystem, battlerId)) {
         return;
     }
 #endif
@@ -375,8 +387,7 @@ void BattleController_EmitTrainerEncounter(BattleSystem *battleSystem, int battl
 
 void BattleController_EmitThrowPokeball(BattleSystem *battleSystem, int battlerId, u32 throwType) {
 #ifdef PLATFORM_PC
-    // One trainer against two players stands there once.
-    if (pc_mp_coop_one_trainer() && BattleSystem_GetBattlerType(battleSystem, battlerId) == BATTLER_TYPE_ENEMY_SIDE_SLOT_2) {
+    if (HasTrainerElsewhere(battleSystem, battlerId)) {
         return;
     }
 #endif
@@ -390,8 +401,7 @@ void BattleController_EmitThrowPokeball(BattleSystem *battleSystem, int battlerI
 
 void BattleController_EmitTrainerSlideOut(BattleSystem *battleSystem, int battlerId) {
 #ifdef PLATFORM_PC
-    // One trainer against two players stands there once.
-    if (pc_mp_coop_one_trainer() && BattleSystem_GetBattlerType(battleSystem, battlerId) == BATTLER_TYPE_ENEMY_SIDE_SLOT_2) {
+    if (HasTrainerElsewhere(battleSystem, battlerId)) {
         return;
     }
 #endif
@@ -401,8 +411,7 @@ void BattleController_EmitTrainerSlideOut(BattleSystem *battleSystem, int battle
 
 void BattleController_EmitTrainerSlideIn(BattleSystem *battleSystem, int battlerId, u32 index) {
 #ifdef PLATFORM_PC
-    // One trainer against two players stands there once.
-    if (pc_mp_coop_one_trainer() && BattleSystem_GetBattlerType(battleSystem, battlerId) == BATTLER_TYPE_ENEMY_SIDE_SLOT_2) {
+    if (HasTrainerElsewhere(battleSystem, battlerId)) {
         return;
     }
 #endif
@@ -514,6 +523,9 @@ void BattleController_EmitSelectCommand(BattleSystem *battleSystem, BattleContex
     }
 
     if (((battleType & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI) && !BattleSystem_SharesParty(battleSystem, BattleSystem_GetOpponentBattler(battleSystem, battlerId, 2)))
+#ifdef PLATFORM_PC
+        || (BattleSystem_IsTriple(battleSystem) && !pc_mp_coop_one_trainer()) // the first of two trainers has two places
+#endif
         || (battleType & BATTLE_TYPE_TAG)
         || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI)
         || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI | BATTLE_TYPE_FRONTIER)) {
@@ -921,8 +933,7 @@ void BattleController_EmitHealthbarStatus(BattleSystem *battleSystem, int battle
 
 void BattleController_EmitPrintTrainerMessage(BattleSystem *battleSystem, int battlerId, int msg) {
 #ifdef PLATFORM_PC
-    // One trainer against two players stands there once.
-    if (pc_mp_coop_one_trainer() && BattleSystem_GetBattlerType(battleSystem, battlerId) == BATTLER_TYPE_ENEMY_SIDE_SLOT_2) {
+    if (HasTrainerElsewhere(battleSystem, battlerId)) {
         return;
     }
 #endif
@@ -1442,6 +1453,24 @@ static void BattleController_InitBallGaugePacket(BattleSystem *battleSystem, Bat
     MI_CpuClearFast(packet, sizeof(BattleControllerPacketBallGauge));
     battleType = BattleSystem_GetBattleType(battleSystem);
     packet->command = command;
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem) && !(BattleSystem_GetFieldSide(battleSystem, battlerId) != 0 && pc_mp_coop_one_trainer())) {
+        // Three players with two Pokemon each, or two trainers with up to three
+        int step = BattleSystem_GetFieldSide(battleSystem, battlerId) == 0 ? 2 : 3;
+        for (int first = 0, trainer = battlerId & 1; first < PARTY_SIZE; first += step, trainer += 2) {
+            party = BattleSystem_GetParty(battleSystem, trainer);
+            slot = first;
+            for (i = 0; i < Party_GetCount(party) && slot < first + step; i++) {
+                mon = Party_GetMonByIndex(party, ctx->partyOrder[trainer][i]);
+                species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL);
+                if (species != SPECIES_NONE && species != SPECIES_EGG) {
+                    packet->status[slot++] = GetMonData(mon, MON_DATA_HP, NULL) == 0 ? 2 : GetMonData(mon, MON_DATA_STATUS, NULL) != 0 ? 3 : 1;
+                }
+            }
+        }
+        return;
+    }
+#endif
     if (((battleType & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI) && !BattleSystem_SharesParty(battleSystem, battlerId))
         || ((battleType & BATTLE_TYPE_TAG) && BattleSystem_GetFieldSide(battleSystem, battlerId) != 0)
         || (battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI) && BattleSystem_GetFieldSide(battleSystem, battlerId) != 0)

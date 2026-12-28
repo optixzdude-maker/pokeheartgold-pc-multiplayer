@@ -670,7 +670,11 @@ struct BattleSystem {
     u8 sendBuffer[0x1000];
     u8 recvBuffer[0x1000];
     u16 bgPaletteBackup[0x70];
+#ifdef PLATFORM_PC
+    u16 objPaletteBackup[0x90]; // two more balls in a triple battle
+#else
     u16 objPaletteBackup[0x70];
+#endif
     u16 sendReadPos;
     u16 sendWritePos;
     u16 sendEndPos;
