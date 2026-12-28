@@ -44,6 +44,19 @@ static void PcBattleMenu_SetName(uint16_t *to, String *from) {
 
 // With all buttons in one row, LEFT and RIGHT go through `order` (the values in `grid`, the original arrangement).
 static u32 BattleCursor_CheckKeyInputPc(BattleMenuCursor *cursor, int xMax, int yMax, const u8 *grid, const s8 *order, int count);
+
+// Triple battles: six smaller buttons to choose a target. Their numbers go on as in a double battle, by the battler's
+// type: even ones of the own side from the left to the right, odd ones of the foes from the right to the left.
+#define TRIPLE_TARGETS 6
+#define TRIPLE_CANCEL  TRIPLE_TARGETS       // the button and its text
+#define TRIPLE_SIGNS   (TRIPLE_TARGETS + 1) // the texts with the signs of male or female, where they are by themselves
+static void BattleInput_ArrangeTripleTargetScreens(BattleInput *battleInput);
+static BOOL BattleInput_IsTripleTargetHit(BattleInput *battleInput, int button);
+static void BattleInput_DrawTripleTargetLinkTiles(BattleInput *battleInput);
+static void BattleInput_SetEmptyTripleTargetButton(BattleInput *battleInput, int button);
+static int BattleInput_CursorMove_TripleTargetMenu(BattleInput *battleInput, int justEnabled);
+static void BattleInput_CursorSave_TripleTargetMenu(BattleInput *battleInput, int input);
+static void PcBattleMenu_SetTripleTargetCursor(BattleInput *battleInput);
 #endif
 
 static void BattleInput_FreeDefaultResources(BattleInput *battleInput);
@@ -181,7 +194,11 @@ static const u16 sPokemonIconPositions[][2] = {
     { 60,  116 },
     { 196, 56  },
     { 196, 116 },
+    { 60,  56  },
+#ifdef PLATFORM_PC
+    { 196, 116 },
     { 60,  56  }
+#endif
 };
 
 static const BgTemplate sBattleMenuBackgroundTemplates[] = {
@@ -1282,6 +1299,99 @@ static const NCLRIndex sBackgroundPaletteIds[] = {
     { -1,    -1    }
 };
 
+#ifdef PLATFORM_PC
+enum {
+    TRIPLE_COLUMNS = 3,
+    TRIPLE_WIDTH = 10, // of a button, in tiles
+};
+
+// Where the buttons are, in tiles, like sTargetMenuButtonsTouchscreenRect.
+static const TouchscreenHitbox sTripleTargetButtonsRect[] = {
+    { .rect = { .top = 10, .bottom = 17, .left = 0, .right = 9 } },
+    { .rect = { .top = 0, .bottom = 9, .left = 22, .right = 31 } },
+    { .rect = { .top = 10, .bottom = 17, .left = 11, .right = 20 } },
+    { .rect = { .top = 0, .bottom = 9, .left = 11, .right = 20 } },
+    { .rect = { .top = 10, .bottom = 17, .left = 22, .right = 31 } },
+    { .rect = { .top = 0, .bottom = 9, .left = 0, .right = 9 } },
+    { .rect = { .top = 18, .bottom = 23, .left = 1, .right = 30 } },
+};
+
+// The button of a double battle each one is made from: all that differs is what is left out in the middle.
+static const u8 sTripleTargetFromButton[TRIPLE_TARGETS] = { 0, 1, 2, 3, 2, 3 };
+
+static const TouchscreenHitbox sTouchscreenRectTripleTargetMenuButtons[] = {
+    { .rect = { .top = 88, .bottom = 144, .left = 0, .right = 80 } },
+    { .rect = { .top = 8, .bottom = 80, .left = 176, .right = 255 } },
+    { .rect = { .top = 88, .bottom = 144, .left = 88, .right = 168 } },
+    { .rect = { .top = 8, .bottom = 80, .left = 88, .right = 168 } },
+    { .rect = { .top = 88, .bottom = 144, .left = 176, .right = 255 } },
+    { .rect = { .top = 8, .bottom = 80, .left = 0, .right = 80 } },
+    { .rect = { .top = 152, .bottom = 192, .left = 8, .right = 248 } },
+    { .rect = { .top = TOUCHSCREEN_RECTLIST_END, .bottom = 0, .left = 0, .right = 0 } },
+};
+
+static const int sTouchArrayTripleTargetMenu[] = { 1, 2, 3, 4, 5, 6, BATTLE_INPUT_CANCEL };
+
+static const u8 sRectPaletteIdsTripleTargetMenu[] = { 6, 12, 13, 5, 13, 5, 4 };
+
+static const u16 sTripleTargetMenuPositions[][2] = {
+    { 40,  116 },
+    { 216, 32  },
+    { 128, 116 },
+    { 128, 32  },
+    { 216, 116 },
+    { 40,  32  },
+    { 128, 175 }
+};
+
+static const u8 sTripleTargetMenuButtonInputArray[3][TRIPLE_COLUMNS] = {
+    { 5,             3,             1             },
+    { 0,             2,             4             },
+    { TRIPLE_CANCEL, TRIPLE_CANCEL, TRIPLE_CANCEL }
+};
+
+static const BattleMenuTemplate sTripleTargetMenuTemplate = {
+    .unk_00 = 28,
+    .paletteId = 246,
+    .screenBufferIds = { 4, 5, 0, 0xFFFF },
+    .priority = { 2, 1, 3, 0 },
+    .touchscreenRect = sTouchscreenRectTripleTargetMenuButtons,
+    .touchInput = sTouchArrayTripleTargetMenu,
+    .rectPaletteIds = sRectPaletteIdsTripleTargetMenu,
+    .funcCursor = BattleInput_CursorMove_TripleTargetMenu,
+    .funcSaveCursorPos = BattleInput_CursorSave_TripleTargetMenu,
+    .funcCreateMenuObjects = BattleInput_CreateTargetMenuObjects,
+    .funcTouchCallback = BattleInput_TouchCallback_TargetMenu,
+};
+#endif
+
+static inline BOOL BattleInput_IsTriple(BattleInput *battleInput) {
+    return BattleSystem_IsTriple(battleInput->battleSystem);
+}
+
+static const BattleMenuTemplate *BattleInput_GetMenuTemplate(BattleInput *battleInput, int menuId) {
+#ifdef PLATFORM_PC
+    if (menuId == BATTLE_MENU_TARGET && BattleInput_IsTriple(battleInput)) {
+        return &sTripleTargetMenuTemplate;
+    }
+#endif
+    return &sBattleMenuTemplates[menuId];
+}
+
+// How many Pokemon there are to choose from, and where their buttons are.
+static int BattleInput_GetTargetCount(BattleInput *battleInput) {
+    return BattleInput_IsTriple(battleInput) ? BATTLER_MAX : BATTLERS_IN_DOUBLES;
+}
+
+static const TouchscreenHitbox *BattleInput_GetTargetButtonsRect(BattleInput *battleInput) {
+#ifdef PLATFORM_PC
+    if (BattleInput_IsTriple(battleInput)) {
+        return sTripleTargetButtonsRect;
+    }
+#endif
+    return sTargetMenuButtonsTouchscreenRect;
+}
+
 BattleInput *BattleInput_New(void) {
     BattleInput *input = Heap_Alloc(HEAP_ID_BATTLE, sizeof(BattleInput));
     MI_CpuFill8(input, 0, sizeof(BattleInput));
@@ -1348,6 +1458,12 @@ void *BattleInput_NewInit(NARC *unused, NARC *unused2, BattleSystem *battleSyste
         Heap_Free(narcData);
     }
 
+#ifdef PLATFORM_PC
+    if (pc_mp_coop_triple()) { // the battle system does not know yet
+        BattleInput_ArrangeTripleTargetScreens(battleInput);
+    }
+#endif
+
     int bottomScreenBgPaletteId = (BattleSystem_IsInFrontier(battleSystem)) ? 349 : 246;
     battleInput->paletteBuffer = Heap_Alloc(HEAP_ID_BATTLE, 0x200);
 
@@ -1360,11 +1476,11 @@ void *BattleInput_NewInit(NARC *unused, NARC *unused2, BattleSystem *battleSyste
     u16 *unfadedBuffer = PaletteData_GetUnfadedBuf(palette, PLTTBUF_SUB_BG);
     MI_CpuCopy16(unfadedBuffer, battleInput->paletteBuffer, 0x200);
 
-    for (int i = 0; i < MAX_MON_MOVES; i++) {
+    for (int i = 0; i < BATTLER_MAX; i++) {
         MI_CpuFill8(&battleInput->moveMemory[i].move, 0xFF, sizeof(BattleInputMove));
     }
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < BATTLER_MAX; i++) {
         for (int j = 0; j < MAX_MON_MOVES; j++) {
             battleInput->moveMemory[i].typeIcon[j] = Heap_Alloc(HEAP_ID_BATTLE, GetOamCharSize(6));
         }
@@ -1493,10 +1609,10 @@ void BattleInput_ChangeMenu(NARC *narc0, NARC *narc1, BattleInput *battleInput, 
         forceReload = 1;
         prevMenuTemplate = NULL;
     } else {
-        prevMenuTemplate = &sBattleMenuTemplates[battleInput->curMenuId];
+        prevMenuTemplate = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
     }
 
-    menuTemplate = &sBattleMenuTemplates[menuId];
+    menuTemplate = BattleInput_GetMenuTemplate(battleInput, menuId);
 
 #ifdef PLATFORM_PC
     pc_situation_battle(menuId == BATTLE_MENU_0 ? PC_AT_BATTLE_WATCH
@@ -1738,7 +1854,7 @@ int BattleInput_CheckTouch(BattleInput *battleInput) {
 
     GF_ASSERT(battleInput->curMenuId != BATTLE_MENU_NONE);
 
-    const BattleMenuTemplate *menuTemplate = &sBattleMenuTemplates[battleInput->curMenuId];
+    const BattleMenuTemplate *menuTemplate = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
 
     if ((menuTemplate->touchscreenRect == NULL) || (battleInput->isTouchDisabled == TRUE)) {
         return -1;
@@ -1974,7 +2090,7 @@ static void BattleInput_CreateMainMenuObjects(BattleInput *battleInput, int menu
         int x, y;
         TextOBJ_GetPosition(battleInput->textObj[MENUTXT_FIGHT].textObj, &x, &y);
 
-        if (battlerType == 4) {
+        if (battlerType >= BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
             x += battleInput->textObj[MENUTXT_FIGHT].fontLength + 32 / 2;
         } else {
             x -= 32 / 2;
@@ -2283,24 +2399,68 @@ static void BattleInput_CreateSwitchOrKeepMenuObjects(BattleInput *battleInput, 
     String_Delete(strKeepBattlingFormated);
 }
 
+#ifdef PLATFORM_PC
+// The smaller buttons of a triple battle have no room for the sign of male or female after a long name: it stands next
+// to the Pokemon there, or below the name.
+static BOOL BattleInput_CreateSplitTargetName(BattleInput *battleInput, int button, String *name, String *genderMarker, int nameColor) {
+    MsgData *msgLoader = BattleSystem_GetMessageLoader(battleInput->battleSystem);
+    MessageFormat *messageFormat = BattleSystem_GetMessageFormat(battleInput->battleSystem);
+    int x = sTripleTargetMenuPositions[button][0], y = sTripleTargetMenuPositions[button][1];
+    BOOL foe = button & 1;
+
+    if (FontID_String_GetWidth(4, name, 0) <= 68) {
+        return FALSE;
+    }
+
+    String *text = String_New(24, HEAP_ID_BATTLE);
+    String *nameOnly = NewString_ReadMsgData(msgLoader, msg_0197_00964); //(genderless)
+    StringExpandPlaceholders(messageFormat, text, nameOnly);
+    BattleInput_CreateTextObject(battleInput, &battleInput->textObj[button], text, 4, nameColor, 6, 20023, x, foe ? y : y - 7, 1, NULL);
+    String_Delete(nameOnly);
+
+    String_SetEmpty(text);
+    BufferString(messageFormat, 0, text, 0, 0, 0);
+    StringExpandPlaceholders(messageFormat, text, genderMarker);
+    if (FontID_String_GetWidth(4, text, 0) != 0) {
+        BattleInput_CreateTextObject(battleInput, &battleInput->textObj[TRIPLE_SIGNS + button], text, 4, nameColor, 6, 20023, foe ? x + 24 : x, foe ? 56 : y + 9, 1, NULL);
+    }
+    String_Delete(text);
+    return TRUE;
+}
+#endif
+
 static void BattleInput_CreateTargetMenuObjects(BattleInput *battleInput, int menuId, int forceReload) {
     BattleInputTargetMenu *menu;
     int i;
     MsgData *msgLoader;
-    u8 monsHit[4];
+    u8 monsHit[BATTLER_MAX];
     String *strPokemonName, *strGenderMarker;
     Pokemon *pokemon;
     BoxPokemon *boxMon;
     MessageFormat *messageFormat;
     int monNameColor;
-    u8 battlerTypes[6];
-    u8 battlerIds[6];
+    u8 battlerTypes[BATTLER_TYPE_MAX];
+    u8 battlerIds[BATTLER_TYPE_MAX];
     int battlerId;
+    int count = BattleInput_GetTargetCount(battleInput);
+    int cancel = MENUTXT_TARGET_CANCEL;
+    const u16(*positions)[2] = sTargetPokemonMenuPositions;
 
     menu = &battleInput->menu.target;
 
     battleInput->monTargetType = menu->selectionType;
     battleInput->battlerType = menu->battlerType;
+#ifdef PLATFORM_PC
+    if (BattleInput_IsTriple(battleInput)) {
+        cancel = TRIPLE_CANCEL;
+        positions = sTripleTargetMenuPositions;
+        if (menu->selectionType == (menu->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_2 ? TARGET_PLAYER_LEFT : TARGET_PLAYER_RIGHT)) {
+            battleInput->monTargetType = TARGET_ANY_PARTNER; // not the user, thus the ally: there are two
+        }
+    }
+    memset(g_pc_battle_menu.target, 0, sizeof(g_pc_battle_menu.target));
+    g_pc_battle_menu.triple = BattleInput_IsTriple(battleInput);
+#endif
 
     msgLoader = BattleSystem_GetMessageLoader(battleInput->battleSystem);
     messageFormat = BattleSystem_GetMessageFormat(battleInput->battleSystem);
@@ -2313,7 +2473,7 @@ static void BattleInput_CreateTargetMenuObjects(BattleInput *battleInput, int me
 
     strPokemonName = String_New(24, HEAP_ID_BATTLE);
 
-    for (i = MENUTXT_MON_NAME_1; i < MENUTXT_MON_NAME_4 + 1; i++) {
+    for (i = MENUTXT_MON_NAME_1; i < count; i++) {
         battlerId = battlerIds[2 + i];
 #ifdef PLATFORM_PC
         g_pc_battle_menu.target[i].there = g_pc_battle_menu.target[i].hit = menu->targetMons[battlerId].exists == 1 && monsHit[i] == 1;
@@ -2343,18 +2503,26 @@ static void BattleInput_CreateTargetMenuObjects(BattleInput *battleInput, int me
                 monNameColor = MAKE_TEXT_COLOR(4, 5, 6); // Ally
             }
 
-            BattleInput_CreateTextObject(battleInput, &battleInput->textObj[i], strPokemonName, 4, monNameColor, 6, 20023, sTargetPokemonMenuPositions[i][0], sTargetPokemonMenuPositions[i][1], 1, NULL);
+#ifdef PLATFORM_PC
+            if (!BattleInput_IsTriple(battleInput) || !BattleInput_CreateSplitTargetName(battleInput, i, strPokemonName, strGenderMarker, monNameColor))
+#endif
+            BattleInput_CreateTextObject(battleInput, &battleInput->textObj[i], strPokemonName, 4, monNameColor, 6, 20023, positions[i][0], positions[i][1], 1, NULL);
             String_Delete(strGenderMarker);
 
             switch (i) {
             case 1:
-                BattleInput_SetPokemonIcon(battleInput, pokemon, 3, menu->targetMons[battlerId].hp, menu->targetMons[battlerId].hpMax, menu->targetMons[battlerId].status);
-                break;
             case 3:
-                BattleInput_SetPokemonIcon(battleInput, pokemon, 5, menu->targetMons[battlerId].hp, menu->targetMons[battlerId].hpMax, menu->targetMons[battlerId].status);
+            case 5:
+                BattleInput_SetPokemonIcon(battleInput, pokemon, 2 + i, menu->targetMons[battlerId].hp, menu->targetMons[battlerId].hpMax, menu->targetMons[battlerId].status);
                 break;
             }
         } else {
+#ifdef PLATFORM_PC
+            if (BattleInput_IsTriple(battleInput)) { // also one that fainted: the cursor goes past it
+                BattleInput_SetEmptyTripleTargetButton(battleInput, i);
+                continue;
+            }
+#endif
             if (monsHit[i] == 0) {
                 BattleInput_SetEmptyTargetButton(battleInput, i);
             }
@@ -2364,7 +2532,7 @@ static void BattleInput_CreateTargetMenuObjects(BattleInput *battleInput, int me
     String_Delete(strPokemonName);
 
     String *strCancel = NewString_ReadMsgData(msgLoader, msg_0197_00930); // CANCEL
-    BattleInput_CreateTextObject(battleInput, &battleInput->textObj[MENUTXT_TARGET_CANCEL], strCancel, 4, MAKE_TEXT_COLOR(10, 11, 12), 2, 20023, sTargetPokemonMenuPositions[MENUTXT_TARGET_CANCEL][0], sTargetPokemonMenuPositions[MENUTXT_TARGET_CANCEL][1], 1, NULL);
+    BattleInput_CreateTextObject(battleInput, &battleInput->textObj[cancel], strCancel, 4, MAKE_TEXT_COLOR(10, 11, 12), 2, 20023, positions[cancel][0], positions[cancel][1], 1, NULL);
     String_Delete(strCancel);
 }
 
@@ -2387,6 +2555,9 @@ static int BattleInput_TouchCallback_MainMenu(BattleInput *battleInput, int touc
             break;
         case 2:
         case 4:
+#ifdef PLATFORM_PC
+        case BATTLER_TYPE_PLAYER_SIDE_SLOT_3:
+#endif
             battler = battleInput->battlerType - 2;
             break;
         }
@@ -2504,7 +2675,8 @@ static int BattleInput_TouchCallback_TwoOptionMenu(BattleInput *battleInput, int
 
 static int BattleInput_TouchCallback_TargetMenu(BattleInput *battleInput, int touchInput, int unused) {
     BattleInputTargetMenu *menu;
-    u8 moveRange[4];
+    u8 moveRange[BATTLER_MAX];
+    int cancel = BattleInput_IsTriple(battleInput) ? BATTLER_MAX : 4;
 
     menu = &battleInput->menu.target;
 
@@ -2534,15 +2706,23 @@ static int BattleInput_TouchCallback_TargetMenu(BattleInput *battleInput, int to
             return TOUCH_MENU_NO_INPUT;
         }
         break;
+#ifdef PLATFORM_PC
+    case 5: // of a triple battle
+    case 6:
+        if (moveRange[touchInput - 1] == 0) {
+            return TOUCH_MENU_NO_INPUT;
+        }
+        break;
+#endif
     case BATTLE_INPUT_CANCEL:
         BattleInput_ButtonFeedbackDummy(battleInput, 4);
         BattleInput_StartFeedbackTask(Task_ButtonFeedback, battleInput);
 
         battleInput->feedback.button.screenOffsets = sTargetMenuButtonsScreenOffsets[4];
-        battleInput->feedback.button.touchscreenHitbox = &sTargetMenuButtonsTouchscreenRect[4];
+        battleInput->feedback.button.touchscreenHitbox = &BattleInput_GetTargetButtonsRect(battleInput)[cancel];
         battleInput->feedback.button.bufferIndex = 4;
         battleInput->feedback.button.ret = touchInput;
-        battleInput->feedback.button.textObjId = 4;
+        battleInput->feedback.button.textObjId = cancel;
         battleInput->feedback.button.frameType = 3;
         battleInput->feedback.button.shouldDeleteAfter = TRUE;
 
@@ -2614,7 +2794,7 @@ static void BattleInput_FreePokemonIconResources(BattleInput *battleInput) {
 static void BattleInput_DeletePokemonIconSprites(BattleInput *battleInput) {
     int i;
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         if (battleInput->spritePokemonIcons[i] != NULL) {
             Sprite_DeleteAndFreeResources(battleInput->spritePokemonIcons[i]);
             battleInput->spritePokemonIcons[i] = NULL;
@@ -2653,6 +2833,10 @@ static ManagedSprite *BattleInput_SetPokemonIcon(BattleInput *battleInput, Pokem
     case BATTLER_TYPE_SOLO_PLAYER:
     case BATTLER_TYPE_PLAYER_SIDE_SLOT_1:
     case BATTLER_TYPE_PLAYER_SIDE_SLOT_2:
+#ifdef PLATFORM_PC
+    case BATTLER_TYPE_PLAYER_SIDE_SLOT_3:
+    case BATTLER_TYPE_ENEMY_SIDE_SLOT_3: // the own side's icons are never there together with the foes'
+#endif
         resId = 20036;
         break;
     case BATTLER_TYPE_ENEMY_SIDE_SLOT_1:
@@ -2675,6 +2859,11 @@ static ManagedSprite *BattleInput_SetPokemonIcon(BattleInput *battleInput, Pokem
     spriteTemplate.resIdList[0] = resId;
     spriteTemplate.x = sPokemonIconPositions[battler][0];
     spriteTemplate.y = sPokemonIconPositions[battler][1];
+#ifdef PLATFORM_PC
+    if (BattleInput_IsTriple(battleInput)) {
+        spriteTemplate.x = sTripleTargetMenuPositions[battler][0];
+    }
+#endif
     sprite = SpriteSystem_NewSprite(spriteSystem, spriteManager, &spriteTemplate);
 
     ManagedSprite_SetPositionXYWithSubscreenOffset(sprite, spriteTemplate.x, spriteTemplate.y, FX32_CONST(272));
@@ -2854,10 +3043,17 @@ static void BattleInput_DeleteTextObjects(BattleInput *battleInput) {
 }
 
 static void BattleInput_DrawTargetLinkTiles(BattleInput *battleInput) {
-    u8 moveRange[4], hitsMultiple[4];
+    u8 moveRange[BATTLER_MAX], hitsMultiple[BATTLER_MAX];
     int j, i;
     u16 *src, *dest;
     BgConfig *bgConfig;
+
+#ifdef PLATFORM_PC
+    if (BattleInput_IsTriple(battleInput)) {
+        BattleInput_DrawTripleTargetLinkTiles(battleInput);
+        return;
+    }
+#endif
 
     bgConfig = BattleSystem_GetBgConfig(battleInput->battleSystem);
     src = GetBgTilemapBuffer(bgConfig, 5);
@@ -2924,7 +3120,7 @@ static BattleInputMoveMemory *BattleInput_GetMoveMemory(BattleInput *battleInput
 static void BattleInput_FreeMoveMemory(BattleInput *battleInput) {
     int j, i;
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         for (j = 0; j < MAX_MON_MOVES; j++) {
             Heap_Free(battleInput->moveMemory[i].typeIcon[j]);
 
@@ -3148,17 +3344,22 @@ static void BattleInput_FreePersistentResources(BattleInput *battleInput) {
 static void BattleInput_GetMonsHitArray(BattleInput *battleInput, u8 *monsHit, int checkMonExists) {
     BattleInputTargetMenu *menu;
     int i;
-    u8 battlerIdBuffer[6];
+    u8 battlerIdBuffer[BATTLER_TYPE_MAX];
     int battlerId;
+    int count = BattleInput_GetTargetCount(battleInput);
 
     menu = &battleInput->menu.target;
     BattleSystem_GetBattlerIdsByType(battleInput->battleSystem, battlerIdBuffer);
 
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < count; i++) {
         battlerId = battlerIdBuffer[2 + i];
 
         if ((checkMonExists == TRUE) && (menu->targetMons[battlerId].exists == FALSE)) {
             monsHit[i] = 0;
+#ifdef PLATFORM_PC
+        } else if (BattleInput_IsTriple(battleInput)) {
+            monsHit[i] = BattleInput_IsTripleTargetHit(battleInput, i);
+#endif
         } else {
             monsHit[i] = sMoveRangeHitMons[battleInput->monTargetType][i];
         }
@@ -3177,7 +3378,10 @@ static void BattleInput_GetMonsHitBySelectedTarget(BattleInput *battleInput, int
     case TARGET_ANY_NOT_PLAYER_RIGHT:
     case TARGET_ANY_ALLY:
     case TARGET_ANY_OPPONENT:
-        for (i = 0; i < 4; i++) {
+#ifdef PLATFORM_PC
+    case TARGET_ANY_PARTNER:
+#endif
+        for (i = 0; i < BattleInput_GetTargetCount(battleInput); i++) {
             if (i == target - 1) {
                 monsHit[i] = 1;
             } else {
@@ -3417,7 +3621,9 @@ static void Task_TargetMenuButtonFeedback(SysTask *task, void *data) {
     BattleInput *battleInput = data;
     BgConfig *bgConfig;
     int i, x, y;
-    u8 monsHit[4];
+    u8 monsHit[BATTLER_MAX];
+    int count = BattleInput_GetTargetCount(battleInput);
+    const TouchscreenHitbox *rects = BattleInput_GetTargetButtonsRect(battleInput);
 
     bgConfig = BattleSystem_GetBgConfig(battleInput->battleSystem);
 
@@ -3425,14 +3631,21 @@ static void Task_TargetMenuButtonFeedback(SysTask *task, void *data) {
     case 0:
         BattleInput_GetMonsHitBySelectedTarget(battleInput, battleInput->feedback.monSelect.ret, monsHit, 1);
 
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < count; i++) {
             if (monsHit[i] == 1) {
-                BattleInput_CopyButtonTilemap(battleInput, sTargetMenuButtonsScreenOffsets[i], &sTargetMenuButtonsTouchscreenRect[i], 4, 2);
+                BattleInput_CopyButtonTilemap(battleInput, sTargetMenuButtonsScreenOffsets[0], &rects[i], 4, 2);
 
                 if (battleInput->textObj[0 + i].textObj != 0) {
                     TextOBJ_GetPosition(battleInput->textObj[0 + i].textObj, &x, &y);
                     TextOBJ_SetPosition(battleInput->textObj[0 + i].textObj, x, y + -2);
                 }
+
+#ifdef PLATFORM_PC
+                if (BattleInput_IsTriple(battleInput) && battleInput->textObj[TRIPLE_SIGNS + i].textObj != NULL) {
+                    TextOBJ_GetPosition(battleInput->textObj[TRIPLE_SIGNS + i].textObj, &x, &y);
+                    TextOBJ_SetPosition(battleInput->textObj[TRIPLE_SIGNS + i].textObj, x, y + -2);
+                }
+#endif
 
                 if (battleInput->spritePokemonIcons[i] != 0) {
                     ManagedSprite_OffsetPositionXY(battleInput->spritePokemonIcons[i], 0, -2);
@@ -3454,14 +3667,21 @@ static void Task_TargetMenuButtonFeedback(SysTask *task, void *data) {
     case 2:
         BattleInput_GetMonsHitBySelectedTarget(battleInput, battleInput->feedback.monSelect.ret, monsHit, 1);
 
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < count; i++) {
             if (monsHit[i] == 1) {
-                BattleInput_CopyButtonTilemap(battleInput, sTargetMenuButtonsScreenOffsets[i], &sTargetMenuButtonsTouchscreenRect[i], 4, 1);
+                BattleInput_CopyButtonTilemap(battleInput, sTargetMenuButtonsScreenOffsets[0], &rects[i], 4, 1);
 
                 if (battleInput->textObj[0 + i].textObj != 0) {
                     TextOBJ_GetPosition(battleInput->textObj[0 + i].textObj, &x, &y);
                     TextOBJ_SetPosition(battleInput->textObj[0 + i].textObj, x, y + 1);
                 }
+
+#ifdef PLATFORM_PC
+                if (BattleInput_IsTriple(battleInput) && battleInput->textObj[TRIPLE_SIGNS + i].textObj != NULL) {
+                    TextOBJ_GetPosition(battleInput->textObj[TRIPLE_SIGNS + i].textObj, &x, &y);
+                    TextOBJ_SetPosition(battleInput->textObj[TRIPLE_SIGNS + i].textObj, x, y + 1);
+                }
+#endif
 
                 if (battleInput->spritePokemonIcons[i] != 0) {
                     ManagedSprite_OffsetPositionXY(battleInput->spritePokemonIcons[i], 0, 1);
@@ -3572,7 +3792,7 @@ static void VBlankTask_BattleMenuSlideIn(SysTask *task, void *data) {
 
     BgConfig *bgConfig = BattleSystem_GetBgConfig(menuSlideIn->battleInput->battleSystem);
 
-    if (menuSlideIn->battlerId == 4) {
+    if (menuSlideIn->battlerId >= BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
         x = 255 - menuSlideIn->xSet;
 
         if (x > 0) {
@@ -3612,7 +3832,7 @@ static void VBlankTask_BattleMenuSlideIn(SysTask *task, void *data) {
         ySet = 0;
     }
 
-    if (menuSlideIn->battlerId == 4) {
+    if (menuSlideIn->battlerId >= BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
         G2S_SetWnd0Position(0, 0, xSet, 18 * 8);
     } else {
         if (xSet == 0) {
@@ -3642,7 +3862,7 @@ static void HBlankCB_BattleMenuSlideIn(void *data) {
     } else if (vCnt > 192) {
         BgConfig *bgConfig = BattleSystem_GetBgConfig(menuSlideIn->battleInput->battleSystem);
 
-        if (menuSlideIn->battlerId == 4) {
+        if (menuSlideIn->battlerId >= BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
             x = 255 - menuSlideIn->xSet;
 
             if (x > 0) {
@@ -3672,7 +3892,7 @@ static void Task_ApplyMenuBgLayerSettings(SysTask *task, void *data) {
     const BattleMenuTemplate *menu;
     int i;
 
-    menu = &sBattleMenuTemplates[battleInput->curMenuId];
+    menu = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
 
     for (i = 0; i < 4; i++) {
         if (menu->screenBufferIds[i] == 0xffff) {
@@ -3791,6 +4011,10 @@ static void PcBattleMenu_SetCursor(BattleInput *battleInput) {
         m->chosen = x < 2 && y < 3 ? sCursorArrayFightMenu[y][x] : 0;
         break;
     case BATTLE_MENU_TARGET:
+        if (BattleInput_IsTriple(battleInput)) {
+            PcBattleMenu_SetTripleTargetCursor(battleInput);
+            break;
+        }
         switch (battleInput->monTargetType) {
         case TARGET_ALL_OPPONENTS:
         case TARGET_ALL_NOT_PLAYER_LEFT:
@@ -3819,7 +4043,7 @@ static int BattleInput_CheckCursorInput(BattleInput *battleInput) {
     const BattleMenuTemplate *menu;
 
     cursor = &battleInput->menuCursor;
-    menu = &sBattleMenuTemplates[battleInput->curMenuId];
+    menu = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
 
     if (menu->funcCursor == NULL) {
         return TOUCH_MENU_NO_INPUT;
@@ -3854,7 +4078,7 @@ static int BattleInput_CursorMove_MainMenu(BattleInput *battleInput, int shouldI
     BattleCursorPosition *cursorPos;
 
     cursor = &battleInput->menuCursor;
-    menu = &sBattleMenuTemplates[battleInput->curMenuId];
+    menu = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
     battlerId = BattleSystem_GetBattlerFromBattlerType(battleInput->battleSystem, battleInput->battlerType);
     cursorPos = OpponentData_GetCursorPosition(BattleSystem_GetOpponentData(battleInput->battleSystem, battlerId));
 
@@ -3965,7 +4189,7 @@ static int BattleInput_CursorMove_PalParkMenu(BattleInput *battleInput, int shou
     int input;
 
     cursor = &battleInput->menuCursor;
-    menu = &sBattleMenuTemplates[battleInput->curMenuId];
+    menu = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
 
     if (shouldInitialize == TRUE) {
         cursor->menuX = 0;
@@ -4011,7 +4235,7 @@ static int BattleInput_CursorMove_FightMenu(BattleInput *battleInput, int justEn
 
     cursorPos = OpponentData_GetCursorPosition(BattleSystem_GetOpponentData(battleInput->battleSystem, BattleSystem_GetBattlerFromBattlerType(battleInput->battleSystem, battleInput->battlerType)));
     cursor = &battleInput->menuCursor;
-    menuTemplate = &sBattleMenuTemplates[battleInput->curMenuId];
+    menuTemplate = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
     menu = &battleInput->menu.fight;
 
     if (justEnabled == 1) {
@@ -4115,7 +4339,7 @@ static int BattleInput_CursorMove_TargetMenu(BattleInput *battleInput, int justE
 
     cursorPos = OpponentData_GetCursorPosition(BattleSystem_GetOpponentData(battleInput->battleSystem, BattleSystem_GetBattlerFromBattlerType(battleInput->battleSystem, battleInput->battlerType)));
     cursor = &battleInput->menuCursor;
-    menuTemplate = &sBattleMenuTemplates[battleInput->curMenuId];
+    menuTemplate = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
 
     MI_CpuCopy8(sTargetMenuButtonInputArray, buttonInputArray, 3 * 2);
 
@@ -4392,6 +4616,247 @@ static void BattleInput_CursorSave_TargetMenu(BattleInput *battleInput, int inpu
     }
 }
 
+#ifdef PLATFORM_PC
+// The tilemaps with the six buttons, from those of the double battle's four: the ends as they are, fewer plain columns
+// between them.
+static void BattleInput_ArrangeTripleTargetScreens(BattleInput *battleInput) {
+    static const u8 columns[TRIPLE_WIDTH] = { 0, 1, 2, 3, 3, 3, 3, 12, 13, 14 };
+
+    for (int buffer = 4; buffer <= 5; buffer++) { // the buttons, and the light on their edges
+        u16 *screen = battleInput->screenBuffer[buffer];
+        u16 from[18 * 32];
+        MI_CpuCopy16(screen, from, sizeof(from));
+        for (int i = 0; i < 18 * 32; i++) {
+            screen[i] = from[15]; // nothing, as between the buttons
+        }
+        for (int i = 0; i < TRIPLE_TARGETS; i++) {
+            const TouchscreenHitbox *to = &sTripleTargetButtonsRect[i], *source = &sTargetMenuButtonsTouchscreenRect[sTripleTargetFromButton[i]];
+            for (int y = to->rect.top; y <= to->rect.bottom; y++) {
+                for (int x = 0; x < TRIPLE_WIDTH; x++) {
+                    screen[y * 32 + to->rect.left + x] = from[y * 32 + source->rect.left + columns[x]];
+                }
+            }
+        }
+    }
+}
+
+static BOOL BattleInput_IsTripleTargetHit(BattleInput *battleInput, int button) {
+    BOOL foe = button & 1;
+    BOOL user = button + BATTLER_TYPE_PLAYER_SIDE_SLOT_1 == battleInput->battlerType;
+
+    switch (battleInput->monTargetType) {
+    case TARGET_ALL_OPPONENTS:
+    case TARGET_ANY_OPPONENT:
+        return foe;
+    case TARGET_ALL_NOT_PLAYER_LEFT:
+    case TARGET_ALL_NOT_PLAYER_RIGHT:
+    case TARGET_ANY_NOT_PLAYER_LEFT:
+    case TARGET_ANY_NOT_PLAYER_RIGHT:
+        return !user;
+    case TARGET_PLAYER_LEFT:
+    case TARGET_PLAYER_RIGHT:
+        return user;
+    case TARGET_ANY_PARTNER:
+        return !foe && !user;
+    case TARGET_ALL_ALLIES:
+    case TARGET_ANY_ALLY:
+        return !foe;
+    default:
+        return TRUE;
+    }
+}
+
+static BOOL BattleInput_IsTripleTargetAll(BattleInput *battleInput) {
+    switch (battleInput->monTargetType) {
+    case TARGET_ALL_OPPONENTS:
+    case TARGET_ALL_NOT_PLAYER_LEFT:
+    case TARGET_ALL:
+    case TARGET_ALL_ALLIES:
+    case TARGET_ALL_NOT_PLAYER_RIGHT:
+        return TRUE;
+    default:
+        return FALSE;
+    }
+}
+
+// Between two buttons that are hit together, as BattleInput_DrawTargetLinkTiles.
+static void BattleInput_DrawTripleTargetLinkTiles(BattleInput *battleInput) {
+    BgConfig *bgConfig = BattleSystem_GetBgConfig(battleInput->battleSystem);
+    u8 hit[BATTLER_MAX];
+
+    if (!BattleInput_IsTripleTargetAll(battleInput)) {
+        return;
+    }
+    BattleInput_GetMonsHitArray(battleInput, hit, 1);
+    for (int y = 0; y < 2; y++) {
+        for (int x = 0; x < TRIPLE_COLUMNS; x++) {
+            const u8 *button = &sTripleTargetMenuButtonInputArray[y][x];
+            const TouchscreenHitbox *hitbox = &sTripleTargetButtonsRect[*button];
+            if (!hit[*button]) {
+                continue;
+            }
+            if (x + 1 < TRIPLE_COLUMNS && hit[button[1]]) {
+                FillBgTilemapRect(bgConfig, 5, 676, hitbox->rect.right + 1, hitbox->rect.bottom - (y == 0 ? 6 : 5), 1, 5, 17);
+            }
+            if (y == 0 && hit[button[TRIPLE_COLUMNS]]) {
+                FillBgTilemapRect(bgConfig, 5, 676, hitbox->rect.left + 2, 10, TRIPLE_WIDTH - 4, 1, 17);
+            }
+        }
+    }
+    ScheduleBgTilemapBufferTransfer(bgConfig, 5);
+}
+
+static void BattleInput_SetEmptyTripleTargetButton(BattleInput *battleInput, int button) {
+    BgConfig *bgConfig = BattleSystem_GetBgConfig(battleInput->battleSystem);
+    const TouchscreenHitbox *hitbox = &sTripleTargetButtonsRect[button];
+    const TouchscreenHitbox *source = &sTargetMenuButtonsTouchscreenRect[sTripleTargetFromButton[button]];
+    u16 *tilemap = GetBgTilemapBuffer(bgConfig, 4);
+    int offset = sEmptyTargetButtonsScreenOffsets[sTripleTargetFromButton[button]];
+    int top = sEmptyTargetButtonsTouchscreenRect[sTripleTargetFromButton[button]].rect.top;
+
+    GF_ASSERT(source->rect.top == hitbox->rect.top);
+    for (int y = top; y <= hitbox->rect.bottom; y++) {
+        for (int x = hitbox->rect.left; x <= hitbox->rect.right; x++) {
+            // the grey palette itself: two buttons share the one of their colour
+            tilemap[y * 32 + x] = ((battleInput->screenBuffer[4][y * 32 + x] + offset) & 0xFFF) | 14 << 12;
+        }
+    }
+    ScheduleBgTilemapBufferTransfer(bgConfig, 4);
+    FillBgTilemapRect(bgConfig, 5, 0x6000 / 0x20 - 1, hitbox->rect.left, top, TRIPLE_WIDTH, hitbox->rect.bottom - top + 1, 17);
+    ScheduleBgTilemapBufferTransfer(bgConfig, 5);
+}
+
+static void BattleInput_ShowTripleTargetCursor(BattleInput *battleInput) {
+    BattleMenuCursor *cursor = &battleInput->menuCursor;
+    const TouchscreenHitbox *rects = sTouchscreenRectTripleTargetMenuButtons;
+    int button = sTripleTargetMenuButtonInputArray[cursor->menuY][cursor->menuX];
+
+    BattleCursor_HideExtraSprite(battleInput->cursor);
+    if (!BattleInput_IsTripleTargetAll(battleInput) || button == TRIPLE_CANCEL) {
+        BattleCursor_SetRectWithOffset(battleInput->cursor, rects[button].rect.left + 8, rects[button].rect.right - 8, rects[button].rect.top + 8, rects[button].rect.bottom - 8, FX32_CONST(272));
+        return;
+    }
+
+    BOOL foes = BattleInput_IsTripleTargetHit(battleInput, 1);
+    BOOL left = BattleInput_IsTripleTargetHit(battleInput, 0), right = BattleInput_IsTripleTargetHit(battleInput, 4);
+    int x0 = rects[0].rect.left + 8, x1 = rects[4].rect.right - 8;
+    int top = rects[foes ? 1 : 0].rect.top + 8, middle = rects[1].rect.bottom - 8, bottom = rects[left || right ? 0 : 1].rect.bottom - 8;
+
+    if (left == right) { // the user in the middle stays grey inside of it
+        BattleCursor_SetRectWithOffset(battleInput->cursor, x0, x1, top, bottom, FX32_CONST(272));
+    } else if (right) {
+        BattleCursor_SetCornersWithOffset(battleInput->cursor, x0, top, x1, top, x0, middle, x1, bottom, FX32_CONST(272));
+        BattleCursor_ShowExtraSpriteWithOffset(battleInput->cursor, rects[2].rect.left + 8, bottom, 2, FX32_CONST(272));
+    } else {
+        BattleCursor_SetCornersWithOffset(battleInput->cursor, x0, top, x1, top, x0, bottom, x1, middle, FX32_CONST(272));
+        BattleCursor_ShowExtraSpriteWithOffset(battleInput->cursor, rects[2].rect.right - 8, bottom, 3, FX32_CONST(272));
+    }
+}
+
+static BattleCursorPosition *BattleInput_GetTripleCursorPosition(BattleInput *battleInput) {
+    int battler = BattleSystem_GetBattlerFromBattlerType(battleInput->battleSystem, battleInput->battlerType);
+    return OpponentData_GetCursorPosition(BattleSystem_GetOpponentData(battleInput->battleSystem, battler));
+}
+
+static int BattleInput_CursorMove_TripleTargetMenu(BattleInput *battleInput, int justEnabled) {
+    BattleMenuCursor *cursor = &battleInput->menuCursor;
+    BOOL all = BattleInput_IsTripleTargetAll(battleInput);
+    u8 hit[BATTLER_MAX], grid[3 * TRIPLE_COLUMNS];
+    int first = -1, i;
+
+    BattleInput_GetMonsHitArray(battleInput, hit, 1);
+    for (i = 0; i < 3 * TRIPLE_COLUMNS; i++) {
+        grid[i] = sTripleTargetMenuButtonInputArray[0][i];
+        if (grid[i] != TRIPLE_CANCEL && !hit[grid[i]]) {
+            grid[i] = 0xFF; // the cursor goes past it
+        } else if (first < 0) {
+            first = i;
+        }
+    }
+
+    if (justEnabled == TRUE) {
+        const BattleCursorPosition *saved = BattleInput_GetTripleCursorPosition(battleInput);
+        i = saved->targetY * TRIPLE_COLUMNS + saved->targetX;
+        if (all || saved->monTargetType != battleInput->monTargetType || i < 0 || i >= 2 * TRIPLE_COLUMNS || grid[i] == 0xFF) {
+            i = first;
+        }
+        cursor->menuX = i % TRIPLE_COLUMNS;
+        cursor->menuY = i / TRIPLE_COLUMNS;
+        BattleInput_ShowTripleTargetCursor(battleInput);
+        return TOUCH_MENU_NO_INPUT;
+    }
+
+    u32 key;
+    if (all) { // all of them, or cancel
+        key = gSystem.newKeys & PAD_BUTTON_A ? PAD_BUTTON_A : gSystem.newKeys & PAD_BUTTON_B ? PAD_BUTTON_B : 0;
+        u32 back = pc_wide_battle_row() ? PAD_KEY_RIGHT : PAD_KEY_DOWN, forth = pc_wide_battle_row() ? PAD_KEY_LEFT : PAD_KEY_UP;
+        i = gSystem.newKeys & back ? 2 * TRIPLE_COLUMNS : gSystem.newKeys & forth ? first : -1;
+        if (i >= 0 && (i / TRIPLE_COLUMNS == 2) != (cursor->menuY == 2)) {
+            cursor->menuX = i % TRIPLE_COLUMNS;
+            cursor->menuY = i / TRIPLE_COLUMNS;
+            PlaySE(SEQ_SE_DP_SELECT);
+            key = PAD_KEY_DOWN;
+        }
+    } else if (pc_wide_battle_row()) {
+        static const s8 order[] = { 5, 3, 1, 0, 2, 4, TRIPLE_CANCEL };
+        key = BattleCursor_CheckKeyInputPc(cursor, TRIPLE_COLUMNS, 3, grid, order, NELEMS(order));
+    } else if (gSystem.newKeys & (PAD_KEY_UP | PAD_KEY_DOWN)) {
+        // To the next row where one can be hit, the nearest one there.
+        static const u8 nearest[TRIPLE_COLUMNS][TRIPLE_COLUMNS] = { { 0, 1, 2 }, { 1, 0, 2 }, { 2, 1, 0 } };
+        int step = gSystem.newKeys & PAD_KEY_UP ? -1 : 1, x = cursor->menuX;
+        key = 0;
+        for (int row = cursor->menuY + step; row >= 0 && row < 3 && key == 0; row += step) {
+            for (i = 0; i < TRIPLE_COLUMNS && key == 0; i++) {
+                if (grid[row * TRIPLE_COLUMNS + nearest[x][i]] != 0xFF) {
+                    cursor->menuX = nearest[x][i];
+                    cursor->menuY = row;
+                    PlaySE(SEQ_SE_DP_SELECT);
+                    key = PAD_KEY_UP;
+                }
+            }
+        }
+    } else {
+        key = BattleCursor_CheckKeyInput(cursor, TRIPLE_COLUMNS, 3, grid);
+    }
+
+    int button = sTripleTargetMenuButtonInputArray[cursor->menuY][cursor->menuX];
+    switch (key) {
+    case PAD_KEY_UP:
+    case PAD_KEY_DOWN:
+    case PAD_KEY_LEFT:
+    case PAD_KEY_RIGHT:
+        BattleInput_ShowTripleTargetCursor(battleInput);
+        break;
+    case PAD_BUTTON_A:
+        if (button == TRIPLE_CANCEL || hit[button]) {
+            return button;
+        }
+        break;
+    case PAD_BUTTON_B:
+        return TRIPLE_CANCEL;
+    }
+    return TOUCH_MENU_NO_INPUT;
+}
+
+static void BattleInput_CursorSave_TripleTargetMenu(BattleInput *battleInput, int input) {
+    BattleCursorPosition *cursorPos = BattleInput_GetTripleCursorPosition(battleInput);
+
+    for (int i = 0; i < 2 * TRIPLE_COLUMNS; i++) {
+        if (input == sTripleTargetMenuButtonInputArray[0][i]) {
+            cursorPos->monTargetType = battleInput->monTargetType;
+            cursorPos->targetX = i % TRIPLE_COLUMNS;
+            cursorPos->targetY = i / TRIPLE_COLUMNS;
+        }
+    }
+}
+
+static void PcBattleMenu_SetTripleTargetCursor(BattleInput *battleInput) {
+    const BattleMenuCursor *cursor = &battleInput->menuCursor;
+    g_pc_battle_menu.all = BattleInput_IsTripleTargetAll(battleInput);
+    g_pc_battle_menu.chosen = cursor->menuX < TRIPLE_COLUMNS && cursor->menuY < 3 ? sTripleTargetMenuButtonInputArray[cursor->menuY][cursor->menuX] : 0;
+}
+#endif
+
 static int BattleInput_CursorMove_TwoOptionsMenu(BattleInput *battleInput, int justEnabled) {
     BattleMenuCursor *cursor;
     u32 keyPressed;
@@ -4399,7 +4864,7 @@ static int BattleInput_CursorMove_TwoOptionsMenu(BattleInput *battleInput, int j
     int input;
 
     cursor = &battleInput->menuCursor;
-    menuTemplate = &sBattleMenuTemplates[battleInput->curMenuId];
+    menuTemplate = BattleInput_GetMenuTemplate(battleInput, battleInput->curMenuId);
 
     if (justEnabled == 1) {
         input = sTwoOptionsMenuCursorInput[cursor->menuY][cursor->menuX];

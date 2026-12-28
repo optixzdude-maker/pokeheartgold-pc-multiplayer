@@ -177,6 +177,13 @@ static const Button k_targets[] = {
     { 9, 153, 238, 39, 4, 150, 8, 92, 54 },
 };
 
+/* Of a triple battle, in the order of the places on the field. */
+static const Button k_targets_of_three[] = {
+    { 3, 10, 74, 68, 0, 7, 15 }, { 91, 10, 74, 68, 88, 7, 15 }, { 179, 10, 74, 68, 176, 7, 15 },
+    { 3, 90, 74, 52, 0, 87, 15 }, { 91, 90, 74, 52, 88, 87, 15 }, { 179, 90, 74, 52, 176, 87, 15 },
+    { 9, 153, 238, 39, 4, 150, 10, 92, 54 },
+};
+
 /* YES and NO above the right end of the text box. */
 static void yes_no(void) {
     for (int i = 0; i < 2; i++) {
@@ -299,7 +306,11 @@ void pc_one_screen(float width, PcPicture *out) {
     case PC_AT_BATTLE_TARGET:
         battle();
         if (!pc_wide_battle(at, 0, width, out)) {
-            row(k_targets, 5);
+            if (g_pc_battle_menu.triple) {
+                row(k_targets_of_three, 7);
+            } else {
+                row(k_targets, 5);
+            }
         }
         break;
     case PC_AT_BATTLE_YESNO:   /* two wide buttons, above the question */

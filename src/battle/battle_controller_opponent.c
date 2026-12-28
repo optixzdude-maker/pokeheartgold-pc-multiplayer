@@ -4758,7 +4758,7 @@ static void Task_PlayerSelectTarget(SysTask *task, void *data) {
         if (BattleInput_IsUnusedTaskNull(battleInput) == 1) {
             int input = work->input;
             u32 battleType = BattleSystem_GetBattleType(work->battleSystem);
-            u8 order[6];
+            u8 order[BATTLER_TYPE_MAX];
             if (input != 0xFF) {
                 BattleSystem_GetBattlerIdsByType(work->battleSystem, order);
                 if (battleType & BATTLE_TYPE_DOUBLES) {
@@ -4927,6 +4927,13 @@ static void Task_PlayerSelectItem(SysTask *task, void *data) {
         work->partyMenu->args->cursorActive = work->key;
         work->partyMenu->args->battlingMons[0] = work->partyMenu->selectedMonIndex[work->battlerId];
         work->partyMenu->args->battlingMons[1] = work->partyMenu->selectedMonIndex[BattleSystem_GetBattlerIdPartner(work->battleSystem, work->battlerId)];
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(work->battleSystem)) { // only the own ones are listed, and one of them is out
+            work->partyMenu->args->battlingMons[1] = PARTY_SIZE;
+            work->partyMenu->args->embargo[0] = work->embargoFlag[work->battlerId];
+            work->partyMenu->args->embargo[1] = FALSE;
+        } else
+#endif
         if (work->battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
             work->partyMenu->args->embargo[0] = work->embargoFlag[BattleSystem_GetBattlerIdPartner(work->battleSystem, work->battlerId)];
             work->partyMenu->args->embargo[1] = work->embargoFlag[work->battlerId];
@@ -5381,6 +5388,26 @@ static void Task_PlayerShowMonList(SysTask *task, void *data) {
         BattleSystem_FreeInputForSubMenu(work->battleSystem);
         work->partyMenu = Heap_Alloc(HEAP_ID_BATTLE, sizeof(BattlePartyContext));
         work->partyMenu->party = SaveArray_Party_Alloc(HEAP_ID_BATTLE);
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(work->battleSystem)) {
+            // three players with two Pokemon each: a row for each of them, from the left to the right on the field
+            mon = AllocMonZeroed(HEAP_ID_BATTLE);
+            for (i = 0; i < PARTY_SIZE; i++) {
+                Party_AddMon(work->partyMenu->party, mon);
+                work->partyMenu->partyOrder[i] = i & 1;
+            }
+            Heap_Free(mon);
+            for (i = 0; i < PARTY_SIZE; i++) {
+                firstBattler = BattleSystem_GetBattlerFromBattlerType(work->battleSystem, BATTLER_TYPE_PLAYER_SIDE_SLOT_1 + (i & ~1));
+                if ((i & 1) < BattleSystem_GetPartySize(work->battleSystem, firstBattler)) {
+                    work->partyMenu->partyOrder[i] = work->partyOrder[firstBattler][i & 1];
+                    mon = BattleSystem_GetPartyMon(work->battleSystem, firstBattler, work->partyMenu->partyOrder[i]);
+                    CopyPokemonToPokemon(mon, Party_GetMonByIndex(work->partyMenu->party, i));
+                }
+            }
+            work->partyMenu->selectedMon = BattleSystem_GetBattlerType(work->battleSystem, work->battlerId) - BATTLER_TYPE_PLAYER_SIDE_SLOT_1;
+        } else
+#endif
         if ((BattleSystem_GetBattleType(work->battleSystem) & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI) || BattleSystem_GetBattleType(work->battleSystem) == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI | BATTLE_TYPE_FRONTIER)) {
             // multi battles list both trainers' Pokemon, interleaved
             if (BattleSystem_GetBattlerType(work->battleSystem, work->battlerId) == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {

@@ -236,6 +236,103 @@ static void moves(int y) {
     }
 }
 
+/* A name in a narrow button: the sign of male or female at the end stands by
+ * itself, at sign_x, sign_y, when there is no room for both. */
+static void name_and_sign(const uint16_t *name, int x, int y, int w, int room, int sign_x, int sign_y) {
+    const uint32_t ink = WIDE_RGB(255, 255, 255), shadow = WIDE_RGB(66, 66, 66);
+    uint16_t alone[24], sign[2] = { 0xFFFF, 0xFFFF };
+    int n = 0;
+    for (; n < 23 && name[n] != 0xFFFF; n++) {
+        alone[n] = name[n];
+    }
+    alone[n] = 0xFFFF;
+    if (n > 1 && (name[n - 1] == 0x01BB || name[n - 1] == 0x01BC) && wide_width_of(name) - 1 > room) {
+        sign[0] = name[n - 1];
+        alone[n - 1] = 0xFFFF;
+        wide_text(sign_x, sign_y, sign, 0, ink, shadow);
+    }
+    int long_ = wide_width_of(alone) - 1;
+    long_ = long_ > room ? room : long_;
+    wide_text(x + (w - long_) / 2, y, alone, room, ink, shadow);
+}
+
+/* The colour of a row of an own button there without the letters: left or right
+ * of the name, if it leaves something, else that of the part above or below. */
+static uint32_t own_colour(int sx, int row) {
+    const uint32_t light = wide_pixel(1, sx + 39, 102), dark = wide_pixel(1, sx + 4, 125);
+    for (int i = 0; i < 2; i++) {
+        const uint32_t c = wide_pixel(1, sx + (i ? 73 : 4), row);
+        bool between = true;
+        for (int k = 0; k < 24; k += 8) {
+            between = between && (c >> k & 255) <= (light >> k & 255) && (c >> k & 255) >= (dark >> k & 255);
+        }
+        if (between) {
+            return c;
+        }
+    }
+    return row < 116 ? light : dark;
+}
+
+/* Of a triple battle: up to six. The buttons of the touch screen are 78 wide
+ * there, and a name goes over nearly all of it. */
+static void targets_of_three(int y) {
+    static const WidePart foe[] = { { 9, 5, 0 }, { 26, 13, 0 }, { 42, 4, 0 }, { 52, 17, 0 }, { 75, 5, 0 } };
+    static const WidePart own[] = { { 90, 6, 0 }, { 105, 38, 0 } };
+    static const int order[6] = { 5, 3, 1, 0, 2, 4 };
+    static const short left[6] = { 0, 176, 88, 88, 176, 0 };
+    const PcBattleMenu *m = &g_pc_battle_menu;
+    int n = 0;
+    for (int i = 0; i < 6; i++) {
+        n += m->target[i].there;
+    }
+    if (n == 0) {
+        return;
+    }
+    const int gap = n > 4 ? 3 : 5, b = n > 4 ? 22 : 26;
+    int w = (s_w - b - gap * (n + 2)) / n;
+    w = w > 100 ? 100 : w;
+    int x = (s_w - n * w - b - gap * n) / 2;
+    for (int k = 0; k < 6; k++) {
+        const int i = order[k], is_foe = i & 1, sx = left[i] + 1, inner = w - 12;
+        if (!m->target[i].there) {
+            continue;
+        }
+        const WidePart *rows = is_foe ? foe : own;
+        const int nrows = is_foe ? N(foe) : N(own);
+        const WidePart columns[] = { { (short)sx, 6, 0 }, { (short)(sx + 39), 0, (short)inner }, { (short)(sx + 72), 6, 0 } };
+        wide_parts(1, columns, N(columns), rows, nrows, x, y);
+        if (is_foe) {      /* what the name and the Pokemon stood on there, and the Pokemon again */
+            for (int j = 5; j < HIGH - 5; j++) {
+                const int from = j < 18 ? 22 : j < 22 ? j + 24 : j + 30;
+                wide_fill(x + 6, y + j, inner, 1, wide_pixel(1, sx + 14, from));
+            }
+            wide_copy(1, sx + 23, 42, 32, 4, x + (w - 32) / 2, y + 18);
+            wide_copy(1, sx + 23, 52, 32, 17, x + (w - 32) / 2, y + 22);
+        } else {
+            for (int j = 6; j < HIGH - 6; j++) {
+                wide_fill(x + 6, y + j, inner, 1, own_colour(sx, 99 + j));
+            }
+        }
+        corners(x, y, w, HIGH);
+        const int room = w - 7;
+        if (is_foe) {
+            name_and_sign(m->target[i].name, x, y + 4, w, room, x + w - 11, y + 25);
+        } else {
+            const bool two = wide_width_of(m->target[i].name) - 1 > room;
+            name_and_sign(m->target[i].name, x, y + (two ? 7 : 14), w, room, x + w / 2 - 3, y + 21);
+        }
+        wide_zone(x, y, w, HIGH, sx + 10, is_foe ? 14 : 96, 58, is_foe ? 60 : 40, false);
+        if (m->cursor && (m->all ? m->chosen != 6 && m->target[i].hit : m->chosen == i)) {
+            wide_cursor(x, y, w, HIGH);
+        }
+        x += w + gap;
+    }
+    back(x, y, b, 153);
+    if (m->cursor && m->chosen == 6) {
+        wide_cursor(x, y, b, HIGH);
+    }
+}
+
 static void targets(int y) {
     static const WidePart foe[] = { { 9, 5, 0 }, { 26, 13, 0 }, { 42, 4, 0 }, { 52, 17, 0 }, { 75, 5, 0 } };
     static const WidePart own[] = { { 90, 6, 0 }, { 105, 38, 0 } };
@@ -302,6 +399,8 @@ bool pc_wide_battle(PcSituation at, int page, float width, PcPicture *out) {
         command(page, y + 2);
     } else if (at == PC_AT_BATTLE_MOVES) {
         moves(y + 2);
+    } else if (g_pc_battle_menu.triple) {
+        targets_of_three(y + 2);
     } else {
         targets(y + 2);
     }

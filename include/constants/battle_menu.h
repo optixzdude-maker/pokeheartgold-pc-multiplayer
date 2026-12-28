@@ -155,7 +155,10 @@ enum BattleMenuTargetType {
     TARGET_ANY_NOT_PLAYER_LEFT,
     TARGET_ANY_NOT_PLAYER_RIGHT,
     TARGET_ANY_ALLY,
-    TARGET_ANY_OPPONENT
+    TARGET_ANY_OPPONENT,
+#ifdef PLATFORM_PC
+    TARGET_ANY_PARTNER, // triple battles: one of the two others of the own side
+#endif
 };
 
 #endif // POKEHEARTGOLD_CONSTANTS_BATTLE_MENU_H
