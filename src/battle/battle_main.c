@@ -274,6 +274,9 @@ void Battle_BattleInit(OverlayManager *manager) {
     int colorIndex;
     u32 gender;
 
+#ifdef PLATFORM_PC
+    PcTriple_Set(BattleSystem_IsTriple(battleSystem));
+#endif
     paletteSize = GetMainBgPlttSize();
     MIi_CpuClear16(0, GetMainBgPlttAddr(), paletteSize);
     paletteSize = GetSubBgPlttSize();
@@ -568,6 +571,9 @@ void Battle_BattleExit(OverlayManager *man) {
     if (battleSystem->recordingStopTask) {
         BattleRecordingStop_DestroyTask(battleSystem->recordingStopTask);
     }
+#ifdef PLATFORM_PC
+    PcTriple_Set(FALSE);
+#endif
     Heap_Free(battleSystem);
     UnloadOverlayByID(FS_OVERLAY_ID(OVY_6));
     UnloadOverlayByID(FS_OVERLAY_ID(OVY_7));

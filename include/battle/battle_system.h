@@ -33,6 +33,13 @@ BOOL BattleSystem_SharesParty(BattleSystem *battleSystem, int battlerId);
 BOOL BattleSystem_IsMonTaken(BattleSystem *battleSystem, int battlerId, int partySlot);
 // TRUE if nobody has stood here since the battle began: the trainer has fewer Pokemon than places.
 BOOL BattleSystem_IsPlaceEmpty(BattleSystem *battleSystem, int battlerId);
+// platform_pc/triples.c: the same as BattleSystem_IsTriple for code that has no BattleSystem, from the start of the
+// battle to its exit.
+void PcTriple_Set(BOOL on);
+BOOL PcTriple_On(void);
+// The middle of a Pokemon's picture, without its own height, in single, double and triple battles.
+void PcTriple_GetPicPosition(int battlerType, int *x, int *y);
+int PcTriple_GetPicZ(int battlerType);
 #else
 #define BattleSystem_IsTriple(battleSystem)               FALSE
 #define BattleSystem_SharesParty(battleSystem, battlerId) FALSE

@@ -245,6 +245,7 @@ add_executable(pokeheartgold
     overworld_wild.c
     autosave.c
     powers.c
+    triples.c
     new_abilities.c
     more_moves.c
     ${PHG_GAME_SOURCES}
