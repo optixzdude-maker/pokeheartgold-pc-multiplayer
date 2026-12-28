@@ -522,6 +522,12 @@ void Battle_BattleExit(OverlayManager *man) {
     BattleAnimSystem_Delete(battleSystem->animSystem);
     BattleContext_Delete(battleSystem->ctx);
     for (i = 0; i < battleSystem->maxBattlers; i++) {
+#ifdef PLATFORM_PC
+        if (battleSystem->opponentData[i]->ballData != NULL) { // of an empty place: never thrown
+            BallThrow_Delete(battleSystem->opponentData[i]->ballData);
+            battleSystem->opponentData[i]->ballData = NULL;
+        }
+#endif
         OpponentData_Free(battleSystem, battleSystem->opponentData[i], battleSystem->graphicsMode);
     }
     PokepicManager_Delete(battleSystem->pokepicManager);
@@ -637,7 +643,7 @@ void BattleSystem_InitTerrainsAndBalls(BattleSystem *battleSystem) {
         int battlerId = BattleContext_Get(battleSystem, ctx, 2, i);
 #ifdef PLATFORM_PC
         if (BattleSystem_IsPlaceEmpty(battleSystem, i)) {
-            continue;
+            battlerId = 0; // a ball all the same: the colors of the trainers count on it
         }
 #endif
         OpponentData_CreateBallData(battleSystem, battleSystem->opponentData[i], BattleSystem_GetMonBall(battleSystem, BattleSystem_GetPartyMon(battleSystem, i, battlerId)), battlerId);
