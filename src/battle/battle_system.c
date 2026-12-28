@@ -1511,6 +1511,26 @@ u32 BattleSystem_PrintBattleMessage(BattleSystem *battleSystem, MsgData *data, B
 }
 
 #ifdef PLATFORM_PC
+// Several messages of the game as one: each on a page of its own.
+u32 BattleSystem_PrintBattleMessages(BattleSystem *battleSystem, MsgData *data, BattleMessage *msgs, int count, u8 delay) {
+    Window *window = BattleSystem_GetWindow(battleSystem, 0);
+    String *text = String_New(320, HEAP_ID_BATTLE);
+    for (int i = 0; i < count; i++) {
+        PcMore_OnMessage(battleSystem, &msgs[i]);
+        BattleSystem_AdjustMessageForSide(battleSystem, &msgs[i]);
+        BattleSystem_BufferMessage(battleSystem, &msgs[i]);
+        BattleMessage_ExpandPlaceholders(battleSystem, data, &msgs[i]);
+        if (i > 0) {
+            String_AddChar(text, 0x25BC); // \r in the game's texts
+        }
+        String_Cat(text, battleSystem->msgBuffer);
+    }
+    String_Copy(battleSystem->msgBuffer, text);
+    String_Delete(text);
+    FillWindowPixelBuffer(window, 0xFF);
+    return AddTextPrinterParameterized(window, 1, battleSystem->msgBuffer, 0, 0, delay, BattleSystem_TextPrinterCallback);
+}
+
 // A message that the game's own texts do not have: letters, digits, spaces, some signs, '\n'.
 static u32 PrintPlain(BattleSystem *battleSystem, const char *text, int delay) {
     u16 buf[96];

@@ -17,7 +17,21 @@ typedef enum HPBarType {
     HP_BAR_TYPE_DOUBLE_ENEMY_RHS,
     HP_BAR_TYPE_SAFARI,
     HP_BAR_TYPE_PALPARK,
+#ifdef PLATFORM_PC // the third places of a triple battle
+    HP_BAR_TYPE_TRIPLE_PLAYER,
+    HP_BAR_TYPE_TRIPLE_ENEMY,
+#endif
 } HPBarType;
+
+// The third boxes of a triple battle are second copies of the first ones: the type to look up everything but the place.
+#ifdef PLATFORM_PC
+#define LOOK(type)      ((type) == HP_BAR_TYPE_TRIPLE_PLAYER ? HP_BAR_TYPE_DOUBLE_PLAYER_LHS : (type) == HP_BAR_TYPE_TRIPLE_ENEMY ? HP_BAR_TYPE_DOUBLE_ENEMY_LHS : (type))
+#define THIRD_BOX_IDS   1000 // added to their resource ids
+#define FILE_OF(resId)  ((resId) % THIRD_BOX_IDS)
+#else
+#define LOOK(type)     (type)
+#define FILE_OF(resId) (resId)
+#endif
 
 #ifdef FAST_HP_BARS
 #define USE_SUBPIXELS_TEST (TRUE)
@@ -452,10 +466,10 @@ static const ManagedSpriteTemplate sSpriteTemplate_HpBarSafariOrPark = {
 static void BattleHpBar_LoadBoxResources(SpriteSystem *spriteSystem, SpriteManager *spriteManager, NARC *narc, PaletteData *plttData, int barType) {
     const ManagedSpriteTemplate *pRes = BattleHpBar_Util_GetHpBoxSpriteTemplate(barType);
 
-    SpriteSystem_LoadCharResObjFromOpenNarc(spriteSystem, spriteManager, narc, pRes->resIdList[GF_GFX_RES_TYPE_CHAR], TRUE, NNS_G2D_VRAM_TYPE_2DMAIN, pRes->resIdList[GF_GFX_RES_TYPE_CHAR]);
+    SpriteSystem_LoadCharResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_CHAR]), TRUE, NNS_G2D_VRAM_TYPE_2DMAIN, pRes->resIdList[GF_GFX_RES_TYPE_CHAR]);
     SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 71, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20006);
-    SpriteSystem_LoadCellResObjFromOpenNarc(spriteSystem, spriteManager, narc, pRes->resIdList[GF_GFX_RES_TYPE_CELL], TRUE, pRes->resIdList[GF_GFX_RES_TYPE_CELL]);
-    SpriteSystem_LoadAnimResObjFromOpenNarc(spriteSystem, spriteManager, narc, pRes->resIdList[GF_GFX_RES_TYPE_ANIM], TRUE, pRes->resIdList[GF_GFX_RES_TYPE_ANIM]);
+    SpriteSystem_LoadCellResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_CELL]), TRUE, pRes->resIdList[GF_GFX_RES_TYPE_CELL]);
+    SpriteSystem_LoadAnimResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_ANIM]), TRUE, pRes->resIdList[GF_GFX_RES_TYPE_ANIM]);
     SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 71, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20007);
     if (barType == 6 || barType == 7) {
         SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 81, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20008);
@@ -466,10 +480,10 @@ static void BattleHpBar_LoadArrowResources(SpriteSystem *spriteSystem, SpriteMan
     const ManagedSpriteTemplate *pRes = BattleHpBar_Util_GetArrowSpriteTemplate(barType);
 
     if (pRes != NULL) {
-        SpriteSystem_LoadCharResObjFromOpenNarc(spriteSystem, spriteManager, narc, pRes->resIdList[GF_GFX_RES_TYPE_CHAR], TRUE, NNS_G2D_VRAM_TYPE_2DMAIN, pRes->resIdList[GF_GFX_RES_TYPE_CHAR]);
+        SpriteSystem_LoadCharResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_CHAR]), TRUE, NNS_G2D_VRAM_TYPE_2DMAIN, pRes->resIdList[GF_GFX_RES_TYPE_CHAR]);
         SpriteSystem_LoadPaletteBufferFromOpenNarc(plttData, PLTTBUF_MAIN_OBJ, spriteSystem, spriteManager, narc, 71, FALSE, 1, NNS_G2D_VRAM_TYPE_2DMAIN, 20006);
-        SpriteSystem_LoadCellResObjFromOpenNarc(spriteSystem, spriteManager, narc, pRes->resIdList[GF_GFX_RES_TYPE_CELL], TRUE, pRes->resIdList[GF_GFX_RES_TYPE_CELL]);
-        SpriteSystem_LoadAnimResObjFromOpenNarc(spriteSystem, spriteManager, narc, pRes->resIdList[GF_GFX_RES_TYPE_ANIM], TRUE, pRes->resIdList[GF_GFX_RES_TYPE_ANIM]);
+        SpriteSystem_LoadCellResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_CELL]), TRUE, pRes->resIdList[GF_GFX_RES_TYPE_CELL]);
+        SpriteSystem_LoadAnimResObjFromOpenNarc(spriteSystem, spriteManager, narc, FILE_OF(pRes->resIdList[GF_GFX_RES_TYPE_ANIM]), TRUE, pRes->resIdList[GF_GFX_RES_TYPE_ANIM]);
     }
 }
 
@@ -490,7 +504,7 @@ void BattleHpBar_Draw(BattleHpBar *hpBar, u32 num, u32 flag) {
     } else {
         flag &= ~0x3C00;
     }
-    switch (hpBar->type) {
+    switch (LOOK(hpBar->type)) {
     case HP_BAR_TYPE_SINGLE_ENEMY:
     case HP_BAR_TYPE_DOUBLE_ENEMY_LHS:
     case HP_BAR_TYPE_DOUBLE_ENEMY_RHS:
@@ -641,7 +655,7 @@ void BattleHpBar_LoadResources(BattleHpBar *hpBar) {
 
     BattleHpBar_LoadArrowResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
     if (hpBar->arrowObj) {
-        Sprite_SetPositionXY(hpBar->arrowObj->sprite, tmplate->x - sHpBarArrowXOffsets[hpBar->type], tmplate->y + 0);
+        Sprite_SetPositionXY(hpBar->arrowObj->sprite, tmplate->x - sHpBarArrowXOffsets[LOOK(hpBar->type)], tmplate->y + 0);
     }
     NARC_Delete(narc);
 }
@@ -659,7 +673,7 @@ void BattleHpBar_ToggleHpNumbers(BattleHpBar *hpBar) {
     void *vramBaseAddr;
     NNSG2dImageProxy *imgProxy;
 
-    switch (hpBar->type) {
+    switch (LOOK(hpBar->type)) {
     case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
     case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
         hpBar->showHpNumbers ^= 1;
@@ -667,19 +681,19 @@ void BattleHpBar_ToggleHpNumbers(BattleHpBar *hpBar) {
         imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
         if (hpBar->showHpNumbers == 1) {
             src = BattleHpBar_Util_GetComponentRawGraphic(70);
-            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3A8[hpBar->type].offset + 0x20 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
+            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3A8[LOOK(hpBar->type)].offset + 0x20 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
             src = BattleHpBar_Util_GetComponentRawGraphic(71);
-            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3D8[hpBar->type].offset + 0x20 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
+            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3D8[LOOK(hpBar->type)].offset + 0x20 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
             src = BattleHpBar_Util_GetComponentRawGraphic(69);
-            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D408[hpBar->type].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), ov12_0226D408[hpBar->type].size);
+            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D408[LOOK(hpBar->type)].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), ov12_0226D408[LOOK(hpBar->type)].size);
             BattleHpBar_Draw(hpBar, hpBar->hp, 6);
         } else {
             src = BattleHpBar_Util_GetComponentRawGraphic(66);
-            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3A8[hpBar->type].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), ov12_0226D3A8[hpBar->type].size);
+            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3A8[LOOK(hpBar->type)].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), ov12_0226D3A8[LOOK(hpBar->type)].size);
             src = BattleHpBar_Util_GetComponentRawGraphic(68);
-            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3D8[hpBar->type].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), ov12_0226D3D8[hpBar->type].size);
+            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3D8[LOOK(hpBar->type)].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), ov12_0226D3D8[LOOK(hpBar->type)].size);
             src = BattleHpBar_Util_GetComponentRawGraphic(38);
-            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3D8[hpBar->type].offset + 0x20 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
+            MI_CpuCopy16(src, (void *)((u32)vramBaseAddr + ov12_0226D3D8[LOOK(hpBar->type)].offset + 0x20 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
             BattleHpBar_Draw(hpBar, hpBar->hp, 1);
         }
     }
@@ -791,7 +805,7 @@ static void BattleHpBar_SetOffset(BattleHpBar *hpBar, int x, int y) {
     Sprite_SetPositionXY(hpBar->boxObj->sprite, (s16)((u32)(s32)tmplate->x + (u32)x), (s16)((u32)(s32)tmplate->y + (u32)y));
     if (hpBar->arrowObj) {
         Sprite_SetPositionXY(hpBar->arrowObj->sprite,
-            (s16)((u32)(s32)tmplate->x + (u32)x - (u32)(s32)sHpBarArrowXOffsets[hpBar->type]),
+            (s16)((u32)(s32)tmplate->x + (u32)x - (u32)(s32)sHpBarArrowXOffsets[LOOK(hpBar->type)]),
             (s16)((u32)(s32)tmplate->y + (u32)y));
     }
 }
@@ -803,7 +817,7 @@ void BattleHpBar_StartSlide(BattleHpBar *hpBar, BOOL slideOut) {
     hpBar->slideDone = FALSE;
     hpBar->slideOut = slideOut;
     if (!slideOut) {
-        switch (hpBar->type) {
+        switch (LOOK(hpBar->type)) {
         case HP_BAR_TYPE_SINGLE_PLAYER:
         case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
         case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
@@ -831,7 +845,7 @@ static void Task_BattleHpBarSlide(SysTask *task, void *data) {
     template = BattleHpBar_Util_GetHpBoxSpriteTemplate(hpBar->type);
     ManagedSprite_GetPositionXY(hpBar->boxObj, &x, &y);
 
-    switch (hpBar->type) {
+    switch (LOOK(hpBar->type)) {
     case HP_BAR_TYPE_SINGLE_PLAYER:
     case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
     case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
@@ -869,7 +883,7 @@ static void Task_BattleHpBarSlide(SysTask *task, void *data) {
     }
     ManagedSprite_SetPositionXY(hpBar->boxObj, x, y);
     if (hpBar->arrowObj) {
-        ManagedSprite_SetPositionXY(hpBar->arrowObj, x - sHpBarArrowXOffsets[hpBar->type], y + 0);
+        ManagedSprite_SetPositionXY(hpBar->arrowObj, x - sHpBarArrowXOffsets[LOOK(hpBar->type)], y + 0);
     }
 
     if (done > 0) {
@@ -917,10 +931,10 @@ static void BattleHpBar_DrawNickname(BattleHpBar *hpBar) {
         pixelBuffer = srcBuf;
         pixelBuffer2 = srcBuf + 0x100;
 
-        MI_CpuCopy16(pixelBuffer, (void *)((u32)vramAddr + sNicknameVramRegions[hpBar->type][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[hpBar->type][0].size);
-        MI_CpuCopy16(pixelBuffer2, (void *)((u32)vramAddr + sNicknameVramRegions[hpBar->type][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[hpBar->type][1].size);
-        MI_CpuCopy16(pixelBuffer + sNicknameVramRegions[hpBar->type][0].size, (void *)((u32)vramAddr + sNicknameVramRegions[hpBar->type][2].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[hpBar->type][2].size);
-        MI_CpuCopy16(pixelBuffer2 + sNicknameVramRegions[hpBar->type][1].size, (void *)((u32)vramAddr + sNicknameVramRegions[hpBar->type][3].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[hpBar->type][3].size);
+        MI_CpuCopy16(pixelBuffer, (void *)((u32)vramAddr + sNicknameVramRegions[LOOK(hpBar->type)][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[LOOK(hpBar->type)][0].size);
+        MI_CpuCopy16(pixelBuffer2, (void *)((u32)vramAddr + sNicknameVramRegions[LOOK(hpBar->type)][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[LOOK(hpBar->type)][1].size);
+        MI_CpuCopy16(pixelBuffer + sNicknameVramRegions[LOOK(hpBar->type)][0].size, (void *)((u32)vramAddr + sNicknameVramRegions[LOOK(hpBar->type)][2].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[LOOK(hpBar->type)][2].size);
+        MI_CpuCopy16(pixelBuffer2 + sNicknameVramRegions[LOOK(hpBar->type)][1].size, (void *)((u32)vramAddr + sNicknameVramRegions[LOOK(hpBar->type)][3].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sNicknameVramRegions[LOOK(hpBar->type)][3].size);
     }
     RemoveWindow(&window);
     String_Delete(string);
@@ -944,8 +958,8 @@ static void BattleHpBar_DrawGenderIcon(BattleHpBar *hpBar) {
     const u8 *topGraphic = BattleHpBar_Util_GetComponentRawGraphic(topComponentId);
     NNSG2dImageProxy *imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     void *vramAddr = G2_GetOBJCharPtr();
-    MI_CpuCopy16(topGraphic, (void *)((u32)vramAddr + sGenderIconVramRegions[hpBar->type][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sGenderIconVramRegions[hpBar->type][0].size);
-    MI_CpuCopy16(bottomGraphic, (void *)((u32)vramAddr + sGenderIconVramRegions[hpBar->type][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sGenderIconVramRegions[hpBar->type][1].size);
+    MI_CpuCopy16(topGraphic, (void *)((u32)vramAddr + sGenderIconVramRegions[LOOK(hpBar->type)][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sGenderIconVramRegions[LOOK(hpBar->type)][0].size);
+    MI_CpuCopy16(bottomGraphic, (void *)((u32)vramAddr + sGenderIconVramRegions[LOOK(hpBar->type)][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sGenderIconVramRegions[LOOK(hpBar->type)][1].size);
 }
 
 static void BattleHpBar_DrawLevel(BattleHpBar *hpBar) {
@@ -956,8 +970,8 @@ static void BattleHpBar_DrawLevel(BattleHpBar *hpBar) {
     BattleNumberPrinter_PrintUInt(BattleSystem_GetLevelNumPrinter(hpBar->battleSystem), hpBar->level, 3, PRINTING_MODE_LEFT_ALIGN, (void *)numberBuf);
     NNSG2dImageProxy *imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     void *vramAddr = G2_GetOBJCharPtr();
-    MI_CpuCopy16((void *)((u32)vramAddr + sLevelVramRegions[hpBar->type][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), tileBuf, sLevelVramRegions[hpBar->type][0].size);
-    MI_CpuCopy16((void *)((u32)vramAddr + sLevelVramRegions[hpBar->type][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), tileBuf + 0x60, sLevelVramRegions[hpBar->type][1].size);
+    MI_CpuCopy16((void *)((u32)vramAddr + sLevelVramRegions[LOOK(hpBar->type)][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), tileBuf, sLevelVramRegions[LOOK(hpBar->type)][0].size);
+    MI_CpuCopy16((void *)((u32)vramAddr + sLevelVramRegions[LOOK(hpBar->type)][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), tileBuf + 0x60, sLevelVramRegions[LOOK(hpBar->type)][1].size);
     k = 0;
     for (i = 0; i < 0x60; i += 0x20) {
         for (j = 0; j < 0x10; ++j) {
@@ -969,8 +983,8 @@ static void BattleHpBar_DrawLevel(BattleHpBar *hpBar) {
     }
     u8 *buf1 = tileBuf;
     u8 *buf2 = tileBuf + 0x60;
-    MI_CpuCopy16(buf1, (void *)((u32)vramAddr + sLevelVramRegions[hpBar->type][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sLevelVramRegions[hpBar->type][0].size);
-    MI_CpuCopy16(buf2, (void *)((u32)vramAddr + sLevelVramRegions[hpBar->type][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sLevelVramRegions[hpBar->type][1].size);
+    MI_CpuCopy16(buf1, (void *)((u32)vramAddr + sLevelVramRegions[LOOK(hpBar->type)][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sLevelVramRegions[LOOK(hpBar->type)][0].size);
+    MI_CpuCopy16(buf2, (void *)((u32)vramAddr + sLevelVramRegions[LOOK(hpBar->type)][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sLevelVramRegions[LOOK(hpBar->type)][1].size);
     Heap_Free(numberBuf);
     Heap_Free(tileBuf);
 }
@@ -982,8 +996,8 @@ static void BattleHpBar_DrawCurrentHp(BattleHpBar *hpBar, u32 num) {
     NNSG2dImageProxy *imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     void *vramAddr = G2_GetOBJCharPtr();
 
-    MI_CpuCopy16(numberBuf, (void *)((u32)vramAddr + sCurrentHpVramRegions[hpBar->type][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sCurrentHpVramRegions[hpBar->type][0].size);
-    MI_CpuCopy16(numberBuf + sCurrentHpVramRegions[hpBar->type][0].size, (void *)((u32)vramAddr + sCurrentHpVramRegions[hpBar->type][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sCurrentHpVramRegions[hpBar->type][1].size);
+    MI_CpuCopy16(numberBuf, (void *)((u32)vramAddr + sCurrentHpVramRegions[LOOK(hpBar->type)][0].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sCurrentHpVramRegions[LOOK(hpBar->type)][0].size);
+    MI_CpuCopy16(numberBuf + sCurrentHpVramRegions[LOOK(hpBar->type)][0].size, (void *)((u32)vramAddr + sCurrentHpVramRegions[LOOK(hpBar->type)][1].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sCurrentHpVramRegions[LOOK(hpBar->type)][1].size);
     Heap_Free(numberBuf);
 }
 
@@ -994,7 +1008,7 @@ static void BattleHpBar_DrawMaxHp(BattleHpBar *hpBar) {
     NNSG2dImageProxy *imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     void *vramAddr = G2_GetOBJCharPtr();
 
-    MI_CpuCopy16(numberBuf, (void *)((u32)vramAddr + sMaxHpVramRegions[hpBar->type].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sMaxHpVramRegions[hpBar->type].size);
+    MI_CpuCopy16(numberBuf, (void *)((u32)vramAddr + sMaxHpVramRegions[LOOK(hpBar->type)].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sMaxHpVramRegions[LOOK(hpBar->type)].size);
     Heap_Free(numberBuf);
 }
 
@@ -1008,7 +1022,7 @@ static void BattleHpBar_DrawCaughtIcon(BattleHpBar *hpBar) {
     NNSG2dImageProxy *imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     void *vramAddr = G2_GetOBJCharPtr();
 
-    MI_CpuCopy16(graphic, (void *)((u32)vramAddr + sCaughtIconVramRegions[hpBar->type].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sCaughtIconVramRegions[hpBar->type].size);
+    MI_CpuCopy16(graphic, (void *)((u32)vramAddr + sCaughtIconVramRegions[LOOK(hpBar->type)].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sCaughtIconVramRegions[LOOK(hpBar->type)].size);
 }
 
 static void BattleHpBar_DrawStatusIcon(BattleHpBar *hpBar, int componentId) {
@@ -1016,7 +1030,7 @@ static void BattleHpBar_DrawStatusIcon(BattleHpBar *hpBar, int componentId) {
     NNSG2dImageProxy *imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     void *vramAddr = G2_GetOBJCharPtr();
 
-    MI_CpuCopy16(graphic, (void *)((u32)vramAddr + sStatusIconVramRegions[hpBar->type].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sStatusIconVramRegions[hpBar->type].size);
+    MI_CpuCopy16(graphic, (void *)((u32)vramAddr + sStatusIconVramRegions[LOOK(hpBar->type)].offset + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), sStatusIconVramRegions[LOOK(hpBar->type)].size);
 }
 
 static void BattleHpBar_PrintSafariOrParkBallsString(BattleHpBar *hpBar, u32 flag) {
@@ -1157,12 +1171,12 @@ static void BattleHpBar_DrawGauge(BattleHpBar *hpBar, u8 isExp) {
             break;
         }
         src = BattleHpBar_Util_GetComponentRawGraphic(componentId);
-        sizeTop = sHpGaugeVramRegions[hpBar->type][0].size / 32;
+        sizeTop = sHpGaugeVramRegions[LOOK(hpBar->type)][0].size / 32;
         for (i = 0; i < 6; ++i) {
             if (i < sizeTop) {
-                MI_CpuCopy16(src + pixelBuffer[i] * 32, (void *)((u32)vramAddr + sHpGaugeVramRegions[hpBar->type][0].offset + i * 32 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
+                MI_CpuCopy16(src + pixelBuffer[i] * 32, (void *)((u32)vramAddr + sHpGaugeVramRegions[LOOK(hpBar->type)][0].offset + i * 32 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
             } else {
-                MI_CpuCopy16(src + pixelBuffer[i] * 32, (void *)((u32)vramAddr + sHpGaugeVramRegions[hpBar->type][1].offset + (i - sizeTop) * 32 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
+                MI_CpuCopy16(src + pixelBuffer[i] * 32, (void *)((u32)vramAddr + sHpGaugeVramRegions[LOOK(hpBar->type)][1].offset + (i - sizeTop) * 32 + imgProxy->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN]), 0x20);
             }
         }
         break;
@@ -1338,14 +1352,55 @@ u8 BattleHpBar_Util_GetBarTypeFromBattlerSide(u8 bside, u32 battleType) {
         return HP_BAR_TYPE_DOUBLE_PLAYER_RHS;
     case 5:
         return HP_BAR_TYPE_DOUBLE_ENEMY_RHS;
+#ifdef PLATFORM_PC
+    case BATTLER_TYPE_PLAYER_SIDE_SLOT_3:
+        return HP_BAR_TYPE_TRIPLE_PLAYER;
+    case BATTLER_TYPE_ENEMY_SIDE_SLOT_3:
+        return HP_BAR_TYPE_TRIPLE_ENEMY;
+#endif
     default:
         GF_ASSERT(FALSE);
         return HP_BAR_TYPE_SINGLE_PLAYER;
     }
 }
 
+#ifdef PLATFORM_PC
+// Three boxes on each side, closer together than the two of a double battle.
+static const ManagedSpriteTemplate *GetTripleTemplate(u8 barType) {
+    static const struct {
+        const ManagedSpriteTemplate *of;
+        s16 x, y;
+        u8 drawPriority;
+    } sBoxes[] = {
+        [HP_BAR_TYPE_DOUBLE_PLAYER_LHS] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, 82,  0x1C },
+        [HP_BAR_TYPE_DOUBLE_ENEMY_LHS] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  14,  0x19 },
+        [HP_BAR_TYPE_DOUBLE_PLAYER_RHS] = { &sSpriteTemplate_HpBarDoublePlayerRHS, 198, 107, 0x1B },
+        [HP_BAR_TYPE_DOUBLE_ENEMY_RHS] = { &sSpriteTemplate_HpBarDoubleEnemyRHS,  58,  39,  0x1A },
+        [HP_BAR_TYPE_TRIPLE_PLAYER] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, 132, 0x1A },
+        [HP_BAR_TYPE_TRIPLE_ENEMY] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  64,  0x1B },
+    };
+    static ManagedSpriteTemplate sTemplates[NELEMS(sBoxes)];
+    ManagedSpriteTemplate *ret = &sTemplates[barType];
+    *ret = *sBoxes[barType].of;
+    ret->x = sBoxes[barType].x;
+    ret->y = sBoxes[barType].y;
+    ret->drawPriority = sBoxes[barType].drawPriority;
+    if (LOOK(barType) != barType) {
+        ret->resIdList[GF_GFX_RES_TYPE_CHAR] += THIRD_BOX_IDS;
+        ret->resIdList[GF_GFX_RES_TYPE_CELL] += THIRD_BOX_IDS;
+        ret->resIdList[GF_GFX_RES_TYPE_ANIM] += THIRD_BOX_IDS;
+    }
+    return ret;
+}
+#endif
+
 static const ManagedSpriteTemplate *BattleHpBar_Util_GetHpBoxSpriteTemplate(u8 barType) {
     const ManagedSpriteTemplate *ret;
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        return GetTripleTemplate(barType);
+    }
+#endif
     switch (barType) {
     case HP_BAR_TYPE_SINGLE_PLAYER:
         ret = &sSpriteTemplate_HpBarSinglePlayer;
@@ -1377,7 +1432,7 @@ static const ManagedSpriteTemplate *BattleHpBar_Util_GetHpBoxSpriteTemplate(u8 b
 }
 
 static const ManagedSpriteTemplate *BattleHpBar_Util_GetArrowSpriteTemplate(u8 barType) {
-    switch (barType) {
+    switch (LOOK(barType)) {
     case HP_BAR_TYPE_SINGLE_PLAYER:
     case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
     case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:

@@ -212,10 +212,11 @@ int pc_battle_wide_dock(uint32_t chars, int y) {
     const int side = pc_battle_wide_side();
     switch (s_id_at != NULL ? s_id_at(chars) : -1) {   /* battle_hp_bar.c, party_gauge.c */
     case 0xBF: case 0xC8: case 0xCB: case 0xFD: case 0xB9:   /* the player's boxes, their arrow */
+    case 1000 + 0xC8:                                        /* the third of a triple battle */
         return side;
     case 0xBC:                                               /* the opponent's: the DS does not show its first 6 pixels */
         return 6 - side;
-    case 0xC2: case 0xC5:
+    case 0xC2: case 0xC5: case 1000 + 0xC2:
         return -side;
     case 20415:                                              /* the balls of both parties */
         return y < 74 ? -side : side;

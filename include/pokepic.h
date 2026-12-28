@@ -182,10 +182,20 @@ typedef struct PokepicManager {
     u8 needLoadPltt;
     u8 needG3Identity;
     u32 flags;
+#ifdef PLATFORM_PC
+    int count; // of the pictures there is room for: 4, or all with PokepicManager_MakeRoomForSix
+#endif
 } PokepicManager; // size: 0x338
 
 // Allocates PokepicManager and auxiliary buffers
 PokepicManager *PokepicManager_Create(enum HeapID heapID);
+#ifdef PLATFORM_PC
+// Six pictures instead of four, for a triple battle. Before the first picture; the texture and the palettes then need
+// the sizes POKEPICS_SIX_CHAR_SIZE and POKEPICS_SIX_PLTT_SIZE.
+#define POKEPICS_SIX_CHAR_SIZE 0x10000
+#define POKEPICS_SIX_PLTT_SIZE 0x120 // six pictures and three shadows
+void PokepicManager_MakeRoomForSix(PokepicManager *pokepicManager);
+#endif
 
 // Frame update pics
 void PokepicManager_DrawAll(PokepicManager *pokepicManager);

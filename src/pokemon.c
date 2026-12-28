@@ -32,6 +32,8 @@
 #include "wifi_club.h"
 #ifdef PLATFORM_PC
 #include "platform_pc/characters.h"
+
+#include "battle/battle_system.h"
 #endif
 
 void MonEncryptSegment(void *data, u32 size, u32 key);
@@ -2737,6 +2739,11 @@ struct ManagedSprite *CreateTrainerPicSprite(SpriteSystem *renderer, SpriteManag
     spriteResourcesTemplate.resIdList[GF_GFX_RES_TYPE_PLTT] = resTag + 0x4E2A;
     spriteResourcesTemplate.resIdList[GF_GFX_RES_TYPE_CELL] = resTag + 0x4E27;
     spriteResourcesTemplate.resIdList[GF_GFX_RES_TYPE_ANIM] = resTag + 0x4E27;
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && battlerPosition == 0) { // three players: the last one in front
+        spriteResourcesTemplate.drawPriority = (BATTLER_TYPE_PLAYER_SIDE_SLOT_3 - resTag) / 2;
+    } else
+#endif
     spriteResourcesTemplate.drawPriority = sTrainerPicDrawPriorities[resTag];
     object = SpriteSystem_NewSprite(renderer, gfxHandler, &spriteResourcesTemplate);
     Sprite_SetPalOffsetRespectVramOffset(object->sprite, 0);
