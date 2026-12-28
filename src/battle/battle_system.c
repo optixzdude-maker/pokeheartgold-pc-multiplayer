@@ -389,6 +389,13 @@ int BattleSystem_GetOpponentBattler(BattleSystem *battleSystem, int battlerId, i
         return battlerId ^ 1;
     }
 
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) { // the two nearest: those in front of it and beside that one
+        int foes[3];
+        BattleSystem_GetFoes(battleSystem, battlerId, foes);
+        return foes[side ? 0 : 1];
+    }
+#endif
     for (battlerIdOpponent = 0; battlerIdOpponent < maxBattlers; battlerIdOpponent++) {
         if (battlerIdOpponent != battlerId && (BattleSystem_GetBattlerType(battleSystem, battlerIdOpponent) & 2) == side && BattleSystem_GetFieldSide(battleSystem, battlerIdOpponent) != BattleSystem_GetFieldSide(battleSystem, battlerId)) {
             break;
@@ -1053,22 +1060,22 @@ MonPicData *BattleSystem_GetMonPicData(BattleSystem *battleSystem, int index) {
 }
 
 u8 *MonPicData_GetCharBuffer(MonPicData *ptr, int index) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     return ptr[index].charBuffer;
 }
 
 void MonPicData_SetNarcId(MonPicData *ptr, int index, int narcId) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     ptr[index].narcId = narcId;
 }
 
 void MonPicData_SetPaletteId(MonPicData *ptr, int index, int paletteId) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     ptr[index].paletteId = paletteId;
 }
 
 void MonPicData_SetHeight(MonPicData *ptr, int index, int height) {
-    GF_ASSERT(index < 4);
+    GF_ASSERT(index < BATTLER_MAX);
     ptr[index].height = height;
 }
 
@@ -1188,6 +1195,11 @@ void BattleSystem_SetRandTemp(BattleSystem *battleSystem, u32 temp) {
 }
 
 void BattleSystem_RecordInput(BattleSystem *battleSystem, int battlerId, u8 data) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        return; // a recording has four battlers: no videos of these
+    }
+#endif
     if (!(battleSystem->battleSpecial & BATTLE_SPECIAL_RECORDING) && battleSystem->recordInputCount[battlerId] < 1024) {
         BattleRecord_SetCommand(battlerId, battleSystem->recordInputCount[battlerId], data);
         battleSystem->recordInputCount[battlerId]++;

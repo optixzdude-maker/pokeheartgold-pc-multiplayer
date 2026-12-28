@@ -1030,9 +1030,14 @@ void PcAbility_SwitchOut(BattleSystem *battleSystem, BattleContext *ctx, int bat
     }
 }
 
-/* its own ability or its partner's; there is no third and fourth in a single battle */
+/* its own ability or an ally's; places that the battle does not have are without HP */
 static BOOL TeamHas(BattleContext *ctx, int battlerId, int ability) {
-    return PcAbility_Of(ctx, battlerId) == ability || (ctx->battleMons[battlerId ^ 2].hp != 0 && PcAbility_Of(ctx, battlerId ^ 2) == ability);
+    for (int i = battlerId & 1; i < BATTLER_MAX; i += 2) {
+        if ((i == battlerId || ctx->battleMons[i].hp != 0) && PcAbility_Of(ctx, i) == ability) {
+            return TRUE;
+        }
+    }
+    return FALSE;
 }
 
 BOOL PcAbility_IsVeiled(BattleContext *ctx, int battlerId) {

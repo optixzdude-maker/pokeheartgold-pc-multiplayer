@@ -69,6 +69,9 @@ static s32 TrainerAI_CalcDamage(BattleSystem *battleSystem, BattleContext *ctx, 
 static int TrainerAI_MoveType(BattleSystem *battleSystem, BattleContext *ctx, int battler, int move);
 static BOOL AI_HasSuperEffectiveMove(BattleSystem *battleSystem, BattleContext *ctx, int battler, BOOL alwaysSwitch);
 static BOOL TrainerAI_ShouldUseItem(BattleSystem *battleSystem, int battler);
+static int AI_Partner(BattleSystem *battleSystem, BattleContext *ctx, int battler);
+static BOOL AI_IsMonOut(BattleSystem *battleSystem, BattleContext *ctx, int battler, int partySlot);
+static BOOL AI_IsMonTaken(BattleSystem *battleSystem, BattleContext *ctx, int battler, int partySlot);
 
 // The AI script commands, reached through sAICommandTable in the AI script data.
 void AICmd_IfRandomLessThan(BattleSystem *battleSystem, BattleContext *ctx);
@@ -380,7 +383,7 @@ static u8 TrainerAI_MainDoubles(BattleSystem *battleSystem, BattleContext *ctx) 
             maxScoreForBattler[battlerID] = tmpMaxScores[0];
 
             // Score moves on an ally below 100 to -1 (basically, never use them).
-            if (battlerID == (ctx->trainerAIData.battlerIdAttacker ^ 2)) {
+            if ((battlerID & 1) == (ctx->trainerAIData.battlerIdAttacker & 1)) {
                 if (maxScoreForBattler[battlerID] < 100) {
                     maxScoreForBattler[battlerID] = -1;
                 }
@@ -519,6 +522,15 @@ void AICmd_AddToMoveScore(BattleSystem *battleSystem, BattleContext *ctx) {
     }
 }
 
+static u32 AI_HpPercent(BattleContext *ctx, int battler) {
+#ifdef PLATFORM_PC
+    if (ctx->battleMons[battler].maxHp == 0) {
+        return 0; // an empty place, see BattleSystem_IsPlaceEmpty
+    }
+#endif
+    return ctx->battleMons[battler].hp * 100 / ctx->battleMons[battler].maxHp;
+}
+
 void AICmd_IfHPPercentLessThan(BattleSystem *battleSystem, BattleContext *ctx) {
     AIScript_IncrementCursor(ctx, 1);
 
@@ -526,7 +538,7 @@ void AICmd_IfHPPercentLessThan(BattleSystem *battleSystem, BattleContext *ctx) {
     int targetPercent = AIScript_Read(ctx);
     int jump = AIScript_Read(ctx);
     u8 battler = AIScript_Battler(ctx, inBattler);
-    u32 hpPercent = ctx->battleMons[battler].hp * 100 / ctx->battleMons[battler].maxHp;
+    u32 hpPercent = AI_HpPercent(ctx, battler);
 
     if (hpPercent < targetPercent) {
         AIScript_IncrementCursor(ctx, jump);
@@ -540,7 +552,7 @@ void AICmd_IfHPPercentGreaterThan(BattleSystem *battleSystem, BattleContext *ctx
     int targetPercent = AIScript_Read(ctx);
     int jump = AIScript_Read(ctx);
     u8 battler = AIScript_Battler(ctx, inBattler);
-    u32 hpPercent = ctx->battleMons[battler].hp * 100 / ctx->battleMons[battler].maxHp;
+    u32 hpPercent = AI_HpPercent(ctx, battler);
 
     if (hpPercent > targetPercent) {
         AIScript_IncrementCursor(ctx, jump);
@@ -554,7 +566,7 @@ void AICmd_IfHPPercentEqualTo(BattleSystem *battleSystem, BattleContext *ctx) {
     int targetPercent = AIScript_Read(ctx);
     int jump = AIScript_Read(ctx);
     u8 battler = AIScript_Battler(ctx, inBattler);
-    u32 hpPercent = ctx->battleMons[battler].hp * 100 / ctx->battleMons[battler].maxHp;
+    u32 hpPercent = AI_HpPercent(ctx, battler);
 
     if (hpPercent == targetPercent) {
         AIScript_IncrementCursor(ctx, jump);
@@ -568,7 +580,7 @@ void AICmd_IfHPPercentNotEqualTo(BattleSystem *battleSystem, BattleContext *ctx)
     int targetPercent = AIScript_Read(ctx);
     int jump = AIScript_Read(ctx);
     u8 battler = AIScript_Battler(ctx, inBattler);
-    u32 hpPercent = ctx->battleMons[battler].hp * 100 / ctx->battleMons[battler].maxHp;
+    u32 hpPercent = AI_HpPercent(ctx, battler);
 
     if (hpPercent != targetPercent) {
         AIScript_IncrementCursor(ctx, jump);
@@ -869,22 +881,22 @@ void AICmd_LoadTypeFrom(BattleSystem *battleSystem, BattleContext *ctx) {
         break;
 
     case LOAD_ATTACKER_PARTNER_TYPE_1:
-        partner = BattleSystem_GetBattlerIdPartner(battleSystem, ctx->trainerAIData.battlerIdAttacker);
+        partner = AI_Partner(battleSystem, ctx, ctx->trainerAIData.battlerIdAttacker);
         ctx->trainerAIData.calcTemp = GetBattlerVar(ctx, partner, BMON_DATA_TYPE_1, NULL);
         break;
 
     case LOAD_DEFENDER_PARTNER_TYPE_1:
-        partner = BattleSystem_GetBattlerIdPartner(battleSystem, ctx->trainerAIData.battlerIdTarget);
+        partner = AI_Partner(battleSystem, ctx, ctx->trainerAIData.battlerIdTarget);
         ctx->trainerAIData.calcTemp = GetBattlerVar(ctx, partner, BMON_DATA_TYPE_1, NULL);
         break;
 
     case LOAD_ATTACKER_PARTNER_TYPE_2:
-        partner = BattleSystem_GetBattlerIdPartner(battleSystem, ctx->trainerAIData.battlerIdAttacker);
+        partner = AI_Partner(battleSystem, ctx, ctx->trainerAIData.battlerIdAttacker);
         ctx->trainerAIData.calcTemp = GetBattlerVar(ctx, partner, BMON_DATA_TYPE_2, NULL);
         break;
 
     case LOAD_DEFENDER_PARTNER_TYPE_2:
-        partner = BattleSystem_GetBattlerIdPartner(battleSystem, ctx->trainerAIData.battlerIdTarget);
+        partner = AI_Partner(battleSystem, ctx, ctx->trainerAIData.battlerIdTarget);
         ctx->trainerAIData.calcTemp = GetBattlerVar(ctx, partner, BMON_DATA_TYPE_1, NULL); // BUG: Checks type 1 again instead of type 2.
         break;
 
@@ -1033,20 +1045,11 @@ void AICmd_CountAlivePartyBattlers(BattleSystem *battleSystem, BattleContext *ct
 
     u8 battler = AIScript_Battler(ctx, inBattler);
     Party *party = BattleSystem_GetParty(battleSystem, battler);
-    u8 battlerSlot, partnerSlot;
-
-    if (battleSystem->battleType & BATTLE_TYPE_DOUBLES) {
-        battlerSlot = ctx->selectedMonIndex[battler];
-        partnerSlot = ctx->selectedMonIndex[BattleSystem_GetBattlerIdPartner(battleSystem, battler)];
-    } else {
-        battlerSlot = partnerSlot = ctx->selectedMonIndex[battler];
-    }
 
     for (int i = 0; i < BattleSystem_GetPartySize(battleSystem, battler); i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
 
-        if (i != battlerSlot
-            && i != partnerSlot
+        if (!AI_IsMonOut(battleSystem, ctx, battler, i)
             && GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG) {
@@ -1249,19 +1252,11 @@ void AICmd_IfPartyMemberStatus(BattleSystem *battleSystem, BattleContext *ctx) {
     int jump = AIScript_Read(ctx);
     u8 battler = AIScript_Battler(ctx, inBattler);
 
-    u8 slot1, slot2;
-    if (battleSystem->battleType & BATTLE_TYPE_DOUBLES) {
-        slot1 = ctx->selectedMonIndex[battler];
-        slot2 = ctx->selectedMonIndex[BattleSystem_GetBattlerIdPartner(battleSystem, battler)];
-    } else {
-        slot1 = slot2 = ctx->selectedMonIndex[battler];
-    }
-
     party = BattleSystem_GetParty(battleSystem, battler);
     for (int i = 0; i < BattleSystem_GetPartySize(battleSystem, battler); i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
 
-        if (i != slot1 && i != slot2
+        if (!AI_IsMonOut(battleSystem, ctx, battler, i)
             && GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
@@ -1281,19 +1276,11 @@ void AICmd_IfPartyMemberNotStatus(BattleSystem *battleSystem, BattleContext *ctx
     int jump = AIScript_Read(ctx);
     u8 battler = AIScript_Battler(ctx, inBattler);
 
-    u8 slot1, slot2;
-    if (battleSystem->battleType & BATTLE_TYPE_DOUBLES) {
-        slot1 = ctx->selectedMonIndex[battler];
-        slot2 = ctx->selectedMonIndex[BattleSystem_GetBattlerIdPartner(battleSystem, battler)];
-    } else {
-        slot1 = slot2 = ctx->selectedMonIndex[battler];
-    }
-
     party = BattleSystem_GetParty(battleSystem, battler);
     for (int i = 0; i < BattleSystem_GetPartySize(battleSystem, battler); i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
 
-        if (i != slot1 && i != slot2
+        if (!AI_IsMonOut(battleSystem, ctx, battler, i)
             && GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
@@ -1924,7 +1911,7 @@ void AICmd_LoadDefenderLastUsedMoveCategory(BattleSystem *battleSystem, BattleCo
 
 void AICmd_LoadBattlerSpeedOrderPosition(BattleSystem *battleSystem, BattleContext *ctx) {
     int i, j;
-    int speedOrder[4];
+    int speedOrder[BATTLER_MAX];
     int cmp1, cmp2;
     int maxBattlers;
     int battler;
@@ -2253,7 +2240,17 @@ void AICmd_CheckIfHighestDamageWithPartner(BattleSystem *battleSystem, BattleCon
         || (ctx->trainerAIData.moveData[ctx->trainerAIData.move].power > 1 && sNoDamageCalcMoveEffects[j] == 0xFFFF)) {
         battler = ctx->trainerAIData.battlerIdAttacker;
 
-        for (j = 0; j < MAX_BATTLERS_PER_SIDE; j++) {
+        for (j = 0; j < MAX_BATTLERS_PER_SIDE + (BattleSystem_IsTriple(battleSystem) ? 1 : 0); j++) {
+#ifdef PLATFORM_PC
+            if (j > 0 && BattleSystem_IsTriple(battleSystem)) { // each of the allies that is there
+                int allies[2];
+                BattleSystem_GetAllies(battleSystem, ctx->trainerAIData.battlerIdAttacker, allies);
+                battler = allies[j - 1];
+                if (ctx->battleMons[battler].hp == 0) {
+                    continue;
+                }
+            }
+#endif
             for (i = STAT_HP; i < NUM_STATS; i++) {
                 ivs[i] = GetBattlerVar(ctx, battler, BMON_DATA_HP_IV + i, NULL);
             }
@@ -2596,6 +2593,15 @@ static void AIScript_IncrementCursor(BattleContext *ctx, int i) {
  * @return True battler ID for the input battler value.
  */
 static u8 AIScript_Battler(BattleContext *ctx, u8 inBattler) {
+#ifdef PLATFORM_PC
+    if (ctx->pcSystem != NULL && BattleSystem_IsTriple(ctx->pcSystem)) {
+        if (inBattler == AI_BATTLER_ATTACKER_PARTNER) {
+            return AI_Partner(ctx->pcSystem, ctx, ctx->trainerAIData.battlerIdAttacker);
+        } else if (inBattler == AI_BATTLER_DEFENDER_PARTNER) {
+            return AI_Partner(ctx->pcSystem, ctx, ctx->trainerAIData.battlerIdTarget);
+        }
+    }
+#endif
     switch (inBattler) {
     case AI_BATTLER_ATTACKER:
         return ctx->trainerAIData.battlerIdAttacker;
@@ -2610,6 +2616,63 @@ static u8 AIScript_Battler(BattleContext *ctx, u8 inBattler) {
     case AI_BATTLER_DEFENDER_PARTNER:
         return ctx->trainerAIData.battlerIdTarget ^ 2;
     }
+}
+
+/**
+ * @brief The partner of a battler. Of the two in a triple battle, the first one that has not fainted.
+ */
+static int AI_Partner(BattleSystem *battleSystem, BattleContext *ctx, int battler) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        int allies[2];
+        BattleSystem_GetAllies(battleSystem, battler, allies);
+        return ctx->battleMons[allies[0]].hp == 0 && ctx->battleMons[allies[1]].hp != 0 ? allies[1] : allies[0];
+    }
+#endif
+    return BattleSystem_GetBattlerIdPartner(battleSystem, battler);
+}
+
+/**
+ * @brief Check if a member of a battler's party is on the battlefield.
+ */
+static BOOL AI_IsMonOut(BattleSystem *battleSystem, BattleContext *ctx, int battler, int partySlot) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        return partySlot == ctx->selectedMonIndex[battler] || BattleSystem_IsMonTaken(battleSystem, battler, partySlot);
+    }
+#endif
+    return partySlot == ctx->selectedMonIndex[battler]
+        || ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_DOUBLES) && partySlot == ctx->selectedMonIndex[BattleSystem_GetBattlerIdPartner(battleSystem, battler)]);
+}
+
+/**
+ * @brief Check if a member of the AI's party cannot be sent out, because it is on the battlefield
+ * already or was chosen this turn, by this battler or another one with the same party.
+ */
+static BOOL AI_IsMonTaken(BattleSystem *battleSystem, BattleContext *ctx, int battler, int partySlot) {
+    int partner = battler;
+
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        int allies[2];
+        for (int i = BattleSystem_GetAllies(battleSystem, battler, allies) - 1; i >= 0; i--) {
+            if (BattleSystem_IsSameParty(battleSystem, battler, allies[i]) && partySlot == ctx->aiSwitchedPartySlot[allies[i]]) {
+                return TRUE;
+            }
+        }
+        if (BattleSystem_IsMonTaken(battleSystem, battler, partySlot)) {
+            return TRUE;
+        }
+    } else
+#endif
+    if (!(BattleSystem_GetBattleType(battleSystem) & (BATTLE_TYPE_TAG | BATTLE_TYPE_MULTI)) || BattleSystem_SharesParty(battleSystem, battler)) {
+        partner = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
+    }
+
+    return partySlot == ctx->selectedMonIndex[battler]
+        || partySlot == ctx->selectedMonIndex[partner]
+        || partySlot == ctx->aiSwitchedPartySlot[battler]
+        || partySlot == ctx->aiSwitchedPartySlot[partner];
 }
 
 /**
@@ -3197,8 +3260,8 @@ static BOOL AI_CannotDamageWonderGuard(BattleSystem *battleSystem, BattleContext
  */
 static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *ctx, int battler) {
     int i, j;
-    u8 defender1, defender2;
-    u8 aiSlot1, aiSlot2;
+    u8 defenders[BATTLER_MAX / 2];
+    int k, numDefenders;
     u16 move;
     int type;
     u32 effectiveness;
@@ -3207,13 +3270,20 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
     Pokemon *mon;
 
     // "Player" consts here refer to the AI's perspective.
-    if (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_DOUBLES) {
-        defender1 = BATTLER_PLAYER;
-        defender2 = BATTLER_PLAYER2;
-    } else {
-        defender1 = BATTLER_PLAYER;
-        defender2 = BATTLER_PLAYER;
+    // In a single battle it looks at the same one twice.
+    numDefenders = 2;
+    defenders[0] = BATTLER_PLAYER;
+    defenders[1] = BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_DOUBLES ? BATTLER_PLAYER2 : BATTLER_PLAYER;
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) { // those that are there
+        numDefenders = 0;
+        for (i = BATTLER_PLAYER; i <= BATTLER_PLAYER3; i += 2) {
+            if (ctx->battleMons[i].hp) {
+                defenders[numDefenders++] = i;
+            }
+        }
     }
+#endif
 
     // Check all of this mon's attacking moves for immunities. If any of our moves can deal damage to
     // either of the opponents' battlers, do not switch.
@@ -3225,22 +3295,15 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
         if (move && ctx->trainerAIData.moveData[move].power) {
             numMoves++;
 
-            effectiveness = 0;
-            if (ctx->battleMons[defender1].hp) {
-                BattleSystem_ApplyTypeEffectiveness(battleSystem, ctx, move, type, battler, defender1, 0, &effectiveness);
-            }
+            for (k = 0; k < numDefenders; k++) {
+                effectiveness = 0;
+                if (ctx->battleMons[defenders[k]].hp) {
+                    BattleSystem_ApplyTypeEffectiveness(battleSystem, ctx, move, type, battler, defenders[k], 0, &effectiveness);
+                }
 
-            if ((effectiveness & MOVE_STATUS_NO_EFFECT) == FALSE) {
-                return FALSE;
-            }
-
-            effectiveness = 0;
-            if (ctx->battleMons[defender2].hp) {
-                BattleSystem_ApplyTypeEffectiveness(battleSystem, ctx, move, type, battler, defender2, 0, &effectiveness);
-            }
-
-            if ((effectiveness & MOVE_STATUS_NO_EFFECT) == FALSE) {
-                return FALSE;
+                if ((effectiveness & MOVE_STATUS_NO_EFFECT) == FALSE) {
+                    return FALSE;
+                }
             }
         }
     }
@@ -3248,13 +3311,6 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
     // If we have more than 1 attacking move, do not switch.
     if (numMoves < 2) {
         return FALSE;
-    }
-
-    aiSlot1 = battler;
-    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
-        aiSlot2 = aiSlot1;
-    } else {
-        aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
     }
 
     start = 0;
@@ -3270,49 +3326,30 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
         if (GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
-            && i != ctx->selectedMonIndex[aiSlot1]
-            && i != ctx->selectedMonIndex[aiSlot2]
-            && i != ctx->aiSwitchedPartySlot[aiSlot1]
-            && i != ctx->aiSwitchedPartySlot[aiSlot2]) {
+            && !AI_IsMonTaken(battleSystem, ctx, battler, i)) {
             for (j = 0; j < MAX_MON_MOVES; j++) {
                 move = GetMonData(mon, MON_DATA_MOVE1 + j, NULL);
                 type = TrainerAI_GetMoveType(battleSystem, ctx, mon, move);
 
                 if (move && ctx->trainerAIData.moveData[move].power) {
-                    effectiveness = 0;
-                    if (ctx->battleMons[defender1].hp) {
-                        CalcTypeEffectivenessFlags(ctx,
-                            move,
-                            type,
-                            GetMonData(mon, MON_DATA_ABILITY, NULL),
-                            GetBattlerAbility(ctx, defender1),
-                            GetBattlerHeldItemEffect(ctx, defender1),
-                            GetBattlerVar(ctx, defender1, BMON_DATA_TYPE_1, NULL),
-                            GetBattlerVar(ctx, defender1, BMON_DATA_TYPE_2, NULL),
-                            &effectiveness);
-                    }
+                    for (k = 0; k < numDefenders; k++) {
+                        effectiveness = 0;
+                        if (ctx->battleMons[defenders[k]].hp) {
+                            CalcTypeEffectivenessFlags(ctx,
+                                move,
+                                type,
+                                GetMonData(mon, MON_DATA_ABILITY, NULL),
+                                GetBattlerAbility(ctx, defenders[k]),
+                                GetBattlerHeldItemEffect(ctx, defenders[k]),
+                                GetBattlerVar(ctx, defenders[k], BMON_DATA_TYPE_1, NULL),
+                                GetBattlerVar(ctx, defenders[k], BMON_DATA_TYPE_2, NULL),
+                                &effectiveness);
+                        }
 
-                    if ((effectiveness & MOVE_STATUS_SUPER_EFFECTIVE) && BattleSystem_Random(battleSystem) % 3 < 2) {
-                        ctx->aiSwitchedPartySlot[battler] = i;
-                        return TRUE;
-                    }
-
-                    effectiveness = 0;
-                    if (ctx->battleMons[defender2].hp) {
-                        CalcTypeEffectivenessFlags(ctx,
-                            move,
-                            type,
-                            GetMonData(mon, MON_DATA_ABILITY, NULL),
-                            GetBattlerAbility(ctx, defender2),
-                            GetBattlerHeldItemEffect(ctx, defender2),
-                            GetBattlerVar(ctx, defender2, BMON_DATA_TYPE_1, NULL),
-                            GetBattlerVar(ctx, defender2, BMON_DATA_TYPE_2, NULL),
-                            &effectiveness);
-                    }
-
-                    if ((effectiveness & MOVE_STATUS_SUPER_EFFECTIVE) && BattleSystem_Random(battleSystem) % 3 < 2) {
-                        ctx->aiSwitchedPartySlot[battler] = i;
-                        return TRUE;
+                        if ((effectiveness & MOVE_STATUS_SUPER_EFFECTIVE) && BattleSystem_Random(battleSystem) % 3 < 2) {
+                            ctx->aiSwitchedPartySlot[battler] = i;
+                            return TRUE;
+                        }
                     }
                 }
             }
@@ -3329,49 +3366,30 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
         if (GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
-            && i != ctx->selectedMonIndex[aiSlot1]
-            && i != ctx->selectedMonIndex[aiSlot2]
-            && i != ctx->aiSwitchedPartySlot[aiSlot1]
-            && i != ctx->aiSwitchedPartySlot[aiSlot2]) {
+            && !AI_IsMonTaken(battleSystem, ctx, battler, i)) {
             for (j = 0; j < MAX_MON_MOVES; j++) {
                 move = GetMonData(mon, MON_DATA_MOVE1 + j, NULL);
                 type = TrainerAI_GetMoveType(battleSystem, ctx, mon, move);
 
                 if (move && ctx->trainerAIData.moveData[move].power) {
-                    effectiveness = 0;
-                    if (ctx->battleMons[defender1].hp) {
-                        CalcTypeEffectivenessFlags(ctx,
-                            move,
-                            type,
-                            GetMonData(mon, MON_DATA_ABILITY, NULL),
-                            GetBattlerAbility(ctx, defender1),
-                            GetBattlerHeldItemEffect(ctx, defender1),
-                            GetBattlerVar(ctx, defender1, BMON_DATA_TYPE_1, NULL),
-                            GetBattlerVar(ctx, defender1, BMON_DATA_TYPE_2, NULL),
-                            &effectiveness);
-                    }
+                    for (k = 0; k < numDefenders; k++) {
+                        effectiveness = 0;
+                        if (ctx->battleMons[defenders[k]].hp) {
+                            CalcTypeEffectivenessFlags(ctx,
+                                move,
+                                type,
+                                GetMonData(mon, MON_DATA_ABILITY, NULL),
+                                GetBattlerAbility(ctx, defenders[k]),
+                                GetBattlerHeldItemEffect(ctx, defenders[k]),
+                                GetBattlerVar(ctx, defenders[k], BMON_DATA_TYPE_1, NULL),
+                                GetBattlerVar(ctx, defenders[k], BMON_DATA_TYPE_2, NULL),
+                                &effectiveness);
+                        }
 
-                    if (effectiveness == 0 && BattleSystem_Random(battleSystem) % 2 == 0) {
-                        ctx->aiSwitchedPartySlot[battler] = i;
-                        return TRUE;
-                    }
-
-                    effectiveness = 0;
-                    if (ctx->battleMons[defender2].hp) {
-                        CalcTypeEffectivenessFlags(ctx,
-                            move,
-                            type,
-                            GetMonData(mon, MON_DATA_ABILITY, NULL),
-                            GetBattlerAbility(ctx, defender2),
-                            GetBattlerHeldItemEffect(ctx, defender2),
-                            GetBattlerVar(ctx, defender2, BMON_DATA_TYPE_1, NULL),
-                            GetBattlerVar(ctx, defender2, BMON_DATA_TYPE_2, NULL),
-                            &effectiveness);
-                    }
-
-                    if (effectiveness == 0 && BattleSystem_Random(battleSystem) % 2 == 0) {
-                        ctx->aiSwitchedPartySlot[battler] = i;
-                        return TRUE;
+                        if (effectiveness == 0 && BattleSystem_Random(battleSystem) % 2 == 0) {
+                            ctx->aiSwitchedPartySlot[battler] = i;
+                            return TRUE;
+                        }
                     }
                 }
             }
@@ -3396,7 +3414,8 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
 static BOOL AI_HasSuperEffectiveMove(BattleSystem *battleSystem, BattleContext *ctx, int battler, BOOL flag) {
     int i;
     u32 effectiveness;
-    u8 defender;
+    int defenders[BATTLER_MAX / 2];
+    int k, numDefenders;
     u8 oppositeSlot;
     u16 move;
     int type;
@@ -3404,9 +3423,25 @@ static BOOL AI_HasSuperEffectiveMove(BattleSystem *battleSystem, BattleContext *
     // Look at the slot directly across from us on the opposite side. i.e.,
     // AI slot 1 looks at player slot 1, AI slot 2 looks at player slot 2.
     oppositeSlot = BattleSystem_GetBattlerType(battleSystem, battler) ^ 1;
-    defender = BattleSystem_GetBattlerFromBattlerType(battleSystem, oppositeSlot);
+    defenders[0] = BattleSystem_GetBattlerFromBattlerType(battleSystem, oppositeSlot);
+    numDefenders = 1;
 
-    if ((ctx->switchInFlag & MaskOfFlagNo(defender)) == FALSE) {
+    // Check the defender's partner the same way.
+    if (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_DOUBLES) {
+        defenders[1] = BattleSystem_GetBattlerIdPartner(battleSystem, defenders[0]);
+        numDefenders = 2;
+    }
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        numDefenders = BattleSystem_GetFoes(battleSystem, battler, defenders);
+    }
+#endif
+
+    for (k = 0; k < numDefenders; k++) {
+        if (ctx->switchInFlag & MaskOfFlagNo(defenders[k])) {
+            continue;
+        }
+
         // Check if the player's battler is weak to any of our moves.
         for (i = 0; i < MAX_MON_MOVES; i++) {
             move = ctx->battleMons[battler].moves[i];
@@ -3414,34 +3449,7 @@ static BOOL AI_HasSuperEffectiveMove(BattleSystem *battleSystem, BattleContext *
 
             if (move) {
                 effectiveness = 0;
-                BattleSystem_ApplyTypeEffectiveness(battleSystem, ctx, move, type, battler, defender, 0, &effectiveness);
-
-                // If the defending mon is weak to our move, return TRUE 90-100% of the time.
-                if (effectiveness & MOVE_STATUS_SUPER_EFFECTIVE) {
-                    if (flag) {
-                        return TRUE;
-                    } else if (BattleSystem_Random(battleSystem) % 10 != 0) {
-                        return TRUE;
-                    }
-                }
-            }
-        }
-    }
-
-    // Check the defender's partner the same way as above.
-    if ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_DOUBLES) == FALSE) {
-        return FALSE;
-    }
-    defender = BattleSystem_GetBattlerIdPartner(battleSystem, defender);
-
-    if ((ctx->switchInFlag & MaskOfFlagNo(defender)) == FALSE) {
-        for (i = 0; i < MAX_MON_MOVES; i++) {
-            move = ctx->battleMons[battler].moves[i];
-            type = TrainerAI_MoveType(battleSystem, ctx, battler, move);
-
-            if (move) {
-                effectiveness = 0;
-                BattleSystem_ApplyTypeEffectiveness(battleSystem, ctx, move, type, battler, defender, 0, &effectiveness);
+                BattleSystem_ApplyTypeEffectiveness(battleSystem, ctx, move, type, battler, defenders[k], 0, &effectiveness);
 
                 // If the defending mon is weak to our move, return TRUE 90-100% of the time.
                 if (effectiveness & MOVE_STATUS_SUPER_EFFECTIVE) {
@@ -3474,7 +3482,6 @@ static BOOL AI_HasSuperEffectiveMove(BattleSystem *battleSystem, BattleContext *
  */
 static BOOL AI_HasAbsorbAbilityInParty(BattleSystem *battleSystem, BattleContext *ctx, int battler) {
     int i;
-    u8 aiSlot1, aiSlot2;
     u8 moveType;
     int ability;
     u8 checkAbility;
@@ -3513,13 +3520,6 @@ static BOOL AI_HasAbsorbAbilityInParty(BattleSystem *battleSystem, BattleContext
         return FALSE;
     }
 
-    aiSlot1 = battler;
-    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
-        aiSlot2 = aiSlot1;
-    } else {
-        aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
-    }
-
     start = 0;
     end = BattleSystem_GetPartySize(battleSystem, battler);
 
@@ -3531,10 +3531,7 @@ static BOOL AI_HasAbsorbAbilityInParty(BattleSystem *battleSystem, BattleContext
         if (GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
-            && i != ctx->selectedMonIndex[aiSlot1]
-            && i != ctx->selectedMonIndex[aiSlot2]
-            && i != ctx->aiSwitchedPartySlot[aiSlot1]
-            && i != ctx->aiSwitchedPartySlot[aiSlot2]) {
+            && !AI_IsMonTaken(battleSystem, ctx, battler, i)) {
             ability = GetMonData(mon, MON_DATA_ABILITY, NULL);
 
             // Switch to a matching Pokemon 50% of the time.
@@ -3561,7 +3558,6 @@ static BOOL AI_HasAbsorbAbilityInParty(BattleSystem *battleSystem, BattleContext
  */
 static BOOL AI_HasPartyMemberWithSuperEffectiveMove(BattleSystem *battleSystem, BattleContext *ctx, int battler, u32 checkEffectiveness, u8 rand) {
     int i, j;
-    u8 aiSlot1, aiSlot2;
     u16 move;
     int moveType;
     u32 effectiveness;
@@ -3577,13 +3573,6 @@ static BOOL AI_HasPartyMemberWithSuperEffectiveMove(BattleSystem *battleSystem, 
         return FALSE;
     }
 
-    aiSlot1 = battler;
-    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
-        aiSlot2 = aiSlot1;
-    } else {
-        aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
-    }
-
     start = 0;
     end = BattleSystem_GetPartySize(battleSystem, battler);
 
@@ -3593,10 +3582,7 @@ static BOOL AI_HasPartyMemberWithSuperEffectiveMove(BattleSystem *battleSystem, 
         if (GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
-            && i != ctx->selectedMonIndex[aiSlot1]
-            && i != ctx->selectedMonIndex[aiSlot2]
-            && i != ctx->aiSwitchedPartySlot[aiSlot1]
-            && i != ctx->aiSwitchedPartySlot[aiSlot2]) {
+            && !AI_IsMonTaken(battleSystem, ctx, battler, i)) {
             effectiveness = 0;
             moveType = TrainerAI_MoveType(battleSystem, ctx, ctx->moveNoHitBattler[battler], ctx->moveNoHit[battler]);
 
@@ -3726,7 +3712,6 @@ static BOOL AI_IsHeavilyStatBoosted(BattleSystem *battleSystem, BattleContext *c
 static BOOL TrainerAI_ShouldSwitch(BattleSystem *battleSystem, BattleContext *ctx, int battler) {
     int i;
     int alivePartyMons;
-    u8 aiSlot1, aiSlot2;
     int start, end;
     Pokemon *mon;
 
@@ -3744,12 +3729,6 @@ static BOOL TrainerAI_ShouldSwitch(BattleSystem *battleSystem, BattleContext *ct
     }
 
     alivePartyMons = 0;
-    aiSlot1 = battler;
-    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
-        aiSlot2 = aiSlot1;
-    } else {
-        aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
-    }
 
     // Check for living party members (obviously, do not try to switch if there are none).
     start = 0;
@@ -3760,10 +3739,7 @@ static BOOL TrainerAI_ShouldSwitch(BattleSystem *battleSystem, BattleContext *ct
         if (GetMonData(mon, MON_DATA_HP, NULL) != 0
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_NONE
             && GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL) != SPECIES_EGG
-            && i != ctx->selectedMonIndex[aiSlot1]
-            && i != ctx->selectedMonIndex[aiSlot2]
-            && i != ctx->aiSwitchedPartySlot[aiSlot1]
-            && i != ctx->aiSwitchedPartySlot[aiSlot2]) {
+            && !AI_IsMonTaken(battleSystem, ctx, battler, i)) {
             alivePartyMons++;
         }
     }
@@ -3819,7 +3795,6 @@ static BOOL TrainerAI_ShouldSwitch(BattleSystem *battleSystem, BattleContext *ct
 
 enum BattleMenuInputCodes TrainerAI_SelectCommand(BattleSystem *battleSystem, int battler) {
     int i;
-    u8 battler1, battler2;
     u32 battleType;
     int end;
     Pokemon *mon;
@@ -3832,22 +3807,12 @@ enum BattleMenuInputCodes TrainerAI_SelectCommand(BattleSystem *battleSystem, in
             // If there is no valid battler, pick the first one in party order.
             if (ctx->aiSwitchedPartySlot[battler] == PARTY_SIZE) {
                 if ((i = TrainerAI_PostKOSwitchIn(battleSystem, battler)) == PARTY_SIZE) {
-                    battler1 = battler;
-                    if (((battleType & BATTLE_TYPE_TAG) || (battleType & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
-                        battler2 = battler1;
-                    } else {
-                        battler2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
-                    }
-
                     end = BattleSystem_GetPartySize(battleSystem, battler);
                     for (i = 0; i < end; i++) {
                         mon = BattleSystem_GetPartyMon(battleSystem, battler, i);
 
                         if (GetMonData(mon, MON_DATA_HP, NULL) != 0
-                            && i != ctx->selectedMonIndex[battler1]
-                            && i != ctx->selectedMonIndex[battler2]
-                            && i != ctx->aiSwitchedPartySlot[battler1]
-                            && i != ctx->aiSwitchedPartySlot[battler2]) {
+                            && !AI_IsMonTaken(battleSystem, ctx, battler, i)) {
                             break;
                         }
                     }
@@ -3885,6 +3850,7 @@ enum BattleMenuInputCodes TrainerAI_SelectCommand(BattleSystem *battleSystem, in
 static BOOL TrainerAI_ShouldUseItem(BattleSystem *battleSystem, int battler) {
     int i;
     u8 aliveMons = 0;
+    int bag = battler >> 1; // whose items
     BattleContext *ctx = battleSystem->ctx;
     ctx->trainerAIData.usedItemCondition[battler >> 1] = 0;
     BOOL result = FALSE;
@@ -3900,6 +3866,17 @@ static BOOL TrainerAI_ShouldUseItem(BattleSystem *battleSystem, int battler) {
         return result;
     }
 
+#ifdef PLATFORM_PC
+    // A trainer on two or three places of a triple battle has the items of the first of them, not as many times.
+    if (BattleSystem_IsTriple(battleSystem)) {
+        for (i = battler - 2; i >= 0; i -= 2) {
+            if (BattleSystem_IsSameParty(battleSystem, battler, i)) {
+                bag = i >> 1;
+            }
+        }
+    }
+#endif
+
     Party *party = BattleSystem_GetParty(battleSystem, battler);
     for (i = 0; i < Party_GetCount(party); i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
@@ -3912,8 +3889,8 @@ static BOOL TrainerAI_ShouldUseItem(BattleSystem *battleSystem, int battler) {
     }
 
     for (i = 0; i < MAX_TRAINER_ITEMS; i++) {
-        if (i == 0 || aliveMons <= ctx->trainerAIData.trainerItemCounts[battler >> 1] - i) {
-            u16 item = ctx->trainerAIData.trainerItems[battler >> 1][i];
+        if (i == 0 || aliveMons <= ctx->trainerAIData.trainerItemCounts[bag] - i) {
+            u16 item = ctx->trainerAIData.trainerItems[bag][i];
 
             if (item == ITEM_NONE) {
                 continue;
@@ -4013,7 +3990,7 @@ static BOOL TrainerAI_ShouldUseItem(BattleSystem *battleSystem, int battler) {
 
             if (result == TRUE) {
                 ctx->trainerAIData.usedItem[battler >> 1] = item;
-                ctx->trainerAIData.trainerItems[battler >> 1][i] = 0;
+                ctx->trainerAIData.trainerItems[bag][i] = 0;
                 break;
             }
         }

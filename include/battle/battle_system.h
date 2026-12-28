@@ -23,6 +23,7 @@ BOOL BattleSystem_IsTriple(BattleSystem *battleSystem);
 // The other battlers of this side, 0 to 2 of them; also places nobody stands on.
 int BattleSystem_GetAllies(BattleSystem *battleSystem, int battlerId, int allies[2]);
 // The battlers of the other side, 1 to 3 of them, from the nearest: the one right in front first.
+// BattleSystem_GetOpponentBattler gives the first of these for side 2 and the second for side 0.
 int BattleSystem_GetFoes(BattleSystem *battleSystem, int battlerId, int foes[3]);
 // TRUE if both take their Pokemon from the same team.
 BOOL BattleSystem_IsSameParty(BattleSystem *battleSystem, int battlerId1, int battlerId2);
