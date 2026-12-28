@@ -1,10 +1,10 @@
 /*
- * mp_coop_bag.c - the bag in a trainer battle fought by two players.
+ * mp_coop_bag.c - the bag in a trainer battle fought together.
  *
  * In the game an item works at the moment it is chosen, on the player's own
  * screen, which only fits a battle that runs in one game. Here choosing only
  * checks whether the item would work and takes it out of the bag; it is used
- * in the turn, by the game that runs the battle, and both games show it.
+ * in the turn, by the game that runs the battle, and all games show it.
  */
 #include "global.h"
 
@@ -180,7 +180,7 @@ static void BoostMessage(void) {
     }
 }
 
-/* Lets the item work, tells both games and writes what they show next. */
+/* Lets the item work, tells all games and writes what they show next. */
 static void Apply(BattleSystem *battleSystem, BattleContext *ctx) {
     int *script = ctx->battleScriptBuffer + ctx->scriptSeqNo, n = 0;
     BattleMon *battleMon = &ctx->battleMons[sUse.battler];

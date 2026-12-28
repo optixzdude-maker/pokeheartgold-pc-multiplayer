@@ -737,6 +737,11 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
         battleSystem->trainerId[i] = setup->trainerId[i];
         battleSystem->trainers[i] = setup->trainer[i];
     }
+#ifdef PLATFORM_PC
+    if (pc_mp_coop_triple()) {
+        battleSystem->trainers[BATTLER_ENEMY3] = battleSystem->trainers[BATTLER_ENEMY]; // the owner's: with the name of their rival
+    }
+#endif
 
     battleSystem->ctx = BattleContext_New(battleSystem);
 
@@ -1324,6 +1329,14 @@ enum {
     LINK_STATE_FINISH,
 };
 
+#ifdef PLATFORM_PC
+// Only the first player sends the partners' trainers and parties: the others count as received. Set before the sync, not
+// while waiting to send (1 on the DS): what arrives in the same frame as the end of the sync would be forgotten.
+static u8 SilentPlayers(void) {
+    return Comm_CountConnected() - 1;
+}
+#endif
+
 BOOL Battle_LinkMain(OverlayManager *man) {
     BattleLinkWork *work = OverlayManager_GetData(man);
     BOOL done;
@@ -1425,6 +1438,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_PREPARE_PARTNER_TRAINER_1:
+#ifdef PLATFORM_PC
+        work->received = SilentPlayers();
+#endif
         if (!(work->setup->battleType & BATTLE_TYPE_FRONTIER)) {
             work->state = LINK_STATE_FINISH;
         } else if (Comm_GetLocalNetId() != 0) {
@@ -1436,7 +1452,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_SEND_PARTNER_TRAINER_1:
+#ifndef PLATFORM_PC
         work->received = 1;
+#endif
         if (Comm_GetLocalNetId() != 0) {
             if (LinkSync_IsSynced(BATTLE_LINK_SYNC_PARTNER_TRAINER_1) == TRUE) {
                 work->state++;
@@ -1446,6 +1464,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_PREPARE_PARTNER_TRAINER_3:
+#ifdef PLATFORM_PC
+        work->received = SilentPlayers();
+#endif
         if (Comm_GetLocalNetId() != 0) {
             LinkSync_StartSync(BATTLE_LINK_SYNC_PARTNER_TRAINER_3);
             work->state++;
@@ -1455,7 +1476,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_SEND_PARTNER_TRAINER_3:
+#ifndef PLATFORM_PC
         work->received = 1;
+#endif
         if (Comm_GetLocalNetId() != 0) {
             if (LinkSync_IsSynced(BATTLE_LINK_SYNC_PARTNER_TRAINER_3) == TRUE) {
                 work->state++;
@@ -1465,6 +1488,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_PREPARE_PARTNER_PARTY_1:
+#ifdef PLATFORM_PC
+        work->received = SilentPlayers();
+#endif
         if (Comm_GetLocalNetId() != 0) {
             LinkSync_StartSync(BATTLE_LINK_SYNC_PARTNER_PARTY_1);
             work->state++;
@@ -1474,7 +1500,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_SEND_PARTNER_PARTY_1:
+#ifndef PLATFORM_PC
         work->received = 1;
+#endif
         if (Comm_GetLocalNetId() != 0) {
             if (LinkSync_IsSynced(BATTLE_LINK_SYNC_PARTNER_PARTY_1) == TRUE) {
                 work->state++;
@@ -1484,6 +1512,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_PREPARE_PARTNER_PARTY_3:
+#ifdef PLATFORM_PC
+        work->received = SilentPlayers();
+#endif
         if (Comm_GetLocalNetId() != 0) {
             LinkSync_StartSync(BATTLE_LINK_SYNC_PARTNER_PARTY_3);
             work->state++;
@@ -1493,7 +1524,9 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_SEND_PARTNER_PARTY_3:
+#ifndef PLATFORM_PC
         work->received = 1;
+#endif
         if (Comm_GetLocalNetId() != 0) {
             if (LinkSync_IsSynced(BATTLE_LINK_SYNC_PARTNER_PARTY_3) == TRUE) {
                 work->state++;

@@ -190,6 +190,29 @@ def main():
         fourth.quit()
         server.expect("Player left: Gold")
         red.expect("LEFT 3 Gold")
+
+        # Three games in one battle: the first one tells the two others at once,
+        # they answer it and each other, and one of them leaves in the middle.
+        trio = [raw_join(name) for name in (b"One", b"Two", b"Three")]
+        ids = [player[2] for player in trio]
+        everybody = sum(1 << i for i in ids)
+        for number, (s, _, my_id) in enumerate(trio):
+            for i in range(50):
+                link(s, everybody & ~(1 << my_id), bytes([number, i]))
+        for number, (_, read, _) in enumerate(trio):
+            heard = [read(9) for _ in range(100)]
+            for other, other_id in enumerate(ids):
+                if other != number:
+                    assert [h[2] for h in heard if h[:2] == bytes([other_id, other])] == list(range(50))
+        trio[2][0].shutdown(socket.SHUT_RDWR)
+        server.expect("Player left: Three")
+        for s, read, _ in trio[:2]:
+            assert read(6) == bytes([ids[2]])
+            s.shutdown(socket.SHUT_RDWR)
+            server.expect("Player left")
+        for _ in trio:
+            red.expect("LEFT")
+        print("ok   three players")
         red.quit()
         server.expect("Player left: Red")
         # Everybody left: another version may now use the server.

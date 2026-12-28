@@ -265,6 +265,7 @@ static void OnMessage(int from, const u8 *message, int size) {
             sAsking.no = data[0] ? sAsking.no & ~bit : sAsking.no | bit;
         } else if (size == 1 && !data[0] && sSession.active && sSession.id == session && AidOf(from) >= 0) {
             MemberLost(AidOf(from));    /* it stopped waiting just before our START */
+            Send(OnlineMask(), K_LEAVE, sSession.id, NULL, 0);   /* a third player heard nothing of it */
         }
         break;
     case K_CANCEL:
@@ -310,6 +311,13 @@ static const s8 sLinkModes[MP_ACTIVITY_COUNT] = {
     COMM_TYPE_TRADE, COMM_TYPE_SINGLE_BATTLE, COMM_TYPE_DOUBLE_BATTLE, COMM_TYPE_MULTI_BATTLE_1, COMM_TYPE_BATTLE_TOWER,
 };
 
+static int LinkMode(void) {
+    if (sSession.activity == MP_COOP && sSession.count > 2) {
+        return COMM_TYPE_MULTI_BATTLE_1;   /* the Battle Tower takes only two */
+    }
+    return sLinkModes[sSession.activity];
+}
+
 static BOOL AllPlayersKnown(void) {
     for (int i = 0; i < sSession.count; i++) {
         if (i != sSession.me && !CommPlayerInfo_IsReceivedOrAccepted(i)) {
@@ -338,9 +346,9 @@ static BOOL Task_Link(TaskManager *taskManager) {
     switch (link->step) {
     case 0:
         if (leader) {
-            CommState_StartParentSession(fieldSystem->saveData, sLinkModes[sSession.activity], 0, NULL);
+            CommState_StartParentSession(fieldSystem->saveData, LinkMode(), 0, NULL);
         } else {
-            CommState_StartChildSession(fieldSystem->saveData, sLinkModes[sSession.activity], 0, NULL);
+            CommState_StartChildSession(fieldSystem->saveData, LinkMode(), 0, NULL);
         }
         link->step = leader ? 2 : 1;
         break;
@@ -620,6 +628,8 @@ static BOOL Task_Meeting(TaskManager *taskManager) {
             } else {
                 if (m->activity == MP_MULTI) {
                     Dialog_Say(fieldSystem, "Waiting for the other players...\nPress B to cancel.");
+                } else if (m->activity == MP_COOP && (OnlineMask() & ~(1 << m->peer)) != 0) {   /* for a third one */
+                    Dialog_Say(fieldSystem, "Waiting for %s to start...\nPress B to cancel.", Name(m->peer));
                 }
                 m->step = M_WAIT_START;
             }
@@ -647,7 +657,7 @@ static BOOL Task_Meeting(TaskManager *taskManager) {
         if (sSession.activity == MP_TRADE) {   /* it saves the game: not with the place of the last save */
             FieldSystem_TryStorePlayerLocation(fieldSystem);
         }
-        if (sSession.activity == MP_COOP || sSession.activity == MP_MULTI) {   /* with a partner: three each, the battle has no room for more */
+        if (sSession.activity == MP_COOP || sSession.activity == MP_MULTI) {   /* with a partner: a team of three, or two */
             mp_coop_prepare(taskManager);
         }
         m->step = M_LINKING;
