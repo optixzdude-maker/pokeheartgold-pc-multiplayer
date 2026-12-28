@@ -334,6 +334,11 @@ static void BattleRecord_Decrypt(void *data, u32 size, u32 seed) {
 }
 
 void BattleRecord_SetCommand(int battlerId, u32 offset, u8 value) {
+#ifdef PLATFORM_PC
+    if (battlerId < 0 || battlerId >= (int)NELEMS(gBattleRecord->data.commands) || offset >= NELEMS(gBattleRecord->data.commands[0])) {
+        return; // from another player, or a battler of a triple battle
+    }
+#endif
     if (gBattleRecord != NULL) {
         BattleRecordData *data = &gBattleRecord->data;
         data->commands[battlerId][offset] = value;

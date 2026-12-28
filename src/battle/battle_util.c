@@ -58,6 +58,13 @@ static void TrainerAIData_ClearMoves(BattleContext *ctx, u8 battlerId);
 static void TrainerAIData_ClearAbility(BattleContext *ctx, u8 battlerId);
 static void TrainerAIData_ClearHeldItem(BattleContext *ctx, u8 battlerId);
 static int ChooseTraceTarget(BattleSystem *battleSystem, BattleContext *ctx, int battlerIdTarget1, int battlerIdTarget2);
+#ifdef PLATFORM_PC
+static int PickLivingFoe(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
+static int PickLivingAlly(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, BOOL orSelf);
+static int PickTraceTarget(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
+static int PickFriskTarget(BattleSystem *battleSystem, BattleContext *ctx, int battlerId);
+#endif
+static void ClearAttraction(BattleContext *ctx, int battlerId, int source);
 static BOOL IsFixedDamageMove(BattleContext *ctx, int moveNo);
 static int GetDynamicMoveType(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int moveNo);
 
@@ -271,7 +278,7 @@ BOOL Link_QueueNotEmpty(BattleContext *ctx) {
     int cnt = 0;
 
     for (i = 0; i < 4; i++) {
-        for (battlerId = 0; battlerId < 4; battlerId++) {
+        for (battlerId = 0; battlerId < BATTLER_MAX; battlerId++) {
             for (j = 0; j < 16; j++) {
                 cnt += ctx->linkBuffer[i][battlerId][j];
             }
@@ -1313,16 +1320,16 @@ u8 CheckSortSpeed(BattleSystem *battleSystem, BattleContext *ctx, int battlerId1
 
 // Function may be mislabeled
 void BattleSystem_ClearExperienceEarnFlags(BattleContext *ctx, int battlerId) {
-    ctx->expEarnFlags[(battlerId >> 1) & 1] = 0;
+    ctx->expEarnFlags[battlerId >> 1] = 0;
 }
 
 void BattleSystem_SetExperienceEarnFlags(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
     int i = 0;
     u32 battleType = BattleSystem_GetBattleType(battleSystem);
 
-    while (i <= 2) {
+    while (i <= 2 || i < BattleSystem_GetMaxBattlers(battleSystem)) {
         if (!(ctx->switchInFlag & MaskOfFlagNo(i)) && !(ctx->switchInFlag & MaskOfFlagNo(battlerId)) && ctx->battleMons[battlerId].hp) {
-            ctx->expEarnFlags[(battlerId >> 1) & 1] |= MaskOfFlagNo(ctx->selectedMonIndex[i]);
+            ctx->expEarnFlags[battlerId >> 1] |= MaskOfFlagNo(ctx->selectedMonIndex[i]);
         }
         i += 2;
         if (battleType == 0x4a || battleType == 0x4b) {
@@ -1501,6 +1508,11 @@ int BattleSystem_GetMoveTarget(BattleSystem *battleSystem, BattleContext *ctx, i
     } else if (moveRange == RANGE_SINGLE_TARGET_USER_SIDE && (a4 == 1)) {
         int battleType = BattleSystem_GetBattleType(battleSystem);
 
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            battlerIdTarget = PickLivingAlly(battleSystem, ctx, battlerIdAttacker, TRUE);
+        } else
+#endif
         if ((battleType & BATTLE_TYPE_DOUBLES) && (BattleSystem_Random(battleSystem) % 2) == 0) {
             battlerIdTarget = BattleSystem_GetBattlerIdPartner(battleSystem, battlerIdAttacker);
             if (!ctx->battleMons[battlerIdTarget].hp) {
@@ -1518,6 +1530,17 @@ int BattleSystem_GetMoveTarget(BattleSystem *battleSystem, BattleContext *ctx, i
     } else if (moveRange == RANGE_ALLY) {
         int battleType = BattleSystem_GetBattleType(battleSystem);
 
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(battleSystem)) {
+            int chosen = ctx->playerActions[battlerIdAttacker].battlerIdTarget;
+            if (a4 != 1 && chosen >= 0 && chosen < BATTLER_MAX && chosen != battlerIdAttacker && ctx->battleMons[chosen].hp
+                && BattleSystem_GetFieldSide(battleSystem, chosen) == BattleSystem_GetFieldSide(battleSystem, battlerIdAttacker)) {
+                battlerIdTarget = chosen;
+            } else {
+                battlerIdTarget = PickLivingAlly(battleSystem, ctx, battlerIdAttacker, FALSE);
+            }
+        } else
+#endif
         if (battleType & BATTLE_TYPE_DOUBLES) {
             battlerIdTarget = BattleSystem_GetBattlerIdPartner(battleSystem, battlerIdAttacker);
         } else {
@@ -1544,6 +1567,10 @@ int BattleSystem_GetMoveTarget(BattleSystem *battleSystem, BattleContext *ctx, i
         if (battleType & BATTLE_TYPE_DOUBLES) {
             if (FOLLOWS(ctx, battlerIdAttacker, side)) {
                 battlerIdTarget = ctx->fieldSideConditionData[side].battlerIdFollowMe;
+#ifdef PLATFORM_PC
+            } else if (BattleSystem_IsTriple(battleSystem)) {
+                battlerIdTarget = PickLivingFoe(battleSystem, ctx, battlerIdAttacker);
+#endif
             } else if (ctx->battleMons[battlerIdOpponents[0]].hp && ctx->battleMons[battlerIdOpponents[1]].hp) {
                 // This looks like targeting for Outrage in double battles
                 side = BattleSystem_Random(battleSystem) & 1;
@@ -1843,7 +1870,7 @@ void BattleContext_Init(BattleContext *ctx) {
 
     ctx->magnitude = 0;
 
-    for (battlerId = 0; battlerId < 4; battlerId++) {
+    for (battlerId = 0; battlerId < BATTLER_MAX; battlerId++) {
         MIi_CpuClearFast(0, (u32 *)&ctx->selfTurnData[battlerId], sizeof(SelfTurnData));
         ctx->aiSwitchedPartySlot[battlerId] = 6;
     }
@@ -1852,10 +1879,13 @@ void BattleContext_Init(BattleContext *ctx) {
 void BattleContext_InitBattleStart(BattleSystem *battleSystem, BattleContext *ctx) {
     int battleType;
 
-    for (int battlerId = 0; battlerId < 4; battlerId++) {
+    for (int battlerId = 0; battlerId < BATTLER_MAX; battlerId++) {
         ctx->moveNoHitBattler[battlerId] = 0xFF;
         ctx->switchMonIndex[battlerId] = 6;
-        ctx->quickClawRandom[battlerId] = BattleSystem_Random(battleSystem);
+        // The others stay without a number, or every later random number of a double battle would be another one.
+        if (battlerId < BATTLERS_IN_DOUBLES || BattleSystem_IsTriple(battleSystem)) {
+            ctx->quickClawRandom[battlerId] = BattleSystem_Random(battleSystem);
+        }
     }
 
     ctx->prizeMoneyValue = 1;
@@ -1907,9 +1937,7 @@ void InitSwitchWork(BattleSystem *battleSystem, BattleContext *ctx, int battlerI
     }
 
     for (i = 0; i < maxBattlers; i++) {
-        if (ctx->battleMons[i].status2 & (MaskOfFlagNo(battlerId) << STATUS2_ATTRACT_SHIFT)) {
-            ctx->battleMons[i].status2 &= (MaskOfFlagNo(battlerId) << STATUS2_ATTRACT_SHIFT) ^ 0xFFFFFFFF;
-        }
+        ClearAttraction(ctx, i, battlerId);
         if ((ctx->battleMons[i].status2 & STATUS2_BIND) && ctx->battleMons[i].moveEffectData.battlerIdBinding == battlerId) {
             ctx->battleMons[i].status2 &= ~STATUS2_BIND;
         }
@@ -1940,17 +1968,16 @@ void InitSwitchWork(BattleSystem *battleSystem, BattleContext *ctx, int battlerI
     ctx->moveNoHitType[battlerId] = 0;
     ctx->moveNoBattlerPrev[battlerId] = 0;
     ctx->moveNoCopied[battlerId] = 0;
-    ctx->moveNoCopiedHit[battlerId][0] = 0;
-    ctx->moveNoCopiedHit[battlerId][1] = 0;
-    ctx->moveNoCopiedHit[battlerId][2] = 0;
-    ctx->moveNoCopiedHit[battlerId][3] = 0;
+    for (i = 0; i < BATTLER_MAX; i++) {
+        ctx->moveNoCopiedHit[battlerId][i] = 0;
+    }
     ctx->moveNoSketch[battlerId] = 0;
     ctx->conversion2Move[battlerId] = 0;
     ctx->conversion2BattlerId[battlerId] = 0;
     ctx->conversion2Type[battlerId] = 0;
     ctx->moveNoMetronome[battlerId] = 0;
 
-    ctx->fieldCondition &= (MaskOfFlagNo(battlerId) << 8) ^ 0xFFFFFFFF; //??
+    ctx->fieldCondition &= FIELD_CONDITION_UPROAR_OF(battlerId) ^ 0xFFFFFFFF; //??
 
     if (ctx->battleMons[battlerId].moveEffectFlags & MOVE_EFFECT_FLAG_POWER_TRICK) {
         i = ctx->battleMons[battlerId].atk;
@@ -1988,9 +2015,7 @@ void InitFaintedWork(BattleSystem *battleSystem, BattleContext *ctx, int battler
         if ((ctx->battleMons[i].status2 & STATUS2_MEAN_LOOK) && ctx->battleMons[i].moveEffectData.battlerIdMeanLook == battlerId) {
             ctx->battleMons[i].status2 &= ~STATUS2_MEAN_LOOK;
         }
-        if (ctx->battleMons[i].status2 & (MaskOfFlagNo(battlerId) << STATUS2_ATTRACT_SHIFT)) {
-            ctx->battleMons[i].status2 &= (MaskOfFlagNo(battlerId) << STATUS2_ATTRACT_SHIFT) ^ 0xFFFFFFFF;
-        }
+        ClearAttraction(ctx, i, battlerId);
         if ((ctx->battleMons[i].status2 & STATUS2_BIND) && ctx->battleMons[i].moveEffectData.battlerIdBinding == battlerId) {
             ctx->battleMons[i].status2 &= STATUS2_BIND ^ 0xFFFFFFFF;
         }
@@ -2016,17 +2041,16 @@ void InitFaintedWork(BattleSystem *battleSystem, BattleContext *ctx, int battler
     ctx->moveNoHitType[battlerId] = 0;
     ctx->moveNoBattlerPrev[battlerId] = 0;
     ctx->moveNoCopied[battlerId] = 0;
-    ctx->moveNoCopiedHit[battlerId][0] = 0;
-    ctx->moveNoCopiedHit[battlerId][1] = 0;
-    ctx->moveNoCopiedHit[battlerId][2] = 0;
-    ctx->moveNoCopiedHit[battlerId][3] = 0;
+    for (i = 0; i < BATTLER_MAX; i++) {
+        ctx->moveNoCopiedHit[battlerId][i] = 0;
+    }
     ctx->moveNoSketch[battlerId] = 0;
     ctx->conversion2Move[battlerId] = 0;
     ctx->conversion2BattlerId[battlerId] = 0;
     ctx->conversion2Type[battlerId] = 0;
     ctx->moveNoMetronome[battlerId] = 0;
 
-    ctx->fieldCondition &= (MaskOfFlagNo(battlerId) << 8) ^ 0xFFFFFFFF; //??
+    ctx->fieldCondition &= FIELD_CONDITION_UPROAR_OF(battlerId) ^ 0xFFFFFFFF; //??
 
     for (i = 0; i < maxBattlers; i++) {
         if (i != battlerId && BattleSystem_GetFieldSide(battleSystem, i) != BattleSystem_GetFieldSide(battleSystem, battlerId)) {
@@ -2046,7 +2070,7 @@ void InitFaintedWork(BattleSystem *battleSystem, BattleContext *ctx, int battler
 void BattleContext_ResetTurnData(BattleSystem *battleSystem, BattleContext *ctx) {
     int battlerId;
 
-    for (battlerId = 0; battlerId < 4; battlerId++) {
+    for (battlerId = 0; battlerId < BATTLER_MAX; battlerId++) {
         MIi_CpuClearFast(0, (u32 *)&ctx->turnData[battlerId], sizeof(TurnData));
         MIi_CpuClearFast(0, (u32 *)&ctx->moveFail[battlerId], sizeof(MoveFailFlags));
         ctx->battleMons[battlerId].status2 &= ~STATUS2_FLINCH;
@@ -2866,6 +2890,14 @@ BOOL CanSwitchMon(BattleSystem *battleSystem, BattleContext *ctx, int battlerId)
     party = BattleSystem_GetParty(battleSystem, battlerId);
     partySize = BattleSystem_GetPartySize(battleSystem, battlerId);
 
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) { // up to three places take from one team
+        start = 0;
+        cntMax = 1;
+        monIndex1 = ctx->selectedMonIndex[battlerId];
+        monIndex2 = ctx->selectedMonIndex[battlerId];
+    } else
+#endif
     if (((battleType & BATTLE_TYPE_MULTI) || ((battleType & BATTLE_TYPE_TAG) && (BattleSystem_GetBattlerType(battleSystem, battlerId) & 1))) && !BattleSystem_SharesParty(battleSystem, battlerId)) {
         start = 0;
         cntMax = 1;
@@ -2889,6 +2921,9 @@ BOOL CanSwitchMon(BattleSystem *battleSystem, BattleContext *ctx, int battlerId)
             && !GetMonData(mon, MON_DATA_IS_EGG, NULL)
             && GetMonData(mon, MON_DATA_HP, NULL) != 0
             && monIndex1 != i
+#ifdef PLATFORM_PC
+            && !(BattleSystem_IsTriple(battleSystem) && BattleSystem_IsMonTaken(battleSystem, battlerId, i))
+#endif
             && monIndex2 != i) {
             cnt++;
         }
@@ -3390,7 +3425,12 @@ int TryAbilityOnEntry(BattleSystem *battleSystem, BattleContext *ctx) {
                 battlerId = ctx->turnOrder[i];
                 battlerIdTargetR = BattleSystem_GetOpponentBattler(battleSystem, battlerId, 0);
                 battlerIdTargetL = BattleSystem_GetOpponentBattler(battleSystem, battlerId, 2);
+#ifdef PLATFORM_PC
+                ctx->battlerIdLeechSeeded = BattleSystem_IsTriple(battleSystem) ? PickTraceTarget(battleSystem, ctx, battlerId)
+                                                                                : ChooseTraceTarget(battleSystem, ctx, battlerIdTargetR, battlerIdTargetL);
+#else
                 ctx->battlerIdLeechSeeded = ChooseTraceTarget(battleSystem, ctx, battlerIdTargetR, battlerIdTargetL);
+#endif
                 if (!ctx->battleMons[battlerId].traceFlag && ctx->battlerIdLeechSeeded != 0xFF && ctx->battleMons[battlerId].hp && ctx->battleMons[battlerId].item != ITEM_GRISEOUS_ORB && ctx->battleMons[ctx->battlerIdLeechSeeded].hp && GetBattlerAbility(ctx, battlerId) == ABILITY_TRACE) {
                     ctx->battleMons[battlerId].traceFlag = TRUE;
                     ctx->battlerIdTemp = battlerId;
@@ -3621,6 +3661,15 @@ int TryAbilityOnEntry(BattleSystem *battleSystem, BattleContext *ctx) {
                 battlerId = ctx->turnOrder[i];
                 if (!ctx->battleMons[battlerId].friskFlag && ctx->battleMons[battlerId].hp && GetBattlerAbility(ctx, battlerId) == ABILITY_FRISK) {
                     ctx->battleMons[battlerId].friskFlag = TRUE;
+#ifdef PLATFORM_PC
+                    if (BattleSystem_IsTriple(battleSystem)) {
+                        int foe = PickFriskTarget(battleSystem, ctx, battlerId);
+                        if (foe != BATTLER_NONE) {
+                            ctx->itemTemp = ctx->battleMons[foe].item;
+                            flag = TRUE;
+                        }
+                    } else
+#endif
                     if (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_DOUBLES) {
                         int battlerIdTargets[2];
 
@@ -3764,6 +3813,12 @@ int Battler_GetRandomOpposingBattlerId(BattleSystem *battleSystem, BattleContext
 
     battleType = BattleSystem_GetBattleType(battleSystem);
 
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        battlerIdTarget = PickLivingFoe(battleSystem, ctx, battlerId);
+        return battlerIdTarget != BATTLER_NONE ? battlerIdTarget : BattleSystem_GetOpponentBattler(battleSystem, battlerId, 2);
+    }
+#endif
     if (battleType & BATTLE_TYPE_DOUBLES) {
         battlerIdTargets[0] = BattleSystem_GetOpponentBattler(battleSystem, battlerId, 0);
         battlerIdTargets[1] = BattleSystem_GetOpponentBattler(battleSystem, battlerId, 2);
@@ -5647,12 +5702,47 @@ void BattleSystem_InitPartyOrder(BattleSystem *battleSystem, BattleContext *ctx)
     }
 }
 
+#ifdef PLATFORM_PC
+// The places of one team have one order between them: the Pokemon of the first of them, then of the next. Each of them
+// has a copy of it.
+static void MoveMonToFrontInTriple(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, int selectedMonIndex) {
+    int first = battlerId, place = 0, index;
+    u8 *order, other;
+
+    for (int i = battlerId - 2; i >= 0; i -= 2) {
+        if (BattleSystem_IsSameParty(battleSystem, battlerId, i)) {
+            first = i;
+            place++;
+        }
+    }
+    order = ctx->partyOrder[first];
+    for (index = 0; index < PARTY_SIZE && order[index] != selectedMonIndex; index++) {
+    }
+    if (index < PARTY_SIZE) { // or it is an empty place
+        other = order[place];
+        order[place] = order[index];
+        order[index] = other;
+    }
+    for (int i = first + 2; i < BATTLER_MAX; i += 2) {
+        if (BattleSystem_IsSameParty(battleSystem, first, i)) {
+            MI_CpuCopy8(order, ctx->partyOrder[i], PARTY_SIZE);
+        }
+    }
+}
+#endif
+
 void BattleSystem_MoveMonToFrontOfPartyOrder(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, u8 selectedMonIndex) {
     int index;
     int dat;
     int flag;
     u32 battleType = BattleSystem_GetBattleType(battleSystem);
 
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsTriple(battleSystem)) {
+        MoveMonToFrontInTriple(battleSystem, ctx, battlerId, selectedMonIndex);
+        return;
+    }
+#endif
     if (((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & (BATTLE_TYPE_MULTI | BATTLE_TYPE_TAG))) || ((battleType & BATTLE_TYPE_TAG) && !(BattleSystem_GetBattlerType(battleSystem, battlerId) & 1)) || BattleSystem_SharesParty(battleSystem, battlerId)) {
         if (BattleSystem_GetBattlerType(battleSystem, battlerId) == 4 || BattleSystem_GetBattlerType(battleSystem, battlerId) == 5) {
             flag = 1;
@@ -6114,7 +6204,7 @@ int CalcMoveDamage(BattleSystem *battleSystem, BattleContext *ctx, u32 moveNo, u
         }
 
         if ((sideCondition & SIDE_CONDITION_REFLECT) && crit == 1 && ctx->trainerAIData.moveData[moveNo].effect != MOVE_EFFECT_REMOVE_SCREENS) {
-            if ((battleType & BATTLE_TYPE_DOUBLES) && GetMonsHitCount(battleSystem, ctx, 1, battlerIdTarget) == 2) {
+            if ((battleType & BATTLE_TYPE_DOUBLES) && GetMonsHitCount(battleSystem, ctx, 1, battlerIdTarget) >= 2) {
                 dmg = dmg * 2 / 3;
             } else {
                 dmg /= 2;
@@ -6148,7 +6238,7 @@ int CalcMoveDamage(BattleSystem *battleSystem, BattleContext *ctx, u32 moveNo, u
         dmg /= 50;
 
         if ((sideCondition & SIDE_CONDITION_LIGHT_SCREEN) && crit == 1 && ctx->trainerAIData.moveData[moveNo].effect != MOVE_EFFECT_REMOVE_SCREENS) {
-            if ((battleType & BATTLE_TYPE_DOUBLES) && GetMonsHitCount(battleSystem, ctx, 1, battlerIdTarget) == 2) {
+            if ((battleType & BATTLE_TYPE_DOUBLES) && GetMonsHitCount(battleSystem, ctx, 1, battlerIdTarget) >= 2) {
                 dmg = dmg * 2 / 3;
             } else {
                 dmg /= 2;
@@ -6156,7 +6246,7 @@ int CalcMoveDamage(BattleSystem *battleSystem, BattleContext *ctx, u32 moveNo, u
         }
     }
 
-    if ((battleType & BATTLE_TYPE_DOUBLES) && ctx->trainerAIData.moveData[moveNo].range == RANGE_ADJACENT_OPPONENTS && GetMonsHitCount(battleSystem, ctx, 1, battlerIdTarget) == 2) {
+    if ((battleType & BATTLE_TYPE_DOUBLES) && ctx->trainerAIData.moveData[moveNo].range == RANGE_ADJACENT_OPPONENTS && GetMonsHitCount(battleSystem, ctx, 1, battlerIdTarget) >= 2) {
         dmg = dmg * 3 / 4;
     }
     if ((battleType & BATTLE_TYPE_DOUBLES) && ctx->trainerAIData.moveData[moveNo].range == RANGE_ALL_ADJACENT && GetMonsHitCount(battleSystem, ctx, 0, battlerIdTarget) >= 2) {
@@ -7000,7 +7090,12 @@ void Battler_SetLeechSeedReceiver(BattleContext *ctx, int battlerId, int receive
 }
 
 int Battler_GetAttractedTo(BattleContext *ctx, int battlerId) {
-    return ctx->battleMons[battlerId].status2 & STATUS2_ATTRACT ? ctx->attractedTo[battlerId] - 1 : BATTLER_NONE;
+    u32 bits = (ctx->battleMons[battlerId].status2 & STATUS2_ATTRACT) >> STATUS2_ATTRACT_SHIFT;
+    int source = ctx->attractedTo[battlerId] - 1;
+    if (bits == 0) {
+        return BATTLER_NONE;
+    }
+    return source >= 0 && (bits & MaskOfFlagNo(source & 3)) ? source : LowestFlagNo(bits); // the bit alone: of the first four
 }
 
 void Battler_SetAttractedTo(BattleContext *ctx, int battlerId, int source) {
@@ -7008,4 +7103,65 @@ void Battler_SetAttractedTo(BattleContext *ctx, int battlerId, int source) {
     ctx->battleMons[battlerId].status2 |= MaskOfFlagNo(source & 3) << STATUS2_ATTRACT_SHIFT;
     ctx->attractedTo[battlerId] = source + 1;
 }
+
+/* A triple battle: up to three foes and two allies. In a double battle the game's own code picks, with its own random numbers. */
+
+static int PickLiving(BattleSystem *battleSystem, BattleContext *ctx, const int *battlers, int count) {
+    int living[3], n = 0;
+    for (int i = 0; i < count; i++) {
+        if (ctx->battleMons[battlers[i]].hp != 0) {
+            living[n++] = battlers[i];
+        }
+    }
+    return n == 0 ? BATTLER_NONE : living[n == 1 ? 0 : BattleSystem_Random(battleSystem) % n];
+}
+
+static int PickLivingFoe(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+    int foes[3], count = BattleSystem_GetFoes(battleSystem, battlerId, foes);
+    return PickLiving(battleSystem, ctx, foes, count);
+}
+
+// With nobody left it is `battlerId` itself, or the partner that fainted: the move fails on that one.
+static int PickLivingAlly(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, BOOL orSelf) {
+    int allies[3], count = BattleSystem_GetAllies(battleSystem, battlerId, allies), picked;
+    if (orSelf) {
+        allies[count++] = battlerId;
+    }
+    picked = PickLiving(battleSystem, ctx, allies, count);
+    return picked != BATTLER_NONE ? picked : orSelf ? battlerId : BattleSystem_GetBattlerIdPartner(battleSystem, battlerId);
+}
+
+static int PickTraceTarget(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+    int foes[3], n = 0, count = BattleSystem_GetFoes(battleSystem, battlerId, foes);
+    for (int i = 0; i < count; i++) {
+        int ability = ctx->battleMons[foes[i]].ability;
+        if (ability != ABILITY_FORECAST && ability != ABILITY_TRACE && ability != ABILITY_MULTITYPE) {
+            foes[n++] = foes[i];
+        }
+    }
+    return PickLiving(battleSystem, ctx, foes, n);
+}
+
+static int PickFriskTarget(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
+    int foes[3], n = 0, count = BattleSystem_GetFoes(battleSystem, battlerId, foes);
+    for (int i = 0; i < count; i++) {
+        if (ctx->battleMons[foes[i]].item != ITEM_NONE) {
+            foes[n++] = foes[i];
+        }
+    }
+    return PickLiving(battleSystem, ctx, foes, n);
+}
 #endif
+
+// `source` leaves: nobody is infatuated with it any more.
+static void ClearAttraction(BattleContext *ctx, int battlerId, int source) {
+#ifdef PLATFORM_PC
+    if (Battler_GetAttractedTo(ctx, battlerId) == source) {
+        ctx->battleMons[battlerId].status2 &= ~STATUS2_ATTRACT;
+    }
+#else
+    if (ctx->battleMons[battlerId].status2 & (MaskOfFlagNo(source) << STATUS2_ATTRACT_SHIFT)) {
+        ctx->battleMons[battlerId].status2 &= (MaskOfFlagNo(source) << STATUS2_ATTRACT_SHIFT) ^ 0xFFFFFFFF;
+    }
+#endif
+}
