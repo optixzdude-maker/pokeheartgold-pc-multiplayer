@@ -1,14 +1,15 @@
 /*
- * mp_coop.h - a trainer battle fought by two players.
+ * mp_coop.h - a trainer battle fought by two or three players.
  *
  * The one who meets the trainer (the owner) is asked whether to wait for a
- * friend; whoever accepts joins from wherever they are. The battle is the
- * Battle Tower's link multi battle, with the real trainers: each player has
- * one Pokemon out, and so has each trainer; a trainer alone uses both places,
- * with the Pokemon dealt between them.
+ * friend; whoever accepts joins from wherever they are, two at most. The battle
+ * is the Battle Tower's link multi battle, with the real trainers: each player
+ * has one Pokemon out, and so has each trainer; a trainer alone uses all
+ * places, from one team. With three players there are three places on each side
+ * (a triple battle); the first of two trainers has two of them.
  *
- * When both of them are in front of the same trainer, whoever says yes first
- * is the owner and the other one joins from the trainer's own script.
+ * When several of them are in front of the same trainer, whoever says yes first
+ * is the owner and the others join from the trainer's own script.
  */
 #ifndef PHG_MP_COOP_H
 #define PHG_MP_COOP_H
@@ -23,7 +24,7 @@ struct BattleSetup;
 
 /* SetupAndStartTrainerBattle: TRUE when the battle is taken care of here. */
 BOOL pc_mp_coop_offer(TaskManager *taskManager, u32 trainer1, u32 trainer2, u32 followerTrainer, u32 a4, u32 a5, enum HeapID heapID, u32 *winFlag);
-/* All players choose their team of three and wait for each other. */
+/* All players choose their team of three, or two, and wait for each other. */
 void mp_coop_prepare(TaskManager *taskManager);
 /* Those chosen: place in the party + 1, then 0. */
 u8 *mp_coop_team(void);
@@ -32,7 +33,7 @@ BOOL pc_mp_coop_choosing(void);
 /* The invited player's part, once the games are linked. */
 void mp_coop_join(TaskManager *taskManager);
 
-/* Two players in front of the same trainer: each game tells the others which
+/* Several players in front of the same trainer: each game tells the others which
  * trainer its player is about to fight (mp_link.c passes it on). */
 void mp_coop_update(FieldSystem *fieldSystem);   /* once per frame */
 void mp_coop_hear(int player, const void *data, int size);

@@ -9,7 +9,8 @@ Two to four players connect to a server, each with their own save and story.
   menu offers a trade, a single battle, a double battle and, with four players
   online, a 2-on-2 battle. The other player is asked first.
 - **Fight trainers together**: before a trainer battle, the game asks "Wait for a
-  friend to fight this trainer together?".
+  friend to fight this trainer together?". Up to two friends can join: three
+  players fight a **triple battle**.
 - A wild encounter concerns only the player who found it. While somebody is in a
   battle, a menu or a dialogue, the others play on.
 
@@ -35,16 +36,22 @@ in the original. Pokemon that evolve by trading do.
    then counts only for that player.
 2. Everybody else is asked, wherever they are, as soon as they are free (a note
    at the top of the screen tells those in a menu or a battle). The first to
-   accept joins.
-3. Each player chooses a team of three Pokemon (fewer if fewer can battle), in
-   the order they fight. Fainted Pokemon and Eggs cannot be chosen.
-4. The battle is a double battle: one Pokemon of each player at a time, against
-   two trainers, or against one trainer who sends out two from one team: whoever
-   faints is replaced by the next one of that team, on either place. A trainer
-   with a single Pokemon fights with that one alone.
+   accept joins. While others have not answered yet, the owner can wait for one
+   more, who starts the battle by accepting, or press **A** to start with two.
+   Who comes too late is told so.
+3. Each player chooses a team of three Pokemon, or two when three players fight
+   (fewer if fewer can battle), in the order they fight. Fainted Pokemon and Eggs
+   cannot be chosen.
+4. With two players the battle is a double battle: one Pokemon of each player at
+   a time, against two trainers, or against one trainer who sends out two from
+   one team: whoever faints is replaced by the next one of that team, on either
+   place. A trainer with a single Pokemon fights with that one alone.
+   With three players it is a triple battle: three Pokemon against three, and
+   everybody can reach everybody. One trainer sends out three from the same team;
+   of two trainers, the first sends out two.
 5. Each player gets the whole prize money and the Exp. Points for their own
    team, with new levels, moves and evolutions, after the battle.
-6. An ordinary trainer then counts as beaten in **both** saves.
+6. An ordinary trainer then counts as beaten in the saves of **all** who fought.
 7. Gym leaders, rivals and other battles of the story count for the friend too:
    the badge, the TM and what the victory changes in the story. This needs the
    friend's story to be at the same point; for a gym, the friend must have been
@@ -54,27 +61,27 @@ in the original. Pokemon that evolve by trading do.
 
 8. The Elite Four and the Champion count for a friend who is in the Pokemon
    League too, in its entrance hall or in any of the rooms. After each of the
-   four, the way on is open in both games. After the Champion, both players go to
-   the Hall of Fame, each with their own team, provided the friend has beaten all
-   four since entering, together or alone. Going back to the entrance hall
-   means starting again from the first, as always.
+   four, the way on is open in all their games. After the Champion, the players
+   go to the Hall of Fame, each with their own team, provided the friend has
+   beaten all four since entering, together or alone. Going back to the entrance
+   hall means starting again from the first, as always.
 9. Red counts for a friend who is Champion with all 16 badges, wherever they
-   are, unless they have beaten him since their last victory at the League. Both
-   players then see the credits, and both games are saved.
+   are, unless they have beaten him since their last victory at the League. All
+   players then see the credits, and their games are saved.
 
-Each player can use their own bag: choosing an item takes the turn, and both
+Each player can use their own bag: choosing an item takes the turn, and all
 see it used. Poke Balls are blocked by the trainer.
 
 If the friend finishes the battle after all your Pokemon fainted, you win too,
 and your first Pokemon gets back up with 1 HP. If everybody's Pokemon faint,
-both players lose money, as after any lost battle, and wake up at their own
+all players lose money, as after any lost battle, and wake up at their own
 Pokemon Center.
 
 Limits:
 
 - One cannot run, as from any trainer.
 - Battles in which a character of the story fights at your side are not shared.
-- If the friend goes offline, the owner fights the trainer alone, from the start.
+- If a friend goes offline, the owner fights the trainer alone, from the start.
 
 ## Play
 
@@ -159,7 +166,7 @@ Automatic test, without a ROM: `ctest --test-dir build-clang -R mp_test --output
 | `mp_position.h` | what is sent about a player: place, look, following Pokemon |
 | `mp_field.h`, `.c` | the other players as map objects of the game; called by `FieldSystem_Main()` |
 | `mp_link.h`, `.c` | invitations, and linking the games of a session with the game's own wireless code |
-| `mp_coop.h`, `.c` | trainer battles fought by two players |
+| `mp_coop.h`, `.c` | trainer battles fought by two or three players |
 | `mp_coop_bag.c` | the bag in these battles |
 | `mp_story.h`, `.c` | gym leaders, rivals...: what the owner's script changes, made in the friend's save |
 | `mp_dialog.h`, `.c` | the game's message box and menus, for the ones above |
@@ -176,15 +183,20 @@ Each game tells the others which trainer its player is about to fight
 (`K_TRAINER`, from being spotted until the script ends). When two players are in
 front of the same one, both are asked to fight it together, also after an
 earlier no; whoever says yes first leads, the lower player number when both do
-at once (`Caller()` in `mp_coop.c`).
+at once (`Caller()` in `mp_coop.c`). The leader asks everybody online, so a third
+player can join there or from elsewhere.
+
+The place of a player in the session gives the battlers: 0, 2 and 4 for the
+players, 1, 3 and 5 for the trainers (`pc_mp_coop_triple()`,
+`BattleSystem_IsTriple()`).
 
 The commands of a battle only count once a game has registered the link commands
-of the battle itself, so both wait for each other before it begins (`BSTATE_SYNC`
+of the battle itself, so all wait for each other before it begins (`BSTATE_SYNC`
 in `battle_022378C0.c`). A game that waits 30 seconds for the other without any
 progress gives the session up (`pc_mp_link_stuck()`): the battle ends as if the
-other player had left, on both sides.
+other player had left, in all games.
 
 Test hooks for battles: `PHG_TEST_TRAINER=ID[+ID2]:FRAME` starts a trainer
 battle, with the offer to wait for a friend; `5000+N` runs script N of the map
 instead, `5000` logs what each battle of the story would change for a friend.
-`PHG_TEST_TEAM=214` chooses the team.
+`PHG_TEST_TEAM=214` chooses the team (three players: the first two of it).

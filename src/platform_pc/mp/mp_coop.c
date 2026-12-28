@@ -8,12 +8,13 @@
  * battle does: HP, PP and status are kept, and on a victory each player gets
  * the prize money and the Exp. Points, with new levels, moves and evolutions.
  *
- * Before the battle each player chooses three Pokemon: their place in the
- * party is kept in sTeam. The bag is in mp_coop_bag.c.
+ * Before the battle each player chooses three Pokemon, or two when three
+ * players fight (a triple battle): their place in the party is kept in sTeam.
+ * The bag is in mp_coop_bag.c.
  *
- * An ordinary trainer beaten together counts as beaten in both saves; for gym
- * leaders, rivals and others with a script of their own see mp_story.h. When
- * both players have no Pokemon left, both lose money and black out.
+ * An ordinary trainer beaten together counts as beaten in all their saves; for
+ * gym leaders, rivals and others with a script of their own see mp_story.h.
+ * When no player has a Pokemon left, all lose money and black out.
  */
 #include "global.h"
 
@@ -81,18 +82,18 @@
 u32  CalcPrizeMoney(BattleSystem *battleSystem, BattleContext *ctx, int trainerIndex);
 void BattleScript_CalcEffortValues(Party *party, int partySlot, u32 species, u32 form);
 
-/* What the friend's game must know of the battle (both are little endian). */
+/* What the friends' games must know of the battle (both are little endian). */
 typedef struct {
     u16 trainer1, trainer2;       /* trainer2 0 or = trainer1: one trainer */
     u16 mapSection, mapNumber;
     u8  battleBg, terrain, timeOfDay, weather;
-    u8  ordinary;                 /* counts as beaten in both saves */
+    u8  ordinary;                 /* counts as beaten in all saves */
     u8  harmless;                 /* losing is part of the story: no blackout */
     StoryPoint story;
 } CoopInfo;
 _Static_assert(sizeof(CoopInfo) <= MP_MAX_EXTRA, "sent with the invitation");
 
-#define TEAM_SIZE 3
+#define MAX_PLAYERS 3
 
 static CoopInfo sInfo;
 static BOOL sCoop;                /* from the setup to the end of the battle */
@@ -243,7 +244,7 @@ void pc_mp_coop_battle_over(BattleSystem *battleSystem) {
     SaveData *saveData = SaveData_Get();
     Party *party = SaveArray_Party_Get(saveData);
     PlayerProfile *profile = Save_PlayerData_GetProfile(saveData);
-    int me = mp_link_aid() * 2;   /* our place: battler 0 or 2 */
+    int me = mp_link_aid() * 2;   /* our place: battler 0, 2 or 4 */
     int outcome = battleSystem->battleOutcomeFlag & 0x3F;
 
     memset(&sGain, 0, sizeof sGain);
@@ -267,7 +268,10 @@ void pc_mp_coop_battle_over(BattleSystem *battleSystem) {
     }
     Save_Bag_Copy(battleSystem->bag, Save_Bag_Get(saveData));
     for (int side = BATTLER_ENEMY; side <= LastEnemy(); side += 2) {
-        u8 seen = battleSystem->monsBattled[side] | (pc_mp_coop_one_trainer() ? battleSystem->monsBattled[BATTLER_ENEMY2] : 0);
+        u8 seen = 0;
+        for (int place = side; place < battleSystem->maxBattlers; place += 2) {   /* all with this team */
+            seen |= battleSystem->trainerParty[place] == battleSystem->trainerParty[side] ? battleSystem->monsBattled[place] : 0;
+        }
         for (int i = 0; i < Party_GetCount(battleSystem->trainerParty[side]); i++) {
             if (seen >> i & 1) {
                 Pokedex_SetMonSeenFlag(Save_Pokedex_Get(saveData), Party_GetMonByIndex(battleSystem->trainerParty[side], i));
@@ -314,12 +318,17 @@ String *pc_mp_coop_loss_text(enum HeapID heapID) {
     return Dialog_NewString(text, heapID);
 }
 
-/* ------------------------------------------------------------ the team of 3 */
+/* ---------------------------------------------------------------- the team */
 
 typedef struct {
     int step, count;
     PartyMenuArgs *menu;
 } Prepare;
+
+/* Six Pokemon in all; three each in a 2-on-2 battle too. */
+static int TeamSize(void) {
+    return mp_link_count() == MAX_PLAYERS ? 2 : 3;
+}
 
 enum {
     P_START, P_ASKED, P_MENU, P_CHOSEN, P_FADE, P_READY, P_WAIT,
@@ -347,8 +356,8 @@ static BOOL Task_Prepare(TaskManager *taskManager) {
             p->step = P_READY;     /* nothing to choose */
             break;
         }
-        p->count = p->count < TEAM_SIZE ? p->count : TEAM_SIZE;
-        if (getenv("PHG_TEST_TEAM") != NULL) {   /* for tests: "214" */
+        p->count = p->count < TeamSize() ? p->count : TeamSize();
+        if (getenv("PHG_TEST_TEAM") != NULL) {   /* for tests: "214", or its first digits */
             for (int i = 0; i < p->count; i++) {
                 sTeam[i] = getenv("PHG_TEST_TEAM")[i] - '0';
             }
@@ -973,6 +982,8 @@ typedef struct {
     u32 *winFlag;
     int friend;
     int peer;                     /* the question names this player, -1: nobody */
+    int told;                     /* what the message says while waiting, see TellWaiting */
+    u8  asked;                    /* our invitation went to these */
     u8  peersAsked;               /* asked because they are in front of the trainer too */
     BOOL joined;                  /* the friend leads the battle */
     BOOL decided;                 /* no more questions */
@@ -1015,6 +1026,52 @@ static int Peer(void) {
         caller = others >> i & 1 ? i : -1;
     }
     return caller;
+}
+
+/* Who waits, and for whom: a friend who said yes, or -1; else `peer`, somebody
+ * in front of the trainer, or -1: anybody. */
+static void TellWaiting(FieldSystem *fieldSystem, Owner *o, int friend, int peer) {
+    int now = friend >= 0 ? 0x10 | friend : peer;
+    if (now == o->told) {
+        return;
+    }
+    o->told = now;
+    if (friend >= 0) {
+        Dialog_Say(fieldSystem, "%s joins you! Press A to start\nor wait for one more player.", mp_link_name(friend));
+    } else {
+        Dialog_Say(fieldSystem, "Waiting for %s...\nPress B to fight alone.", peer >= 0 ? mp_link_name(peer) : "player");
+    }
+}
+
+/* The first of these players, -1: nobody. */
+static int FirstOf(u8 players) {
+    int i = 0;
+    while (i < MP_CLIENT_PLAYERS && !(players >> i & 1)) {
+        i++;
+    }
+    return i < MP_CLIENT_PLAYERS ? i : -1;
+}
+
+/* Starts with those who said yes, two at most; the others are told. */
+static void StartWith(FieldSystem *fieldSystem, Owner *o, u8 yes) {
+    u8 players[MAX_PLAYERS] = { mp_link_me() };
+    int count = 1;
+    if (o->friend >= 0 && (yes >> o->friend & 1)) {   /* "... joins you!" was said already */
+        players[count++] = o->friend;
+        yes &= ~(1 << o->friend);
+    }
+    for (; yes != 0 && count < MAX_PLAYERS; yes &= yes - 1) {
+        players[count++] = FirstOf(yes);
+    }
+    o->friend = players[1];
+    FaceClosed();
+    o->decided = TRUE;
+    mp_link_start(players, count, &sInfo, sizeof sInfo);
+    if (count == MAX_PLAYERS) {
+        Dialog_Say(fieldSystem, "%s and\n%s join you!", mp_link_name(players[1]), mp_link_name(players[2]));
+    } else {
+        Dialog_Say(fieldSystem, "%s joins you!", mp_link_name(o->friend));
+    }
 }
 
 static BOOL Task_Owner(TaskManager *taskManager) {
@@ -1060,8 +1117,10 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         } else if (mp_link_online() != 0) {
             FillInfo(fieldSystem, o);
             o->peersAsked = AtOurTrainer(T_OPEN);
-            mp_link_ask(o->peersAsked != 0 ? o->peersAsked : mp_link_online(), MP_COOP, &sInfo, sizeof sInfo);
-            Dialog_Say(fieldSystem, "Waiting for %s...\nPress B to fight alone.", o->peersAsked != 0 ? mp_link_name(Peer()) : "player");
+            o->asked = mp_link_online();
+            mp_link_ask(o->asked, MP_COOP, &sInfo, sizeof sInfo);
+            o->told = -2;
+            TellWaiting(fieldSystem, o, -1, FirstOf(o->peersAsked));
             o->step = O_WAIT;
         } else {
             o->step = O_ALONE;
@@ -1069,16 +1128,10 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         break;
     case O_WAIT:
         yes = mp_link_answers(&no, &open);
-        if (yes != 0) {
-            u8 players[2];
-            for (o->friend = 0; !(yes >> o->friend & 1); o->friend++) {
-            }
-            players[0] = mp_link_me();
-            players[1] = o->friend;
-            FaceClosed();
-            o->decided = TRUE;
-            mp_link_start(players, 2, &sInfo, sizeof sInfo);
-            Dialog_Say(fieldSystem, "%s joins you!", mp_link_name(o->friend));
+        no &= AtOurTrainer(T_OPEN);    /* said no before the trainer came to them as well */
+        open = (open | no) & ~(o->peersAsked & AtOurTrainer(T_CLOSED));   /* those fight alone */
+        if ((yes & (yes - 1)) != 0 || (yes != 0 && open == 0)) {   /* two friends, or one and nobody left to ask */
+            StartWith(fieldSystem, o, yes);
             mp_coop_prepare(taskManager);
             o->step = O_PREPARE;
             break;
@@ -1087,18 +1140,24 @@ static BOOL Task_Owner(TaskManager *taskManager) {
             o->step = O_YES;
             break;
         }
-        no &= AtOurTrainer(T_OPEN);    /* said no before the trainer came to them as well */
         for (int i = 0; i < MP_CLIENT_PLAYERS; i++) {
             if (no >> i & 1) {
                 mp_link_ask_again(i, &sInfo, sizeof sInfo);
                 o->peersAsked |= 1 << i;
-                open |= 1 << i;
             }
         }
-        open &= ~(o->peersAsked & AtOurTrainer(T_CLOSED));   /* fights alone */
-        if (open == 0) {
+        if (yes != 0) {                /* room for one more; the friend may also leave again */
+            o->friend = FirstOf(yes);
+            if (Dialog_Pressed(PAD_BUTTON_A) && Dialog_Printed() && o->told == (0x10 | o->friend)) {
+                StartWith(fieldSystem, o, yes);
+                mp_coop_prepare(taskManager);
+                o->step = O_PREPARE;
+            } else {
+                TellWaiting(fieldSystem, o, o->friend, -1);
+            }
+        } else if (open == 0) {
             mp_link_cancel();
-            if (o->peersAsked != 0 && (mp_link_online() & ~o->peersAsked) != 0) {
+            if (o->peersAsked != 0 && (mp_link_online() & ~o->asked) != 0) {
                 o->step = O_ASK;       /* the rest may want to */
             } else {
                 Dialog_Say(fieldSystem, "Nobody can come now.\nYou fight alone!");
@@ -1107,6 +1166,8 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         } else if (Dialog_Pressed(PAD_BUTTON_B)) {
             mp_link_cancel();
             o->step = O_ALONE;
+        } else if (o->told >= 0 && !(open >> o->told & 1)) {   /* the friend left again, or who we wait for fights alone */
+            TellWaiting(fieldSystem, o, -1, FirstOf(open & o->peersAsked));
         }
         break;
     case O_FOLLOW:
@@ -1162,7 +1223,11 @@ static BOOL Task_Owner(TaskManager *taskManager) {
             CallTask_Reward(taskManager, FALSE);
             o->step = O_END;
         } else if (*o->winFlag == BATTLE_OUTCOME_NONE) {
-            Dialog_Say(fieldSystem, "The link to %s was lost.\nYou fight alone!", mp_link_name(o->friend));
+            if (mp_link_count() > 2) {   /* one of them */
+                Dialog_Say(fieldSystem, "The connection was lost.\nYou fight alone!");
+            } else {
+                Dialog_Say(fieldSystem, "The link to %s was lost.\nYou fight alone!", mp_link_name(o->friend));
+            }
             o->step = O_NOTE;
         } else {
             o->step = O_END;   /* the script knows what to do */

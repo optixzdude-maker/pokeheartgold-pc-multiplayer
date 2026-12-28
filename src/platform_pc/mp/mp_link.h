@@ -1,6 +1,6 @@
 /*
  * mp_link.h - playing together (game side): trades, battles between players
- * and trainer battles fought by two players.
+ * and trainer battles fought by two or three players.
  *
  * Two to four games form a session. The game's own wireless code then links
  * them as if they stood in a Pokemon Center; its radio (nitro/wm_pc.c) goes
@@ -32,7 +32,7 @@ typedef enum {
     MP_SINGLE,
     MP_DOUBLE,
     MP_MULTI,      /* four players, 2 on 2; extra: the inviter's partner */
-    MP_COOP,       /* two players against a trainer; extra: CoopInfo (mp_coop.c) */
+    MP_COOP,       /* two or three players against a trainer; extra: CoopInfo (mp_coop.c) */
     MP_ACTIVITY_COUNT,
 } MpActivity;
 #define MP_MAX_EXTRA 128
