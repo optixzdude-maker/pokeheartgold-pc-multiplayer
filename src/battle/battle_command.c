@@ -1090,11 +1090,6 @@ BOOL BtlCmd_PlayFaintAnimation(BattleSystem *battleSystem, BattleContext *ctx) {
     } else
 #endif
     ctx->battleStatus2 |= MaskOfFlagNo(ctx->battlerIdFainted) << BATTLE_STATUS2_EXP_GAIN_SHIFT;
-#ifdef PLATFORM_PC
-    if (BattleSystem_IsTriple(battleSystem)) { // Pursuit caught it leaving: who was to come is free again
-        ctx->switchMonIndex[ctx->battlerIdFainted] = PARTY_SIZE;
-    }
-#endif
     ctx->playerActions[ctx->battlerIdFainted].command = CONTROLLER_COMMAND_40;
 
     InitFaintedWork(battleSystem, ctx, ctx->battlerIdFainted);
@@ -1513,7 +1508,7 @@ BOOL BtlCmd_WaitMonSelection(BattleSystem *battleSystem, BattleContext *ctx) {
             ctx->switchMonIndex[battlerId] = ctx->battleBuffer[battlerId][0] - 1;
             switchCnt--;
 #ifdef PLATFORM_PC
-            ctx->switchMonIndex[battlerId] = BattleSystem_FreePartySlot(battleSystem, battlerId, ctx->battleBuffer[battlerId][0] - 1);
+            ctx->switchMonIndex[battlerId] = BattleSystem_FreePartySlot(battleSystem, battlerId, ctx->switchMonIndex[battlerId]);
             if (battlerId >= BATTLERS_IN_DOUBLES) { // these have no bit there
                 if (!(ctx->showPartyFlags[battlerId] & SHOW_PARTY_CHOSEN)) {
                     ctx->showPartyFlags[battlerId] |= SHOW_PARTY_CHOSEN;
