@@ -716,6 +716,11 @@ BOOL BattleAnimSystem_StartMove(BattleAnimSystem *system, MoveAnimData *animData
         system->context->personalities[i] = setup->personalities[i];
         system->context->moveEffectFlags[i] = setup->moveEffectFlags[i];
     }
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        BattleAnimTriple_DropOldPics(system->context->pokepics);
+    }
+#endif
     system->battleBg = setup->battleBg;
     system->context->chatotCry = setup->chatotCry;
     system->context->battleBgPalette = setup->battleBgPalette;
@@ -3477,10 +3482,10 @@ BattleAnimBattlerSprites *BattleAnimBattlerSprites_New(BattleSystem *battleSyste
     BattleSystem_GetBattlerTypes(battleSystem, sprites->battlerTypes);
     BattleSystem_GetPokepics(battleSystem, sprites->pokepics);
 #ifdef PLATFORM_PC
-    if (PcTriple_On() && battler == 0xFF) { // not even room for six copies: none of who can't be seen
-        for (i = 0; i < BATTLER_MAX; i++) {
-            pokepic = sprites->pokepics[i];
-            if (pokepic != NULL && (!Pokepic_IsActive(pokepic) || Pokepic_GetAttr(pokepic, POKEPIC_VANISHED) == TRUE)) {
+    if (PcTriple_On()) {
+        BattleAnimTriple_DropOldPics(sprites->pokepics);
+        for (i = 0; battler == 0xFF && i < BATTLER_MAX; i++) { // room is short: no copies of who can't be seen
+            if (sprites->pokepics[i] != NULL && Pokepic_GetAttr(sprites->pokepics[i], POKEPIC_VANISHED) == TRUE) {
                 sprites->pokepics[i] = NULL;
             }
         }

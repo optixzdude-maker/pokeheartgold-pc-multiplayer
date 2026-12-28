@@ -112,6 +112,7 @@ enum HeapID BattleAnimSystem_GetHeapID(BattleAnimSystem *system);
 #ifdef PLATFORM_PC
 // Triple battles (PcTriple_On): the tables of the animations end with the battler types of a double battle, and the
 // Pokemon stand at other places.
+void BattleAnimTriple_DropOldPics(Pokepic *pokepics[BATTLER_MAX]);
 int BattleAnimTriple_GetTableType(int battlerType);
 int BattleAnimTriple_GetDrawPriority(int battlerType);
 int BattleAnimTriple_GetSlotBattler(BattleAnimSystem *system, BOOL enemy, int slot);

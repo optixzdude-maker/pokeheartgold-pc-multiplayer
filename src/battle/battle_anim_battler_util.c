@@ -45,6 +45,15 @@ static BOOL BattleAnimTriple_IsOut(BattleAnimSystem *system, int battler) {
     return BattleAnimSystem_GetBattlerPokepic(system, battler) != NULL;
 }
 
+// A battler that fainted keeps the pointer to its picture; the next Pokemon to come out may have it, at another place.
+void BattleAnimTriple_DropOldPics(Pokepic *pokepics[BATTLER_MAX]) {
+    for (int i = 0; i < BATTLER_MAX; i++) {
+        if (pokepics[i] != NULL && (!Pokepic_IsActive(pokepics[i]) || pokepics[i]->polygonId != i)) {
+            pokepics[i] = NULL;
+        }
+    }
+}
+
 int BattleAnimTriple_GetTableType(int battlerType) {
     return battlerType >= BATTLER_TYPE_PLAYER_SIDE_SLOT_3 && battlerType < BATTLER_TYPE_MAX ? battlerType - 2 : battlerType;
 }
@@ -294,6 +303,11 @@ static void BattleAnimTriple_GetEmitterPosition(int battlerType, VecFx32 *pos, i
 
     BattleAnimTriple_GetOffset(battlerType, tableType, &dx, &dy);
     *pos = gBattleAnimEmitterPositions.positions[tableType][index];
+    if (index == 0 && (battlerType & BATTLER_TYPE_IS_ENEMY)) { // here the table has the two enemies the wrong way round
+        int otherType = tableType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1 ? BATTLER_TYPE_ENEMY_SIDE_SLOT_2 : BATTLER_TYPE_ENEMY_SIDE_SLOT_1;
+        pos->x = gBattleAnimEmitterPositions.positions[otherType][index].x;
+        pos->y = gBattleAnimEmitterPositions.positions[otherType][index].y;
+    }
     if (kind == 10) {
         // What the camera looks at, for an effect in the middle of the screen: the other way round. Looking 4 units
         // to the side moves the picture by less than 3.
