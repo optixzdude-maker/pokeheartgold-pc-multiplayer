@@ -152,6 +152,9 @@ static BOOL Task_StartMenu_HandleSelection_Pokegear(TaskManager *taskManager);
 static BOOL Task_StartMenu_Pokegear(TaskManager *taskManager);
 static BOOL Task_StartMenu_HandleReturn_Pokegear(TaskManager *taskManager);
 static BOOL Task_StartMenu_HandleReturn_Summary(TaskManager *taskManager);
+#ifdef PLATFORM_PC
+static BOOL Task_StartMenu_HandleReturn_Moves(TaskManager *taskManager);
+#endif
 static void StartMenu_HandleBagAction1(TaskManager *taskManager, int itemId);
 static BOOL StartMenu_ReopenBagAtBerries(TaskManager *taskManager);
 static void StartMenu_ReturnToPartyMenuAfterMail(FieldSystem *fieldSystem, StartMenuTaskData *startMenu, u8 context);
@@ -841,6 +844,25 @@ BOOL Task_StartMenu_HandleReturn_Pokemon(TaskManager *taskManager) {
         StartMenu_SetExitTaskFunc(startMenu, Task_StartMenu_HandleReturn_Summary);
         break;
     }
+#ifdef PLATFORM_PC
+    case PARTY_MENU_ACTION_RETURN_MOVES: {
+        MoveRelearnerArgs *args = MoveRelearner_New(HEAP_ID_FIELD2);
+        args->mon = Party_GetMonByIndex(SaveArray_Party_Get(fieldSystem->saveData), partyMenuArgs->partySlot);
+        args->profile = Save_PlayerData_GetProfile(fieldSystem->saveData);
+        args->options = Save_PlayerData_GetOptionsAddr(fieldSystem->saveData);
+        args->eligibleMoves = MoveRelearner_GetEligibleLevelUpMoves(args->mon, HEAP_ID_FIELD2);
+        args->type = MOVE_RELEARNER_RELEARN;
+        StartMenuAfterEvoPartySlotBak *slot = Heap_Alloc(HEAP_ID_FIELD2, sizeof(StartMenuAfterEvoPartySlotBak));
+        slot->partySlot = partyMenuArgs->partySlot;
+        gSystem.screensFlipped = FALSE; // it takes them as the field has them; the party turns them round
+        GfGfx_SwapDisplay();
+        MoveRelearner_LaunchApp(fieldSystem, args);
+        startMenu->exitTaskEnvironment = args;
+        startMenu->exitTaskEnvironment2 = slot;
+        StartMenu_SetExitTaskFunc(startMenu, Task_StartMenu_HandleReturn_Moves);
+        break;
+    }
+#endif
     case PARTY_MENU_ACTION_RETURN_4: {
         PokemonSummaryArgs *pokemonSummaryArgs = Heap_Alloc(HEAP_ID_FIELD2, sizeof(PokemonSummaryArgs));
         pokemonSummaryArgs->party = SaveArray_Party_Get(fieldSystem->saveData);
@@ -1295,6 +1317,24 @@ static BOOL Task_StartMenu_HandleReturn_Pokegear(TaskManager *taskManager) {
     startMenu->state = START_MENU_STATE_RETURN;
     return FALSE;
 }
+
+#ifdef PLATFORM_PC
+// From the moves of a Pokemon back to the party.
+static BOOL Task_StartMenu_HandleReturn_Moves(TaskManager *taskManager) {
+    FieldSystem *fieldSystem = TaskManager_GetFieldSystem(taskManager);
+    StartMenuTaskData *startMenu = (StartMenuTaskData *)TaskManager_GetEnvironment(taskManager);
+    MoveRelearnerArgs *args = startMenu->exitTaskEnvironment;
+    StartMenuAfterEvoPartySlotBak *slot = startMenu->exitTaskEnvironment2;
+    u8 partySlot = slot->partySlot;
+
+    Heap_Free(args->eligibleMoves);
+    MoveRelearner_Delete(args);
+    Heap_Free(slot);
+    startMenu->exitTaskEnvironment = PartyMenu_LaunchApp_Field(fieldSystem, &startMenu->fieldMoveCheckData, partySlot);
+    StartMenu_SetExitTaskFunc(startMenu, Task_StartMenu_HandleReturn_Pokemon);
+    return FALSE;
+}
+#endif
 
 static BOOL Task_StartMenu_HandleReturn_Summary(TaskManager *taskManager) {
     FieldSystem *fieldSystem = TaskManager_GetFieldSystem(taskManager);

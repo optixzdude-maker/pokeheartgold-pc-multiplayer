@@ -132,6 +132,11 @@ Backspace = Select, mouse = touch screen. Gamepads use Nintendo positions
 toggle, F6 multiplayer, M mute, F12 screenshot, F9 screen layout, Esc settings, F10 lid (sleep), F11
 fullscreen; close the window to quit. Soft reset: L+R+Start+Select.
 
+### Moves from the party
+
+In the party, a Pokemon's menu has **MOVES**: it remembers any move of its level
+and below in exchange for one it knows, as often as you like and for nothing.
+
 ### One wide picture
 
 The game starts in full screen (F11) as **one picture**: the world fills the

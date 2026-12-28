@@ -1,3 +1,4 @@
+#include "move_relearner.h"
 #include "party_menu.h"
 
 #include "constants/maps.h"
@@ -1668,10 +1669,19 @@ static u8 PartyMenu_SetContextMenuItems_Field(PartyMenu *partyMenu, u8 *buf) {
                 }
             }
 #ifdef PLATFORM_PC
+            // Any time, for nothing: the moves of its level that it does not know now.
+            if (count < 8) { // more buttons there are not
+                u16 *moves = MoveRelearner_GetEligibleLevelUpMoves(pokemon, HEAP_ID_PARTY_MENU);
+                if (MoveRelearner_IsValidMove(moves)) {
+                    buf[count] = PARTY_MON_CONTEXT_MENU_MOVES;
+                    ++count;
+                }
+                Heap_Free(moves);
+            }
             // Fly and Flash start from here only: offered by everyone who does not
             // know them once their machine is in the bag.
             static const u16 anyone[] = { MOVE_FLY, MOVE_FLASH };
-            for (i = 0; i < NELEMS(anyone) && fieldMoveIndex < MAX_MON_MOVES; ++i) {
+            for (i = 0; i < NELEMS(anyone) && fieldMoveIndex < MAX_MON_MOVES && count < 8; ++i) {
                 if (!MonHasMove(pokemon, anyone[i]) && Bag_HasFieldMoveMachine(Save_Bag_Get(partyMenu->args->fieldSystem->saveData), anyone[i])) {
                     buf[count] = MoveId_GetFieldEffectId(anyone[i]);
                     ++count;

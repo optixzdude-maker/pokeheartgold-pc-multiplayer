@@ -34,6 +34,9 @@ static void PartyMonContextMenuAction_NoEntry(PartyMenu *partyMenu, int *pState)
 static void PartyMonContextMenuAction_ContestEnter(PartyMenu *partyMenu, int *pState);
 static void PartyMonContextMenuAction_Confirm(PartyMenu *partyMenu, int *pState);
 static void PartyMonContextMenuAction_Summary(PartyMenu *partyMenu, int *pState);
+#ifdef PLATFORM_PC
+static void PartyMonContextMenuAction_Moves(PartyMenu *partyMenu, int *pState);
+#endif
 static void PartyMonContextMenuAction_Set(PartyMenu *partyMenu, int *pState);
 static void PartyMenuContextMenuAction_FieldMoveCommon(PartyMenu *partyMenu, int *pState);
 static void PartyMonContextMenuAction_Cut(PartyMenu *partyMenu, int *pState);
@@ -73,7 +76,11 @@ static const PartyMenuActionWord _02101CB8[] = {
     [PARTY_MON_CONTEXT_MENU_TAKE_MAIL] = (PartyMenuActionWord)PartyMonContextMenuAction_TakeMail,
     [PARTY_MON_CONTEXT_MENU_STORE] = (PartyMenuActionWord)PartyMonContextMenuAction_Store,
     [PARTY_MON_CONTEXT_MENU_QUIT] = LIST_CANCEL,
+#ifdef PLATFORM_PC
+    [PARTY_MON_CONTEXT_MENU_MOVES] = (PartyMenuActionWord)PartyMonContextMenuAction_Moves,
+#else
     [PARTY_MON_CONTEXT_MENU_UNUSED] = LIST_CANCEL,
+#endif
     [PARTY_MON_CONTEXT_MENU_ENTER] = (PartyMenuActionWord)PartyMonContextMenuAction_Enter,
     [PARTY_MON_CONTEXT_MENU_NO_ENTRY] = (PartyMenuActionWord)PartyMonContextMenuAction_NoEntry,
     [PARTY_MON_CONTEXT_MENU_CONTEST_ENTER] = (PartyMenuActionWord)PartyMonContextMenuAction_ContestEnter,
@@ -657,6 +664,15 @@ static void PartyMonContextMenuAction_Confirm(PartyMenu *partyMenu, int *pState)
     PartyMenu_DisableMainScreenBlend_AfterYesNo();
     *pState = PARTY_MENU_STATE_BEGIN_EXIT;
 }
+
+#ifdef PLATFORM_PC
+static void PartyMonContextMenuAction_Moves(PartyMenu *partyMenu, int *pState) {
+    partyMenu->args->selectedAction = PARTY_MENU_ACTION_RETURN_MOVES;
+    PartyMenu_DeleteContextMenuAndList(partyMenu);
+    PartyMenu_DisableMainScreenBlend_AfterYesNo();
+    *pState = PARTY_MENU_STATE_BEGIN_EXIT;
+}
+#endif
 
 static void PartyMonContextMenuAction_Summary(PartyMenu *partyMenu, int *pState) {
     partyMenu->args->selectedAction = PARTY_MENU_ACTION_RETURN_1;
