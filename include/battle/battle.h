@@ -510,7 +510,7 @@ typedef struct BattleContext {
         u32 statParam;
         int hp;
         BattleMessage msg;
-    } pending[6];
+    } pending[2 * BATTLER_MAX];
     u8 fickleBeam;
     struct BattleSystem *pcSystem;
     /* Battlers 4 and 5 of a triple battle have no bits in these: a bit per battler. */

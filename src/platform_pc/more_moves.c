@@ -89,10 +89,12 @@ static int Side(BattleSystem *battleSystem, int battlerId) {
     return BattleSystem_GetFieldSide(battleSystem, battlerId);
 }
 
+/* The first one that can fight; there are two in a triple battle. */
 static int Ally(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
-    for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
-        if (i != battlerId && Side(battleSystem, i) == Side(battleSystem, battlerId)) {
-            return i;
+    int allies[2], n = BattleSystem_GetAllies(battleSystem, battlerId, allies);
+    for (int i = 0; i < n; i++) {
+        if (ctx->battleMons[allies[i]].hp != 0) {
+            return allies[i];
         }
     }
     return BATTLER_NONE;
@@ -136,6 +138,9 @@ static void LaterHp(BattleContext *ctx, int id, int battlerId, int hp) {
 }
 
 static void LaterStat(BattleContext *ctx, int battlerId, int param) {
+    if (ctx->pendingCount == NELEMS(ctx->pending)) {
+        return;
+    }
     Later(ctx, BATTLE_SUBSCRIPT_UPDATE_STAT_STAGE, battlerId, 0);
     ctx->pending[ctx->pendingCount - 1].statParam = param;
     ctx->pending[ctx->pendingCount - 1].statType = 2;
@@ -217,11 +222,14 @@ static void GiveAbility(BattleContext *ctx, int battlerId, int ability) {
 /* The first one that fainted comes back with half of its HP. Every machine has its own copy of the party: PcMore_OnMessage. */
 static int Fainted(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
     Party *party = BattleSystem_GetParty(battleSystem, battlerId);
-    int ally = Ally(battleSystem, ctx, battlerId);
+    int allies[2], n = BattleSystem_GetAllies(battleSystem, battlerId, allies);
     for (int i = 0; i < Party_GetCount(party); i++) {
         Pokemon *mon = Party_GetMonByIndex(party, i);
-        if (GetMonData(mon, MON_DATA_HP, NULL) == 0 && !GetMonData(mon, MON_DATA_IS_EGG, NULL) && i != ctx->selectedMonIndex[battlerId]
-            && !(ally != BATTLER_NONE && BattleSystem_GetParty(battleSystem, ally) == party && i == ctx->selectedMonIndex[ally])) {
+        BOOL out = i == ctx->selectedMonIndex[battlerId];
+        for (int k = 0; k < n; k++) {
+            out |= BattleSystem_IsSameParty(battleSystem, battlerId, allies[k]) && i == ctx->selectedMonIndex[allies[k]];
+        }
+        if (!out && GetMonData(mon, MON_DATA_HP, NULL) == 0 && !GetMonData(mon, MON_DATA_IS_EGG, NULL)) {
             return i;
         }
     }
@@ -397,10 +405,10 @@ BOOL PcMore_Move(BattleSystem *battleSystem, BattleContext *ctx) {
         if (KeepsAbility(mon->ability) || KeepsAbility(user->ability) || mon->ability == user->ability) {
             return FALSE;
         }
-        GiveAbility(ctx, attacker, mon->ability);
-        i = Ally(battleSystem, ctx, attacker);
-        if (i != BATTLER_NONE && ctx->battleMons[i].hp != 0 && !KeepsAbility(ctx->battleMons[i].ability)) {
-            GiveAbility(ctx, i, mon->ability);
+        for (i = 0; i < n; i++) {
+            if (i == attacker || (Side(battleSystem, i) == side && ctx->battleMons[i].hp != 0 && !KeepsAbility(ctx->battleMons[i].ability))) {
+                GiveAbility(ctx, i, mon->ability);
+            }
         }
         Say(ctx, SAY_COPIED, attacker);
         return TRUE;
@@ -467,10 +475,12 @@ BOOL PcMore_Fails(BattleSystem *battleSystem, BattleContext *ctx) {
         }
     }
     if (target != BATTLER_NONE && target != attacker) {
-        int ally = Ally(battleSystem, ctx, target);
-        for (int i = 0; i < (int)NELEMS(mental); i++) {
-            if (moveNo == mental[i]
-                && (PcAbility_Of(ctx, target) == ABILITY_AROMA_VEIL || (ally != BATTLER_NONE && ctx->battleMons[ally].hp != 0 && PcAbility_Of(ctx, ally) == ABILITY_AROMA_VEIL))) {
+        BOOL veil = PcAbility_Of(ctx, target) == ABILITY_AROMA_VEIL;
+        for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
+            veil |= Side(battleSystem, i) == Side(battleSystem, target) && ctx->battleMons[i].hp != 0 && PcAbility_Of(ctx, i) == ABILITY_AROMA_VEIL;
+        }
+        for (int i = 0; veil && i < (int)NELEMS(mental); i++) {
+            if (moveNo == mental[i]) {
                 return TRUE;
             }
         }
@@ -654,10 +664,8 @@ static int ZenForm(const BattleMon *mon) {
 
 int PcMore_Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) {
     BattleMon *mon = &ctx->battleMons[battlerId];
-    int ally = Ally(battleSystem, ctx, battlerId), i;
-    if (ally != BATTLER_NONE && ctx->battleMons[ally].hp == 0) {
-        ally = BATTLER_NONE;
-    }
+    int ally = Ally(battleSystem, ctx, battlerId), i, k, n;
+    int allies[2], foes[3];
     switch (PcAbility_Of(ctx, battlerId)) {
     case ABILITY_RKS_SYSTEM:
         mon->type1 = mon->type2 = MemoryType(mon->item);
@@ -668,11 +676,14 @@ int PcMore_Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) 
     case ABILITY_ZEN_MODE:
         return ChangeForm(battleSystem, ctx, battlerId, ZenForm(mon));
     case ABILITY_CURIOUS_MEDICINE:
-        if (ally != BATTLER_NONE) {
-            for (i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
-                ctx->battleMons[ally].statChanges[i] = 6;
+        n = BattleSystem_GetAllies(battleSystem, battlerId, allies);
+        for (k = 0; k < n; k++) {
+            if (ctx->battleMons[allies[k]].hp != 0) {
+                for (i = STAT_ATK; i < NUM_BATTLE_STATS; i++) {
+                    ctx->battleMons[allies[k]].statChanges[i] = 6;
+                }
+                LaterSay(ctx, SAY_CLEARED, allies[k]);
             }
-            LaterSay(ctx, SAY_CLEARED, ally);
         }
         break;
     case ABILITY_COSTAR:
@@ -686,6 +697,12 @@ int PcMore_Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) 
         }
         break;
     case ABILITY_COMMANDER:
+        n = BattleSystem_GetAllies(battleSystem, battlerId, allies);
+        for (k = 0; k < n; k++) {
+            if (ctx->battleMons[allies[k]].hp != 0 && ctx->battleMons[allies[k]].species == SPECIES_DONDOZO) {
+                ally = allies[k];
+            }
+        }
         if (ally != BATTLER_NONE && ctx->battleMons[ally].species == SPECIES_DONDOZO && !ctx->later[battlerId].commanded) {
             ctx->later[battlerId].commanded = TRUE;
             for (i = STAT_ATK; i <= STAT_SPDEF; i++) {
@@ -696,7 +713,12 @@ int PcMore_Entry(BattleSystem *battleSystem, BattleContext *ctx, int battlerId) 
         break;
     case ABILITY_IMPOSTER:
         i = (battlerId + 1) & 1;
-        if (ctx->battleMons[i].hp == 0 && i + 2 < BattleSystem_GetMaxBattlers(battleSystem)) {
+        if (BattleSystem_IsTriple(battleSystem)) { /* the nearest */
+            n = BattleSystem_GetFoes(battleSystem, battlerId, foes);
+            for (i = foes[0], k = 1; k < n && ctx->battleMons[i].hp == 0; k++) {
+                i = foes[k];
+            }
+        } else if (ctx->battleMons[i].hp == 0 && i + 2 < BattleSystem_GetMaxBattlers(battleSystem)) {
             i += 2;
         }
         if (ctx->battleMons[i].hp != 0 && !(ctx->battleMons[i].status2 & (STATUS2_TRANSFORM | STATUS2_SUBSTITUTE)) && !(mon->status2 & STATUS2_TRANSFORM)) {
@@ -867,7 +889,7 @@ static int Punish(BattleContext *ctx) {
 static void Watch(BattleSystem *battleSystem, BattleContext *ctx) {
     for (int i = 0; i < BattleSystem_GetMaxBattlers(battleSystem); i++) {
         BattleMon *mon = &ctx->battleMons[i];
-        int ability = PcAbility_Of(ctx, i), ally = Ally(battleSystem, ctx, i);
+        int ability = PcAbility_Of(ctx, i), allies[2], n = BattleSystem_GetAllies(battleSystem, i, allies);
         if (mon->hp == 0) {
             continue;
         }
@@ -877,23 +899,24 @@ static void Watch(BattleSystem *battleSystem, BattleContext *ctx) {
                 LaterHp(ctx, SAY_CHEEKS, i, DamageDivide(mon->maxHp, 3));
             }
         }
-        if (ally == BATTLER_NONE) {
-            continue;
-        }
-        if ((ability == ABILITY_RECEIVER || ability == ABILITY_POWER_OF_ALCHEMY) && ctx->battleMons[ally].hp == 0 && ctx->battleMons[ally].species != 0
-            && !KeepsAbility(ctx->battleMons[ally].ability)) {
-            GiveAbility(ctx, i, ctx->battleMons[ally].ability);
-            LaterSay(ctx, SAY_COPIED, i);
-        }
-        if (ability == ABILITY_SYMBIOSIS && mon->item != 0 && ctx->battleMons[ally].hp != 0 && ctx->battleMons[ally].item == 0 && ctx->battleMons[ally].moveEffectData.knockOffFlag
-            && CanStealHeldItem(battleSystem, ctx, i)) {
-            ctx->battleMons[ally].item = mon->item;
-            mon->item = 0;
-            LaterSay(ctx, SAY_SHARED, i);
-            ctx->pending[ctx->pendingCount - 1].msg.tag = TAG_NICKNAME_ITEM;
-            ctx->pending[ctx->pendingCount - 1].msg.param[1] = ctx->battleMons[ally].item;
-            BattleController_EmitBattleMonToPartyMonCopy(battleSystem, ctx, i);
-            BattleController_EmitBattleMonToPartyMonCopy(battleSystem, ctx, ally);
+        for (int k = 0; k < n; k++) {
+            BattleMon *ally = &ctx->battleMons[allies[k]];
+            if ((ability == ABILITY_RECEIVER || ability == ABILITY_POWER_OF_ALCHEMY) && ally->hp == 0 && ally->species != 0 && !KeepsAbility(ally->ability)) {
+                GiveAbility(ctx, i, ally->ability);
+                LaterSay(ctx, SAY_COPIED, i);
+                break;
+            }
+            if (ability == ABILITY_SYMBIOSIS && mon->item != 0 && ally->hp != 0 && ally->item == 0 && ally->moveEffectData.knockOffFlag && CanStealHeldItem(battleSystem, ctx, i)) {
+                ally->item = mon->item;
+                mon->item = 0;
+                Say(ctx, SAY_SHARED, i);
+                ctx->buffMsg.tag = TAG_NICKNAME_ITEM;
+                ctx->buffMsg.param[1] = ally->item;
+                Later(ctx, SUBSCRIPT_SAY, i, 0);
+                BattleController_EmitBattleMonToPartyMonCopy(battleSystem, ctx, i);
+                BattleController_EmitBattleMonToPartyMonCopy(battleSystem, ctx, allies[k]);
+                break;
+            }
         }
     }
 }
@@ -971,7 +994,12 @@ BOOL PcMore_TurnEnd(BattleSystem *battleSystem, BattleContext *ctx) {
     }
     if ((ctx->wonderRoom && --ctx->wonderRoom == 0) | (ctx->magicRoom && --ctx->magicRoom == 0)) {
         LaterSay(ctx, SAY_ROOM_END, BATTLER_NONE);
-        ctx->pending[ctx->pendingCount - 1].battlerTemp = ctx->battleMons[0].hp != 0 ? 0 : 1;
+        /* one that is there: PcMore_Pending leaves out what is about a fainted one */
+        int there = 0;
+        while (there < n - 1 && ctx->battleMons[there].hp == 0) {
+            there++;
+        }
+        ctx->pending[ctx->pendingCount - 1].battlerTemp = there;
     }
     return FALSE;
 }
