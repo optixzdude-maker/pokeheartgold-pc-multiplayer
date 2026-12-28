@@ -6,6 +6,7 @@
 
 #include "battle/battle_anim_emitter.h"
 #include "battle/battle_anim_internal.h"
+#include "battle/battle_system.h"
 #include "library/spl_emitter.h"
 
 #include "assert.h"
@@ -59,7 +60,7 @@ typedef struct BattleAnimShakeTargetsWork {
     s16 interval;
     s16 count;
     u32 flags;
-    BattleAnimTarget targets[4];
+    BattleAnimTarget targets[BATTLER_MAX];
     BattleAnimShake shake;
 } BattleAnimShakeTargetsWork;
 
@@ -556,7 +557,7 @@ void BattleAnimFunc_ShakeTargets(BattleAnimSystem *system) {
     work->count = BattleAnimSystem_GetArg(system, 3);
     work->flags = BattleAnimSystem_GetArg(system, 4);
     if ((work->flags & BATTLE_ANIM_TARGET_PICS) == BATTLE_ANIM_TARGET_PICS) {
-        BattleAnimUtil_CollectPicsByFlags(system, work->flags, work->targets, &work->targetCount);
+        BattleAnimUtil_CollectAllPicsByFlags(system, work->flags, work->targets, &work->targetCount);
     } else if ((work->flags & BATTLE_ANIM_TARGET_SPRITES) == BATTLE_ANIM_TARGET_SPRITES) {
         BattleAnimUtil_CollectSpritesByFlags(system, work->flags, work->targets, &work->targetCount);
     }
@@ -1126,12 +1127,64 @@ static void BattleAnimTask_BattlerPaletteFade(SysTask *task, void *data) {
     }
 }
 
+#ifdef PLATFORM_PC
+// Triple battles, roles 0x800 | ..: a move that touches everybody names the two places of each side. The second one
+// stands for the third Pokemon as well.
+static int BattleAnimTriple_GetSideSlots(BattleAnimSystem *system, int role, int battlers[2]) {
+    int enemy = (role & (BATTLE_ANIM_ROLE_DEFENDER | BATTLE_ANIM_ROLE_DEFENDER_PARTNER)) != 0;
+    int first = BattleAnimTriple_GetSlotBattler(system, enemy, 0);
+    int second = BattleAnimTriple_GetSlotBattler(system, enemy, 1);
+    int count = 1;
+
+    if (role & (BATTLE_ANIM_ROLE_ATTACKER | BATTLE_ANIM_ROLE_DEFENDER)) {
+        battlers[0] = first;
+        return count;
+    }
+    battlers[0] = second;
+    for (int i = 0; i < BATTLER_MAX && count < 2; i++) {
+        int type = BattleAnimSystem_GetBattlerType(system, i);
+        if (i != first && i != second && type < BATTLER_TYPE_MAX && (type & BATTLER_TYPE_IS_ENEMY) == enemy) {
+            battlers[count++] = i;
+        }
+    }
+    return count;
+}
+#endif
+
+static void BattleAnimFunc_StartPaletteFade(BattleAnimSystem *system, BattleAnimBattlerPaletteFadeWork *work) {
+    if (work->pokepic == NULL) {
+        Heap_Free(work);
+        return;
+    }
+    work->framesPer = BattleAnimSystem_GetArg(system, 1);
+    work->count = BattleAnimSystem_GetArg(system, 2);
+    work->color = BattleAnimSystem_GetArg(system, 3);
+    work->strength = BattleAnimSystem_GetArg(system, 4);
+    work->delay = BattleAnimSystem_GetArg(system, 5);
+    BattleAnimSystem_CreateTaskDefaultPriority(work->system, BattleAnimTask_BattlerPaletteFade, work);
+}
+
 void BattleAnimFunc_BattlerPaletteFade(BattleAnimSystem *system) {
     BattleAnimBattlerPaletteFadeWork *work = BattleAnimUtil_AllocWork(system, sizeof(BattleAnimBattlerPaletteFadeWork));
     work->system = system;
     work->pokepic = NULL;
     int role = BattleAnimSystem_GetArg(system, 0);
     int i, battler;
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && role & 0x800) {
+        int battlers[2];
+        int number = BattleAnimTriple_GetSideSlots(system, role, battlers);
+        for (i = 0; i < number; i++) {
+            if (i > 0) {
+                work = BattleAnimUtil_AllocWork(system, sizeof(BattleAnimBattlerPaletteFadeWork));
+                work->system = system;
+            }
+            work->pokepic = BattleAnimSystem_GetBattlerPokepic(system, battlers[i]);
+            BattleAnimFunc_StartPaletteFade(system, work);
+        }
+        return;
+    }
+#endif
     switch (role) {
     case BATTLE_ANIM_ROLE_ATTACKER:
         work->pokepic = BattleAnimSystem_GetBattlerPokepic(work->system, BattleAnimSystem_GetAttacker(system));
@@ -1207,16 +1260,7 @@ void BattleAnimFunc_BattlerPaletteFade(BattleAnimSystem *system) {
         GF_ASSERT(FALSE);
         break;
     }
-    if (work->pokepic == NULL) {
-        Heap_Free(work);
-        return;
-    }
-    work->framesPer = BattleAnimSystem_GetArg(system, 1);
-    work->count = BattleAnimSystem_GetArg(system, 2);
-    work->color = BattleAnimSystem_GetArg(system, 3);
-    work->strength = BattleAnimSystem_GetArg(system, 4);
-    work->delay = BattleAnimSystem_GetArg(system, 5);
-    BattleAnimSystem_CreateTaskDefaultPriority(work->system, BattleAnimTask_BattlerPaletteFade, work);
+    BattleAnimFunc_StartPaletteFade(system, work);
 }
 
 enum {
@@ -1369,13 +1413,49 @@ static void BattleAnimTask_StretchBattler(SysTask *task, void *data) {
     }
 }
 
+static void BattleAnimFunc_StartStretch(BattleAnimSystem *system, BattleAnimStretchBattlerWork *work) {
+    if (work->pokepic == NULL) {
+        Heap_Free(work);
+        return;
+    }
+    work->y = Pokepic_GetAttr(work->pokepic, POKEPIC_Y);
+    work->height = Pokepic_GetAttr(work->pokepic, POKEPIC_SHADOW_H);
+    work->height += 16;
+    work->startX = BattleAnimSystem_GetArg(system, 1);
+    work->endX = BattleAnimSystem_GetArg(system, 2);
+    work->startY = BattleAnimSystem_GetArg(system, 3);
+    work->endY = BattleAnimSystem_GetArg(system, 4);
+    work->divisor = BattleAnimSystem_GetArg(system, 5);
+    work->count = BattleAnimSystem_GetArg(system, 6);
+    work->durations = BattleAnimSystem_GetArg(system, 7);
+    work->count = (u16)BattleAnimSystem_GetArg(system, 6);
+    work->holdFrames = (int)BattleAnimSystem_GetArg(system, 6) >> 16;
+    BattleAnim_CreateTaskAndRun(work->system, BattleAnimTask_StretchBattler, work);
+}
+
 void BattleAnimFunc_StretchBattler(BattleAnimSystem *system) {
-    BattleAnimTarget targets[4];
+    BattleAnimTarget targets[BATTLER_MAX];
     int count;
     BattleAnimStretchBattlerWork *work = BattleAnimUtil_AllocWork(system, sizeof(BattleAnimStretchBattlerWork));
     int i, battler;
+    int role = BattleAnimSystem_GetArg(system, 0);
     work->system = system;
-    switch ((int)BattleAnimSystem_GetArg(system, 0)) {
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && role & 0x800) {
+        int battlers[2];
+        int number = BattleAnimTriple_GetSideSlots(system, role, battlers);
+        for (i = 0; i < number; i++) {
+            if (i > 0) {
+                work = BattleAnimUtil_AllocWork(system, sizeof(BattleAnimStretchBattlerWork));
+                work->system = system;
+            }
+            work->pokepic = BattleAnimSystem_GetBattlerPokepic(system, battlers[i]);
+            BattleAnimFunc_StartStretch(system, work);
+        }
+        return;
+    }
+#endif
+    switch (role) {
     case BATTLE_ANIM_TARGET_PICS | BATTLE_ANIM_ROLE_ATTACKER:
     case BATTLE_ANIM_TARGET_PICS | BATTLE_ANIM_ROLE_ATTACKER_PARTNER:
         work->height = BattleAnimSystem_GetBattlerHeight(work->system, BattleAnimSystem_GetAttacker(work->system));
@@ -1443,23 +1523,7 @@ void BattleAnimFunc_StretchBattler(BattleAnimSystem *system) {
         work->pokepic = BattleAnimSystem_GetBattlerPokepic(work->system, battler);
         break;
     }
-    if (work->pokepic == NULL) {
-        Heap_Free(work);
-        return;
-    }
-    work->y = Pokepic_GetAttr(work->pokepic, POKEPIC_Y);
-    work->height = Pokepic_GetAttr(work->pokepic, POKEPIC_SHADOW_H);
-    work->height += 16;
-    work->startX = BattleAnimSystem_GetArg(system, 1);
-    work->endX = BattleAnimSystem_GetArg(system, 2);
-    work->startY = BattleAnimSystem_GetArg(system, 3);
-    work->endY = BattleAnimSystem_GetArg(system, 4);
-    work->divisor = BattleAnimSystem_GetArg(system, 5);
-    work->count = BattleAnimSystem_GetArg(system, 6);
-    work->durations = BattleAnimSystem_GetArg(system, 7);
-    work->count = (u16)BattleAnimSystem_GetArg(system, 6);
-    work->holdFrames = (int)BattleAnimSystem_GetArg(system, 6) >> 16;
-    BattleAnim_CreateTaskAndRun(work->system, BattleAnimTask_StretchBattler, work);
+    BattleAnimFunc_StartStretch(system, work);
 }
 
 static void BattleAnimTask_BlendBattlerSprites(SysTask *task, void *data) {

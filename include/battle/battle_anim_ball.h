@@ -69,6 +69,9 @@ struct BallThrow { // TODO: Give a better name.
     struct BattleAnimPaletteBlend *paletteFlash;
     struct BattleAnimBattlerSprites *battlerSprites;
     int startDelay;
+#ifdef PLATFORM_PC
+    int thirdPlace; // battler type of the third place of a side, else 0
+#endif
 }; // Size: 0xe0
 
 typedef BOOL (*BallThrowFunc)(BallThrow *data);
@@ -136,6 +139,13 @@ extern const BattleAnimEmitterCounts gBattleAnimEmitterCounts;
 extern const s16 gBattlerSlideInTargetX[][2];
 // Pokemon/trainer positions (x, y, z) by battler type: [0] on the field, [1] off screen where a slide-in starts.
 extern const s16 gBattlerPokepicPositions[2][6][3];
+
+#ifdef PLATFORM_PC
+// BallThrowParams.kind of the third places of a triple battle, after the 18 kinds of the game
+#define BALL_THROW_KIND_THIRD_PLAYER        18 // sent out by the player, as 6, 7 and 8
+#define BALL_THROW_KIND_THIRD_ENEMY         19 // opens in its place, as 1, 3 and 5
+#define BALL_THROW_KIND_THIRD_PLAYER_RECALL 20 // opens in its place, as 0, 2 and 4
+#endif
 
 BallSealEffect *BallSealEffect_New(enum HeapID heapId, const BallSealEffectTemplate *template);
 void BallSealEffect_LoadResources(BallSealEffect *effect);

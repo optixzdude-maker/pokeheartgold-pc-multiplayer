@@ -311,8 +311,8 @@ void BattleAnimFunc_DropSpriteStepwise(BattleAnimSystem *system) {
     attacker = BattleAnimSystem_GetAttacker(system);
     defender = BattleAnimSystem_GetDefender(system);
     if (work->drawPriority != 0xFF) {
-        attacker = BattleAnimUtil_GetBattlerType(system, attacker);
-        defender = BattleAnimUtil_GetBattlerType(system, defender);
+        attacker = BattleAnimUtil_GetTypeBesidePartner(system, attacker);
+        defender = BattleAnimUtil_GetTypeBesidePartner(system, defender);
         switch (mode) {
         case 0:
             switch (attacker) {
@@ -393,7 +393,7 @@ static void BattleAnimTask_AnimateSprites(SysTask *task, void *data) {
         return;
     }
     work->timer--;
-    for (i = 0; i < BATTLER_MAX; i++) {
+    for (i = 0; i < (int)NELEMS(work->sprites); i++) {
         if (work->sprites[i] != NULL) {
             ManagedSprite_TickFrame(work->sprites[i]);
         }
@@ -413,7 +413,7 @@ void BattleAnimFunc_AnimateSprites(BattleAnimSystem *system) {
         work->timer = BattleAnimSystem_GetArg(system, 0);
     }
     drawPriorities = gBattleAnimSpriteDrawPriorities;
-    for (i = 0; i < BATTLER_MAX; i++) {
+    for (i = 0; i < (int)NELEMS(work->sprites); i++) {
         work->sprites[i] = BattleAnimSystem_GetBattlerSprite(work->common.system, i);
         if (work->sprites[i] != NULL) {
             ManagedSprite_SetDrawPriorityInt(work->sprites[i], drawPriorities[i]);
@@ -846,7 +846,7 @@ void BattleAnimFunc_AttackerAfterimages(BattleAnimSystem *system) {
     paletteMember = BattleAnimSystem_GetBattlerPaletteId(work->system, BattleAnimSystem_GetAttacker(work->system));
     priority = BattleAnimSystem_GetBasePriority(work->system);
     narcId = (NarcId)BattleAnimSystem_GetBattlerNarcId(work->system, BattleAnimSystem_GetAttacker(work->system));
-    for (i = 0; i < BATTLER_MAX; i++) {
+    for (i = 0; i < (int)NELEMS(work->sprites); i++) {
         work->sprites[i] = BattleAnimSystem_GetBattlerSprite(work->system, i);
         ManagedSprite_SetOamMode(work->sprites[i], GX_OAM_MODE_XLU);
     }
@@ -1128,7 +1128,7 @@ typedef struct BattleAnimShakeBattlefieldFlashingWork {
     BgConfig *bgConfig;
     BattleAnimSystem *system;
     SpriteManager *spriteManager;
-    BattleAnimShakeTarget targets[4];
+    BattleAnimShakeTarget targets[BATTLER_MAX];
     u8 unk_64[0x50];
     BattleAnimShake shake;
 } BattleAnimShakeBattlefieldFlashingWork;
@@ -1166,8 +1166,8 @@ typedef struct BattleAnimRockOrShakeAttackerWork {
 typedef struct BattleAnimShakeBattlefieldByPowerWork {
     BattleAnimCommonWork common;
     u8 unk_1C[0xC];
-    s16 positions[4][2];
-    Pokepic *pokepics[4];
+    s16 positions[BATTLER_MAX][2];
+    Pokepic *pokepics[BATTLER_MAX];
     int amplitude;
     BattleAnimShake shake;
 } BattleAnimShakeBattlefieldByPowerWork;
@@ -1571,7 +1571,7 @@ static void BattleAnimTask_ShakeBattlefieldFlashing(SysTask *task, void *data) {
                 PaletteData_BlendPalettes(BattleAnimSystem_GetPaletteData(work->system), PLTTBUF_MAIN_BG, 0xFF, 0, 0);
             }
         }
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < BATTLER_MAX; i++) {
             if (work->targets[i].pokepic) {
                 Pokepic_SetAttr(work->targets[i].pokepic, POKEPIC_X, work->shake.x + work->targets[i].x);
             }
@@ -1600,7 +1600,7 @@ void BattleAnimFunc_ShakeBattlefieldFlashing(BattleAnimSystem *system) {
     } else {
         flags = 0xA;
     }
-    BattleAnimUtil_CollectPicsByFlags(system, flags, (BattleAnimTarget *)work->targets, &work->targetCount);
+    BattleAnimUtil_CollectAllPicsByFlags(system, flags, (BattleAnimTarget *)work->targets, &work->targetCount);
     for (i = 0; i < work->targetCount; i++) {
         work->targets[i].x = Pokepic_GetAttr(work->targets[i].pokepic, POKEPIC_X);
         work->targets[i].y = Pokepic_GetAttr(work->targets[i].pokepic, POKEPIC_Y);
@@ -1887,6 +1887,7 @@ static void BattleAnimTask_ThrowSpriteArc(SysTask *task, void *data) {
 
 void BattleAnimSpriteFunc_ThrowSpriteArc(BattleAnimSystem *system, SpriteSystem *spriteSystem, SpriteManager *spriteManager, ManagedSprite *sprite) {
     int sign;
+    int attackerType, defenderType;
     BattleAnimThrowSpriteArcWork *work;
 
     work = BattleAnimUtil_AllocWork(system, sizeof(BattleAnimThrowSpriteArcWork));
@@ -1903,10 +1904,11 @@ void BattleAnimSpriteFunc_ThrowSpriteArc(BattleAnimSystem *system, SpriteSystem 
     BattleAnimUtil_GetPicPosition(work->attacker.pokepic, work->attacker.pos);
     BattleAnimUtil_GetPicPosition(work->defender.pokepic, work->defender.pos);
     BattleAnimUtil_InitLinearSinMotion(&work->path, &work->arc, work->attacker.pos[0], work->defender.pos[0] + work->offsetX * sign, work->attacker.pos[1], work->defender.pos[1] + work->offsetY * sign, work->duration, work->height << FX32_SHIFT);
-    if (BattleAnimSystem_GetBattlerType(system, BattleAnimSystem_GetAttacker(system)) == BATTLER_TYPE_PLAYER_SIDE_SLOT_2 && BattleAnimSystem_GetBattlerType(system, BattleAnimSystem_GetDefender(system)) == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+    BattleAnimUtil_GetPairTypes(system, BattleAnimSystem_GetAttacker(system), BattleAnimSystem_GetDefender(system), &attackerType, &defenderType);
+    if (attackerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_2 && defenderType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
         sign *= -1;
     }
-    if (BattleAnimSystem_GetBattlerType(system, BattleAnimSystem_GetAttacker(system)) == BATTLER_TYPE_ENEMY_SIDE_SLOT_2 && BattleAnimSystem_GetBattlerType(system, BattleAnimSystem_GetDefender(system)) == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
+    if (attackerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_2 && defenderType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1) {
         sign *= -1;
     }
     if (sign > 0) {
@@ -3195,7 +3197,7 @@ void BattleAnimFunc_ShrinkSpriteOnDefender(BattleAnimSystem *system) {
     ManagedSprite_SetPriority(work->sprite, BattleAnimSystem_GetBasePriority(system));
     ManagedSprite_SetPriority(work->sprite2, BattleAnimSystem_GetBasePriority(system));
     ManagedSprite_SetPriority(work->sprite3, BattleAnimSystem_GetBasePriority(system));
-    battlerType = BattleAnimSystem_GetBattlerType(work->common.system, BattleAnimSystem_GetDefender(work->common.system));
+    battlerType = BattleAnimUtil_GetTypeBesidePartner(work->common.system, BattleAnimSystem_GetDefender(work->common.system));
     if (battlerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1 || battlerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
         ManagedSprite_SetDrawPriority(work->sprite, 30);
         ManagedSprite_SetDrawPriority(work->sprite2, 50);
@@ -3787,7 +3789,7 @@ void BattleAnimFunc_WipeOutDefender(BattleAnimSystem *system) {
     BattleAnimUtil_InitCommonWork(system, &work->common);
     work->pokepic = BattleAnimSystem_GetBattlerPokepic(system, BattleAnimSystem_GetDefender(system));
     work->count = 0;
-    battlerType = BattleAnimUtil_GetBattlerType(system, BattleAnimSystem_GetDefender(system));
+    battlerType = BattleAnimUtil_GetTypeBesidePartner(system, BattleAnimSystem_GetDefender(system));
     switch (battlerType) {
     case BATTLER_TYPE_ENEMY_SIDE_SLOT_1:
     case BATTLER_TYPE_PLAYER_SIDE_SLOT_2:
