@@ -4570,7 +4570,7 @@ static int BattleInput_CursorMove_TargetMenu(BattleInput *battleInput, int justE
             if (cursor->menuY > 0) {
                 return CURSOR_INPUT_TARGET_CANCEL;
             } else {
-                for (battler = BATTLER_PLAYER; battler < BATTLER_MAX; battler++) {
+                for (battler = BATTLER_PLAYER; battler < BATTLERS_IN_DOUBLES; battler++) {
                     if (moveRange[battler] == 1) {
                         return CURSOR_INPUT_TARGET_PLAYER_LEFT + battler;
                     }
