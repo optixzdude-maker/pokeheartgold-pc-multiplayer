@@ -200,6 +200,18 @@ NNSG2dImagePaletteProxy *ObjPlttTransfer_GetPlttProxyByID_UpdateRefProxyExtFlag(
     return &task->plttProxy;
 }
 
+#ifdef PLATFORM_PC
+int ObjPlttTransfer_CountFreeMain(void) {
+    int count = 0;
+    for (int i = 0; i < 16; i++) {
+        if (!(sObjPlttTransferTasksManager->blocksMain & (1 << i))) {
+            count++;
+        }
+    }
+    return count;
+}
+#endif
+
 u32 ObjPlttTransfer_GetPaletteVramOffset(NNSG2dImagePaletteProxy *proxy, NNS_G2D_VRAM_TYPE vramType) {
     u32 plttSize;
 

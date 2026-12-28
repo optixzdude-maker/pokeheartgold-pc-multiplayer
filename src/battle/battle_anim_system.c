@@ -3484,8 +3484,11 @@ BattleAnimBattlerSprites *BattleAnimBattlerSprites_New(BattleSystem *battleSyste
 #ifdef PLATFORM_PC
     if (PcTriple_On()) {
         BattleAnimTriple_DropOldPics(sprites->pokepics);
-        for (i = 0; battler == 0xFF && i < BATTLER_MAX; i++) { // room is short: no copies of who can't be seen
-            if (sprites->pokepics[i] != NULL && Pokepic_GetAttr(sprites->pokepics[i], POKEPIC_VANISHED) == TRUE) {
+        // Palettes are short with six Pokemon, three trainers and their balls: no copies of who can't be seen, and
+        // rather one copy less than none left for the rest.
+        int room = ObjPlttTransfer_CountFreeMain() - 1;
+        for (i = 0; battler == 0xFF && i < BATTLER_MAX; i++) {
+            if (sprites->pokepics[i] != NULL && (Pokepic_GetAttr(sprites->pokepics[i], POKEPIC_VANISHED) == TRUE || --room < 0)) {
                 sprites->pokepics[i] = NULL;
             }
         }
