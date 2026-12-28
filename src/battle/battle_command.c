@@ -1348,7 +1348,7 @@ BOOL BtlCmd_CalcExpGain(BattleSystem *battleSystem, BattleContext *ctx) {
         for (int i = 0; i < Party_GetCount(BattleSystem_GetParty(battleSystem, 0)); i++) {
             mon = BattleSystem_GetPartyMon(battleSystem, 0, i);
             if (GetMonData(mon, MON_DATA_SPECIES, 0) && GetMonData(mon, MON_DATA_HP, 0)) {
-                if (ctx->expEarnFlags[(ctx->battlerIdFainted >> 1) & 1] & MaskOfFlagNo(i)) {
+                if (ctx->expEarnFlags[ctx->battlerIdFainted >> 1] & MaskOfFlagNo(i)) {
                     expMonsCnt++;
                 }
                 itemNo = GetMonData(mon, MON_DATA_HELD_ITEM, 0);
@@ -1423,7 +1423,7 @@ BOOL BtlCmd_StartGetExpTask(BattleSystem *battleSystem, BattleContext *ctx) {
     ctx->getterWork->tempData[DATA_GET_EXP_PARTY_SLOT] = 0;
 #ifdef PLATFORM_PC
     if (pc_exp_all()) {
-        ctx->getterWork->tempData[DATA_GET_EXP_PARTY_SLOT] = EXP_ALL | (ctx->expEarnFlags[(ctx->battlerIdFainted >> 1) & 1] & 0x3F) << EXP_ALL_FOUGHT_SHIFT;
+        ctx->getterWork->tempData[DATA_GET_EXP_PARTY_SLOT] = EXP_ALL | (ctx->expEarnFlags[ctx->battlerIdFainted >> 1] & 0x3F) << EXP_ALL_FOUGHT_SHIFT;
     }
 #endif
 
@@ -6329,7 +6329,7 @@ static void Task_GetExp(SysTask *task, void *inData) {
 
     msgLoader = BattleSystem_GetMessageLoader(data->battleSystem);
     battleType = BattleSystem_GetBattleType(data->battleSystem);
-    side = (data->ctx->battlerIdFainted >> 1) & 1; // Get side of fainted mon (left or right)
+    side = data->ctx->battlerIdFainted >> 1; // the place of the fainted mon on its side
     expBattler = 0;
 
     // Figure out which mon we're working on
