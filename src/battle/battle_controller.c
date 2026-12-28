@@ -127,6 +127,11 @@ void BattleController_ProcessQueue(BattleSystem *battleSystem, enum BattleContro
 void BattleController_EmitPacket(BattleSystem *battleSystem, enum BattleControllerPacketKind direction, int battlerId, const void *data, u8 size) {
     int i;
 
+#ifdef PLATFORM_PC
+    if (direction == BATTLE_PACKET_COMMAND && BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) {
+        return; // nobody there to show
+    }
+#endif
     if ((battleSystem->battleType & BATTLE_TYPE_LINK) && !(battleSystem->battleSpecial & BATTLE_SPECIAL_RECORDING)) {
         if (direction == BATTLE_PACKET_COMMAND) {
             for (i = 0; i < Comm_CountConnected(); i++) {
@@ -151,6 +156,11 @@ void BattleController_EmitPlayEncounterAnimation(BattleSystem *battleSystem, BOO
 }
 
 void BattleController_EmitPokemonEncounter(BattleSystem *battleSystem, int battlerId) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) {
+        return;
+    }
+#endif
     BattleControllerPacketPokemonEncounter packet;
     int i;
 
@@ -182,6 +192,11 @@ void BattleController_EmitPokemonEncounter(BattleSystem *battleSystem, int battl
 }
 
 void BattleController_EmitPokemonSlideIn(BattleSystem *battleSystem, int battlerId) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) {
+        return;
+    }
+#endif
     BattleControllerPacketPokemonSendOut packet;
     int i;
 
@@ -217,6 +232,11 @@ void BattleController_EmitPokemonSlideIn(BattleSystem *battleSystem, int battler
 }
 
 void BattleController_EmitPokemonSendOut(BattleSystem *battleSystem, int battlerId, int ball, int breakOut) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) {
+        return;
+    }
+#endif
     BattleControllerPacketPokemonSendOut packet;
 
     packet.command = OPPONENT_COMMAND_POKEMON_SEND_OUT;
@@ -396,6 +416,11 @@ void BattleController_EmitTrainerSlideIn(BattleSystem *battleSystem, int battler
 }
 
 void BattleController_EmitHealthbarSlideIn(BattleSystem *battleSystem, BattleContext *ctx, int battlerId, u32 delay) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) {
+        return;
+    }
+#endif
     BattleControllerPacketHealthbarSlideIn packet;
     Pokemon *mon = BattleSystem_GetPartyMon(battleSystem, battlerId, ctx->selectedMonIndex[battlerId]);
     int species = GetMonData(mon, MON_DATA_SPECIES, NULL);
@@ -488,7 +513,7 @@ void BattleController_EmitSelectCommand(BattleSystem *battleSystem, BattleContex
         }
     }
 
-    if (((battleType & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI))
+    if (((battleType & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI) && !BattleSystem_SharesParty(battleSystem, BattleSystem_GetOpponentBattler(battleSystem, battlerId, 2)))
         || (battleType & BATTLE_TYPE_TAG)
         || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI)
         || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI | BATTLE_TYPE_FRONTIER)) {
@@ -1417,7 +1442,7 @@ static void BattleController_InitBallGaugePacket(BattleSystem *battleSystem, Bat
     MI_CpuClearFast(packet, sizeof(BattleControllerPacketBallGauge));
     battleType = BattleSystem_GetBattleType(battleSystem);
     packet->command = command;
-    if ((battleType & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)
+    if (((battleType & (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI)) == (BATTLE_TYPE_LINK | BATTLE_TYPE_MULTI) && !BattleSystem_SharesParty(battleSystem, battlerId))
         || ((battleType & BATTLE_TYPE_TAG) && BattleSystem_GetFieldSide(battleSystem, battlerId) != 0)
         || (battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI) && BattleSystem_GetFieldSide(battleSystem, battlerId) != 0)
         || battleType == (BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES | BATTLE_TYPE_MULTI | BATTLE_TYPE_AI | BATTLE_TYPE_FRONTIER)) {
@@ -1466,7 +1491,7 @@ static void BattleController_InitBallGaugePacket(BattleSystem *battleSystem, Bat
             }
         }
     } else {
-        if ((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & BATTLE_TYPE_MULTI)) {
+        if ((battleType & BATTLE_TYPE_DOUBLES) && (!(battleType & BATTLE_TYPE_MULTI) || BattleSystem_SharesParty(battleSystem, battlerId))) {
             battlerId &= 1;
         }
         party = BattleSystem_GetParty(battleSystem, battlerId);

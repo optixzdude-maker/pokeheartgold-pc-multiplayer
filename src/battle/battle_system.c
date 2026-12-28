@@ -105,6 +105,17 @@ Pokemon *BattleSystem_GetPartyMon(BattleSystem *battleSystem, int battlerId, int
     }
 }
 
+#ifdef PLATFORM_PC
+BOOL BattleSystem_SharesParty(BattleSystem *battleSystem, int battlerId) {
+    return (battleSystem->battleType & BATTLE_TYPE_DOUBLES)
+        && BattleSystem_GetParty(battleSystem, battlerId) == BattleSystem_GetParty(battleSystem, BattleSystem_GetBattlerIdPartner(battleSystem, battlerId));
+}
+
+BOOL BattleSystem_IsPlaceEmpty(BattleSystem *battleSystem, int battlerId) {
+    return (battleSystem->pcEmptyPlaces >> battlerId) & 1;
+}
+#endif
+
 PokepicManager *BattleSystem_GetPokepicManager(BattleSystem *battleSystem) {
     return battleSystem->pokepicManager;
 }
@@ -1335,6 +1346,11 @@ u32 CalcMoneyLoss(Party *party, PlayerProfile *profile) {
 }
 
 void BattleSystem_SetPokedexSeen(BattleSystem *battleSystem, int battlerId) {
+#ifdef PLATFORM_PC
+    if (BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) {
+        return;
+    }
+#endif
     u32 flag = OpponentData_GetBattlerType(battleSystem->opponentData[battlerId]);
     Pokemon *mon = BattleSystem_GetPartyMon(battleSystem, battlerId, BattleContext_Get(battleSystem, battleSystem->ctx, 2, battlerId));
 

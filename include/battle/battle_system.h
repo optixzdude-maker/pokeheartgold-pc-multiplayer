@@ -17,6 +17,14 @@ int BattleSystem_GetMaxBattlers(BattleSystem *battleSystem);
 Party *BattleSystem_GetParty(BattleSystem *battleSystem, int battlerId);
 int BattleSystem_GetPartySize(BattleSystem *battleSystem, int battlerId);
 Pokemon *BattleSystem_GetPartyMon(BattleSystem *battleSystem, int battlerId, int index);
+#ifdef PLATFORM_PC
+// TRUE if this battler and its partner come from one team, also in a multi battle: a trainer alone against two players.
+BOOL BattleSystem_SharesParty(BattleSystem *battleSystem, int battlerId);
+// TRUE if nobody has stood here since the battle began: the trainer has fewer Pokemon than places.
+BOOL BattleSystem_IsPlaceEmpty(BattleSystem *battleSystem, int battlerId);
+#else
+#define BattleSystem_SharesParty(battleSystem, battlerId) FALSE
+#endif
 PokepicManager *BattleSystem_GetPokepicManager(BattleSystem *battleSystem);
 struct BattleAnimSystem *BattleSystem_GetBattleAnimSystem(BattleSystem *battleSystem);
 SpriteSystem *BattleSystem_GetSpriteSystem(BattleSystem *battleSystem);

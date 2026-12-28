@@ -61,6 +61,13 @@ BOOL PcTrainers_IsBoss(int trainerClass) {
     return FALSE;
 }
 
+/* What the rival took from Professor Elm: his to the end, whatever a list or chance says. In the first battle, before
+ * he has a name, he is a PASSERBY (trainers 495 to 497), not a RIVAL. */
+static BOOL IsRivalsStarter(Pokemon *mon, int trainerClass) {
+    int species = GetMonData(mon, MON_DATA_SPECIES, NULL);
+    return (trainerClass == TRAINERCLASS_RIVAL || trainerClass == TRAINERCLASS_PASSERBY) && species >= SPECIES_CHIKORITA && species <= SPECIES_FERALIGATR;
+}
+
 static void Replace(Pokemon *mon, u16 species, u8 form) {
     int level = GetMonData(mon, MON_DATA_LEVEL, NULL);
     u32 exp = GetMonExpBySpeciesAndLevel(species, level);
@@ -102,7 +109,7 @@ static int StoneFor(Pokemon *mon, int choice) {
 }
 
 /* FALSE: nobody chose anything for this trainer */
-static BOOL ChosenByHand(Party *party, int trainerId) {
+static BOOL ChosenByHand(Party *party, int trainerId, int trainerClass) {
     BOOL found = FALSE;
     for (unsigned i = 0; i < NELEMS(sBossMons); i++) {
         const BossMon *b = &sBossMons[i];
@@ -127,6 +134,9 @@ static BOOL ChosenByHand(Party *party, int trainerId) {
             Heap_Free(more);
         }
         mon = Party_GetMonByIndex(party, place);
+        if (IsRivalsStarter(mon, trainerClass)) {
+            continue;
+        }
         Replace(mon, b->species, 0);
         for (int k = 0; k < MAX_MON_MOVES; k++) {
             MonSetMoveInSlot(mon, b->moves[k], (u8)k);
@@ -142,14 +152,14 @@ void PcTrainers_Change(Party *party, int trainerId, int trainerClass) {
     if (pc_expansion_id() == 0 || pc_new_pokemon() == 0) {
         return;
     }
-    chosen = ChosenByHand(party, trainerId);
+    chosen = ChosenByHand(party, trainerId, trainerClass);
     count = Party_GetCount(party);
     always = count == 0 ? 0 : (int)(((u32)trainerId * 3266489917u >> 16) % (u32)count);
     for (int k = 0; k < count && !boss && !chosen && trainerId != TRAINER_LANCE; k++) {
         int i = (always + k) % count;
         Pokemon *mon = Party_GetMonByIndex(party, i);
         int form, species = GetMonData(mon, MON_DATA_SPECIES, NULL);
-        if (species > SPECIES_ARCEUS || (found && ((u32)(trainerId * 6 + i) * 2654435761u >> 16) % ONE_IN != 0)) {
+        if (species > SPECIES_ARCEUS || IsRivalsStarter(mon, trainerClass) || (found && ((u32)(trainerId * 6 + i) * 2654435761u >> 16) % ONE_IN != 0)) {
             continue;
         }
         species = pc_expansion_for_trainer(trainerId, i, GetMonData(mon, MON_DATA_LEVEL, NULL), species, &form);

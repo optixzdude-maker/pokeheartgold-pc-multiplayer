@@ -197,6 +197,17 @@ static void BattleControllerPlayer_GetBattleMon(BattleSystem *battleSystem, Batt
     int maxBattlers = BattleSystem_GetMaxBattlers(battleSystem);
 
     for (battlerId = 0; battlerId < maxBattlers; battlerId++) {
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsPlaceEmpty(battleSystem, battlerId)) { // as after its last Pokemon fainted
+            ctx->battleMons[battlerId].maxHp = 1;
+            for (int i = 0; i < 8; i++) {
+                ctx->battleMons[battlerId].statChanges[i] = 6;
+            }
+            PcMoves_ResetBattler(ctx, battlerId);
+            ctx->switchInFlag |= MaskOfFlagNo(battlerId);
+            continue;
+        }
+#endif
         BattleSystem_GetBattleMon(battleSystem, ctx, battlerId, ctx->selectedMonIndex[battlerId]);
     }
 
@@ -3550,7 +3561,7 @@ static BOOL BattleControllerPlayer_TryReplaceFaintedMons(BattleSystem *battleSys
 
     for (battlerId = 0; battlerId < maxBattlers; battlerId++) {
         ctx->showPartyFlags[battlerId] &= ~1;
-        if (((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & (BATTLE_TYPE_MULTI | BATTLE_TYPE_TAG))) || ((battleType & BATTLE_TYPE_TAG) && BattleSystem_GetFieldSide(battleSystem, battlerId) == 0)) {
+        if (((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & (BATTLE_TYPE_MULTI | BATTLE_TYPE_TAG))) || ((battleType & BATTLE_TYPE_TAG) && BattleSystem_GetFieldSide(battleSystem, battlerId) == 0) || BattleSystem_SharesParty(battleSystem, battlerId)) {
             if (ctx->battleMons[battlerId].hp != 0 || ctx->battleMons[battlerId ^ 2].hp != 0 || !(battlerId & 2)) {
                 if (ctx->battleMons[battlerId].hp == 0) {
                     int i;

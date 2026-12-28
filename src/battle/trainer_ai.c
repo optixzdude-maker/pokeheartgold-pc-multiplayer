@@ -3251,7 +3251,7 @@ static BOOL AI_OnlyIneffectiveMoves(BattleSystem *battleSystem, BattleContext *c
     }
 
     aiSlot1 = battler;
-    if ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) {
+    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
         aiSlot2 = aiSlot1;
     } else {
         aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
@@ -3514,7 +3514,7 @@ static BOOL AI_HasAbsorbAbilityInParty(BattleSystem *battleSystem, BattleContext
     }
 
     aiSlot1 = battler;
-    if ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) {
+    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
         aiSlot2 = aiSlot1;
     } else {
         aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
@@ -3578,7 +3578,7 @@ static BOOL AI_HasPartyMemberWithSuperEffectiveMove(BattleSystem *battleSystem, 
     }
 
     aiSlot1 = battler;
-    if ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) {
+    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
         aiSlot2 = aiSlot1;
     } else {
         aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
@@ -3745,7 +3745,7 @@ static BOOL TrainerAI_ShouldSwitch(BattleSystem *battleSystem, BattleContext *ct
 
     alivePartyMons = 0;
     aiSlot1 = battler;
-    if ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) {
+    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG) || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
         aiSlot2 = aiSlot1;
     } else {
         aiSlot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
@@ -3833,7 +3833,7 @@ enum BattleMenuInputCodes TrainerAI_SelectCommand(BattleSystem *battleSystem, in
             if (ctx->aiSwitchedPartySlot[battler] == PARTY_SIZE) {
                 if ((i = TrainerAI_PostKOSwitchIn(battleSystem, battler)) == PARTY_SIZE) {
                     battler1 = battler;
-                    if ((battleType & BATTLE_TYPE_TAG) || (battleType & BATTLE_TYPE_MULTI)) {
+                    if (((battleType & BATTLE_TYPE_TAG) || (battleType & BATTLE_TYPE_MULTI)) && !BattleSystem_SharesParty(battleSystem, battler)) {
                         battler2 = battler1;
                     } else {
                         battler2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);

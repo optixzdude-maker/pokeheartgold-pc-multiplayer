@@ -133,14 +133,6 @@ void pc_mp_coop_trainer_message(int trainerId, int battlerId, BOOL won, String *
     }
 }
 
-/* One trainer on two places: the Pokemon take turns, a single one is doubled. */
-static void DealParty(Party *first, Party *second) {
-    int count = Party_GetCount(first);
-    for (int i = count - 1; i >= 0 && count > 1; i--) {
-        Party_RemoveMon(i % 2 ? first : second, i);
-    }
-}
-
 static BattleSetup *NewSetup(FieldSystem *fieldSystem) {
     BattleSetup *setup = BattleSetup_New(HEAP_ID_FIELD2, COOP_BATTLE_TYPE);
     BattleSetup_InitForLinkBattle(setup, fieldSystem, sTeam);
@@ -153,11 +145,13 @@ static BattleSetup *NewSetup(FieldSystem *fieldSystem) {
     setup->trainerId[BATTLER_ENEMY] = sInfo.trainer1;
     setup->trainerId[BATTLER_ENEMY2] = pc_mp_coop_one_trainer() ? sInfo.trainer1 : sInfo.trainer2;
     EnemyTrainerSet_Init(setup, fieldSystem->saveData, HEAP_ID_FIELD2);
-    setup->battleType = COOP_BATTLE_TYPE;
-    if (pc_mp_coop_one_trainer()) {
-        DealParty(setup->party[BATTLER_ENEMY], setup->party[BATTLER_ENEMY2]);
-    }
+    setup->battleType = COOP_BATTLE_TYPE;   /* one trainer on two places: one team, see BattleSystem_InitFromSetup */
     return setup;
+}
+
+/* The last place of the enemies' side with a team of its own. */
+static int LastEnemy(void) {
+    return pc_mp_coop_one_trainer() ? BATTLER_ENEMY : BATTLER_ENEMY2;
 }
 
 static BOOL IsFighter(Pokemon *mon) {
@@ -263,16 +257,17 @@ void pc_mp_coop_battle_over(BattleSystem *battleSystem) {
         }
     }
     Save_Bag_Copy(battleSystem->bag, Save_Bag_Get(saveData));
-    for (int side = BATTLER_ENEMY; side <= BATTLER_ENEMY2; side += 2) {
+    for (int side = BATTLER_ENEMY; side <= LastEnemy(); side += 2) {
+        u8 seen = battleSystem->monsBattled[side] | (pc_mp_coop_one_trainer() ? battleSystem->monsBattled[BATTLER_ENEMY2] : 0);
         for (int i = 0; i < Party_GetCount(battleSystem->trainerParty[side]); i++) {
-            if (battleSystem->monsBattled[side] >> i & 1) {
+            if (seen >> i & 1) {
                 Pokedex_SetMonSeenFlag(Save_Pokedex_Get(saveData), Party_GetMonByIndex(battleSystem->trainerParty[side], i));
             }
         }
     }
     if (outcome == BATTLE_OUTCOME_WIN) {
         sGain.money = Prize(battleSystem, party);
-        for (int side = BATTLER_ENEMY; side <= BATTLER_ENEMY2; side += 2) {
+        for (int side = BATTLER_ENEMY; side <= LastEnemy(); side += 2) {
             for (int i = 0; i < Party_GetCount(battleSystem->trainerParty[side]); i++) {
                 GainExp(party, profile, Party_GetMonByIndex(battleSystem->trainerParty[side], i));
             }

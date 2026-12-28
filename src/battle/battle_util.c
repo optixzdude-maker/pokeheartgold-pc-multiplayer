@@ -2866,7 +2866,7 @@ BOOL CanSwitchMon(BattleSystem *battleSystem, BattleContext *ctx, int battlerId)
     party = BattleSystem_GetParty(battleSystem, battlerId);
     partySize = BattleSystem_GetPartySize(battleSystem, battlerId);
 
-    if ((battleType & BATTLE_TYPE_MULTI) || ((battleType & BATTLE_TYPE_TAG) && (BattleSystem_GetBattlerType(battleSystem, battlerId) & 1))) {
+    if (((battleType & BATTLE_TYPE_MULTI) || ((battleType & BATTLE_TYPE_TAG) && (BattleSystem_GetBattlerType(battleSystem, battlerId) & 1))) && !BattleSystem_SharesParty(battleSystem, battlerId)) {
         start = 0;
         cntMax = 1;
         monIndex1 = ctx->selectedMonIndex[battlerId];
@@ -5653,7 +5653,7 @@ void BattleSystem_MoveMonToFrontOfPartyOrder(BattleSystem *battleSystem, BattleC
     int flag;
     u32 battleType = BattleSystem_GetBattleType(battleSystem);
 
-    if (((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & (BATTLE_TYPE_MULTI | BATTLE_TYPE_TAG))) || ((battleType & BATTLE_TYPE_TAG) && !(BattleSystem_GetBattlerType(battleSystem, battlerId) & 1))) {
+    if (((battleType & BATTLE_TYPE_DOUBLES) && !(battleType & (BATTLE_TYPE_MULTI | BATTLE_TYPE_TAG))) || ((battleType & BATTLE_TYPE_TAG) && !(BattleSystem_GetBattlerType(battleSystem, battlerId) & 1)) || BattleSystem_SharesParty(battleSystem, battlerId)) {
         if (BattleSystem_GetBattlerType(battleSystem, battlerId) == 4 || BattleSystem_GetBattlerType(battleSystem, battlerId) == 5) {
             flag = 1;
         } else {
@@ -5669,6 +5669,11 @@ void BattleSystem_MoveMonToFrontOfPartyOrder(BattleSystem *battleSystem, BattleC
             break;
         }
     }
+#ifdef PLATFORM_PC
+    if (index == PARTY_SIZE) {
+        return; // an empty place
+    }
+#endif
 
     dat = ctx->partyOrder[battlerId][flag];
     ctx->partyOrder[battlerId][flag] = ctx->partyOrder[battlerId][index];

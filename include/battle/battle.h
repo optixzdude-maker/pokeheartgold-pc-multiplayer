@@ -713,6 +713,7 @@ struct BattleSystem {
     int pcCommandsRunning; // link battle: commands received and not complete yet
     int pcLostTimer;
     BOOL pcEncounterAnim; // the first animation of the battle: runs on after its command is complete
+    u8 pcEmptyPlaces; // bit per battler, see BattleSystem_IsPlaceEmpty
 #endif
 };
 

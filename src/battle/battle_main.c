@@ -477,6 +477,11 @@ void Battle_BattleExit(OverlayManager *man) {
     }
     for (i = 0; i < BATTLER_MAX; i++) {
         Party_Copy(battleSystem->trainerParty[i], setup->party[i]);
+#ifdef PLATFORM_PC
+        if (i == BATTLER_ENEMY && battleSystem->trainerParty[BATTLER_ENEMY2] == battleSystem->trainerParty[BATTLER_ENEMY]) {
+            // the same one, freed there
+        } else
+#endif
         Heap_Free(battleSystem->trainerParty[i]);
         PlayerProfile_Copy(battleSystem->playerProfile[i], setup->profile[i]);
         Heap_Free(battleSystem->playerProfile[i]);
@@ -630,6 +635,11 @@ void BattleSystem_InitTerrainsAndBalls(BattleSystem *battleSystem) {
 
     for (i = 0; i < battleSystem->maxBattlers; i++) {
         int battlerId = BattleContext_Get(battleSystem, ctx, 2, i);
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsPlaceEmpty(battleSystem, i)) {
+            continue;
+        }
+#endif
         OpponentData_CreateBallData(battleSystem, battleSystem->opponentData[i], BattleSystem_GetMonBall(battleSystem, BattleSystem_GetPartyMon(battleSystem, i, battlerId)), battlerId);
     }
 
@@ -741,16 +751,31 @@ static void BattleSystem_InitFromSetup(BattleSystem *battleSystem, BattleSetup *
                 OpponentData_SetInputTasks(battleSystem, battleSystem->opponentData[i]);
                 Party_Copy(setup->party[i], battleSystem->trainerParty[i]);
             }
+#ifdef PLATFORM_PC
+            if (pc_mp_coop_one_trainer()) { // one team for both places
+                Heap_Free(battleSystem->trainerParty[BATTLER_ENEMY2]);
+                battleSystem->trainerParty[BATTLER_ENEMY2] = battleSystem->trainerParty[BATTLER_ENEMY];
+            }
+#endif
 
             for (i = 0; i < battleSystem->maxBattlers; i++) {
                 for (slot = 0; slot < Party_GetCount(battleSystem->trainerParty[i]); slot++) {
                     mon = Party_GetMonByIndex(battleSystem->trainerParty[i], slot);
                     if (GetMonData(mon, MON_DATA_SPECIES, NULL)
                         && !GetMonData(mon, MON_DATA_IS_EGG, NULL)
+#ifdef PLATFORM_PC
+                        && !(i == BATTLER_ENEMY2 && BattleSystem_SharesParty(battleSystem, i) && slot == battleSystem->ctx->selectedMonIndex[BATTLER_ENEMY])
+#endif
                         && GetMonData(mon, MON_DATA_HP, NULL)) {
                         break;
                     }
                 }
+#ifdef PLATFORM_PC
+                if (slot == Party_GetCount(battleSystem->trainerParty[i]) && BattleSystem_SharesParty(battleSystem, i)) {
+                    battleSystem->pcEmptyPlaces |= MaskOfFlagNo(i); // a trainer with one Pokemon
+                    slot = PARTY_SIZE;
+                }
+#endif
                 BattleContext_Set(battleSystem, battleSystem->ctx, 2, i, slot);
             }
             BattleSystem_InitPartyOrder(battleSystem, battleSystem->ctx);

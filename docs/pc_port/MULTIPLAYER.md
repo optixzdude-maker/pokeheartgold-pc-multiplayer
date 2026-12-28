@@ -39,8 +39,9 @@ in the original. Pokemon that evolve by trading do.
 3. Each player chooses a team of three Pokemon (fewer if fewer can battle), in
    the order they fight. Fainted Pokemon and Eggs cannot be chosen.
 4. The battle is a double battle: one Pokemon of each player at a time, against
-   two trainers, or against one trainer who sends out two. A trainer with
-   a single Pokemon sends out a second one like it.
+   two trainers, or against one trainer who sends out two from one team: whoever
+   faints is replaced by the next one of that team, on either place. A trainer
+   with a single Pokemon fights with that one alone.
 5. Each player gets the whole prize money and the Exp. Points for their own
    team, with new levels, moves and evolutions, after the battle.
 6. An ordinary trainer then counts as beaten in **both** saves.

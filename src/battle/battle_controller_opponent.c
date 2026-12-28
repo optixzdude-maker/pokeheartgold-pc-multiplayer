@@ -1086,8 +1086,9 @@ int TrainerAI_PostKOSwitchIn(BattleSystem *battleSystem, int battler) {
 
     u8 slot1, slot2;
     slot1 = battler;
-    if ((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG)
-        || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI)) {
+    if (((BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_TAG)
+            || (BattleSystem_GetBattleType(battleSystem) & BATTLE_TYPE_MULTI))
+        && !BattleSystem_SharesParty(battleSystem, battler)) {
         slot2 = slot1;
     } else {
         slot2 = BattleSystem_GetBattlerIdPartner(battleSystem, battler);
@@ -4003,7 +4004,7 @@ static void Task_ThrowPokeball(SysTask *task, void *data) {
                 BallThrow_SetDrawFlag(work->opponentData->ballData, TRUE);
                 BallThrow_SetMode(work->opponentData->ballData, 0);
 #ifdef PLATFORM_PC
-                if (pc_mp_coop_one_trainer()) {
+                if (pc_mp_coop_one_trainer() && !BattleSystem_IsPlaceEmpty(work->battleSystem, BattleSystem_GetBattlerIdPartner(work->battleSystem, work->battlerId))) {
                     battleType = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES;
                 }
 #endif
@@ -5485,7 +5486,7 @@ static void Task_AIShowMonList(SysTask *task, void *data) {
     u32 battleType = BattleSystem_GetBattleType(work->battleSystem);
     battlerId = work->battlerId;
 
-    if ((battleType & BATTLE_TYPE_TAG) != 0 || (battleType & BATTLE_TYPE_MULTI) != 0) {
+    if (((battleType & BATTLE_TYPE_TAG) != 0 || (battleType & BATTLE_TYPE_MULTI) != 0) && !BattleSystem_SharesParty(work->battleSystem, battlerId)) {
         partner = battlerId;
     } else {
         partner = BattleSystem_GetBattlerIdPartner(work->battleSystem, battlerId);
@@ -6744,7 +6745,7 @@ static void BattleControllerOpponent_GetFirstSendOutMessage(BattleSystem *battle
         }
 #ifdef PLATFORM_PC
         if (pc_mp_coop_one_trainer()) {
-            battleType = BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES;
+            battleType = BattleSystem_IsPlaceEmpty(battleSystem, partner) ? BATTLE_TYPE_TRAINER : BATTLE_TYPE_TRAINER | BATTLE_TYPE_DOUBLES;
         }
 #endif
         if (battleType & BATTLE_TYPE_LINK) {

@@ -17,8 +17,8 @@ executable. With it:
   writes `src/platform_pc/boss_teams.inc`). An ordinary trainer has at least one
   of like strength, about half of all their Pokemon. Levels stay the same. The
   important ones, and 1 in 4 of the others, have a Mega Stone for a Pokemon of
-  level 30 or more that can use one. Kept as they were: Red, the very first
-  battle with the rival, and Lance's Dragonite in the Rocket hideout.
+  level 30 or more that can use one. Kept as they were: Red, the rival's
+  starter in all his battles (the very first one too), and Lance's Dragonite in the Rocket hideout.
 - **legendary Pokemon**: 88, each at home on one map that fits it (table below). There, 1 in 50
   encounters is the legendary one, from 8 badges (level 50) or 16 badges (level
   65) on, until it is caught.

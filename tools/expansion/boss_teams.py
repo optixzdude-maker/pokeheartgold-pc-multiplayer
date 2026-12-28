@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 
 
+STARTERS = {"SPECIES_" + s for s in ("CHIKORITA", "BAYLEEF", "MEGANIUM", "CYNDAQUIL", "QUILAVA", "TYPHLOSION",
+                                     "TOTODILE", "CROCONAW", "FERALIGATR")}
+
+
 def numbers(path, prefix):
     return {a: int(b) for a, b in re.findall(r"#define\s+(" + prefix + r"\w+)\s+\(?(\d+)\)?", Path(path).read_text())}
 
@@ -69,6 +73,8 @@ def main():
                 continue
             if trainers[t]["class"].endswith("_RED"):
                 bad("Red keeps his team")
+            if trainers[t]["class"].endswith("_RIVAL") and not more and at < len(party) and party[at]["species"] in STARTERS:
+                bad("the rival keeps his starter")
             if not more and at >= len(party):
                 bad(f"the team has only {len(party)}")
                 continue

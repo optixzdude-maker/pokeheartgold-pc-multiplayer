@@ -3276,7 +3276,7 @@ BOOL BtlCmd_TryWhirlwind(BattleSystem *battleSystem, BattleContext *ctx) {
         party = BattleSystem_GetParty(battleSystem, ctx->battlerIdTarget);
         partySize = BattleSystem_GetPartySize(battleSystem, ctx->battlerIdTarget);
 
-        if (battleType & BATTLE_TYPE_MULTI || battleType & BATTLE_TYPE_TAG && BattleSystem_GetFieldSide(battleSystem, ctx->battlerIdTarget)) {
+        if ((battleType & BATTLE_TYPE_MULTI || battleType & BATTLE_TYPE_TAG && BattleSystem_GetFieldSide(battleSystem, ctx->battlerIdTarget)) && !BattleSystem_SharesParty(battleSystem, ctx->battlerIdTarget)) {
             index0 = 0;
             indexEnd = partySize;
             maxRand = partySize;
