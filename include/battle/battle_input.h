@@ -187,8 +187,8 @@ struct BattleInput {
     ManagedSprite *spriteBallGaugeOpponent[6];
     ManagedSprite *spriteTypeIcons[4];
     ManagedSprite *spriteCategoryIcons[4]; // Never gets set
-    ManagedSprite *spritePokemonIcons[4];
-    SysTask *taskAnimatePokemonIcon[4];
+    ManagedSprite *spritePokemonIcons[BATTLER_MAX];
+    SysTask *taskAnimatePokemonIcon[BATTLER_MAX];
     BallGaugeAnimation ballGaugeAnimation[6];
     SysTask *unused_664;
     u8 unused_668;

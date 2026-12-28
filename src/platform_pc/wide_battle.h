@@ -22,7 +22,8 @@ typedef struct {
     struct {
         uint16_t name[24];
         bool     there, hit;
-    } target[4];              /* by the number of its button: 0 own left, 1 foe right, 2 own right, 3 foe left */
+    } target[6];              /* by the number of its button: 0 own left, 1 foe right, 2 own right, 3 foe left, 4 cancel */
+    bool triple;              /* 0, 2, 4 own from the left, 5, 3, 1 foes from the left, 6 cancel */
     int  sliding;             /* the menu is still coming in */
 } PcBattleMenu;
 

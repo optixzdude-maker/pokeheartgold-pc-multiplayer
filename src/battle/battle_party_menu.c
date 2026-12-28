@@ -258,6 +258,7 @@ static int BattlePartyMenu_CanSwitchToSelectedMon(BattlePartyMenu *menu);
 static u8 BattlePartyMenu_IsSelectedMonEgg(BattlePartyMenu *menu);
 static BOOL BattlePartyMenu_IsDoubleBattle(BattlePartyMenu *menu);
 static BOOL BattlePartyMenu_IsMultiBattle(BattlePartyMenu *menu);
+static BOOL BattlePartyMenu_IsTripleBattle(BattlePartyMenu *menu);
 static int BattlePartyMenu_IsPartnerMon(BattlePartyMenu *menu, u32 slot);
 static BOOL BattlePartyMenu_IsSelectedMoveHM(BattlePartyMenu *menu);
 static void BattlePartyMenu_ClearBattleMoveInfo(BattlePartyMenu *menu);
@@ -727,6 +728,11 @@ static int BattlePartyMenu_Setup(BattlePartyMenu *menu) {
     }
     if (menu->page == BATTLE_PARTY_PAGE_PARTY_LIST && BattlePartyMenu_IsPartnerMon(menu, 0) == 1) {
         menu->context->selectedMon = 1;
+#ifdef PLATFORM_PC
+        if (BattleSystem_IsTriple(menu->context->battleSystem)) {
+            menu->context->selectedMon = menu->battlerPosition - BATTLER_TYPE_PLAYER_SIDE_SLOT_1;
+        }
+#endif
     }
     BattlePartyMenu_SetPageCursor(menu, menu->page);
     BattlePartyMenu_DrawExpBar(menu, menu->page);
@@ -1523,6 +1529,11 @@ static enum BattlePartySlotType BattlePartyMenu_GetSlotType(BattlePartyMenu *men
     if (menu->mons[slot].species == SPECIES_NONE) {
         return BATTLE_PARTY_SLOT_EMPTY;
     }
+#ifdef PLATFORM_PC
+    if (BattlePartyMenu_IsTripleBattle(menu)) {
+        return slot & 1 ? BATTLE_PARTY_SLOT_OTHER : BATTLE_PARTY_SLOT_ACTIVE;
+    }
+#endif
     if (slot == 0 || ((BattlePartyMenu_IsDoubleBattle(menu) || BattlePartyMenu_IsMultiBattle(menu)) && slot == 1)) {
         return BATTLE_PARTY_SLOT_ACTIVE;
     }
@@ -1532,7 +1543,7 @@ static enum BattlePartySlotType BattlePartyMenu_GetSlotType(BattlePartyMenu *men
 static u8 BattlePartyMenu_FindNextMon(BattlePartyMenu *menu, int slot, int direction) {
     int start = slot;
 
-    if (BattlePartyMenu_IsMultiBattle(menu) == TRUE) {
+    if (BattlePartyMenu_IsMultiBattle(menu) == TRUE && !BattlePartyMenu_IsTripleBattle(menu)) {
         BattlePartyMenuOrder order = sBattlePartyMultiBattleOrder;
         for (slot = 0; slot < PARTY_SIZE; slot++) {
             if (start == order.slots[slot]) {
@@ -1688,6 +1699,11 @@ static int BattlePartyMenu_CanSwitchToSelectedMon(BattlePartyMenu *menu) {
         int partner;
         context = menu->context;
         partner = BattleSystem_GetBattlerIdPartner(context->battleSystem, context->battlerId);
+#ifdef PLATFORM_PC
+        if (BattlePartyMenu_IsTripleBattle(menu)) {
+            partner = BattleSystem_GetBattlerFromBattlerType(context->battleSystem, BATTLER_TYPE_PLAYER_SIDE_SLOT_1 + (context->selectedMon & ~1));
+        }
+#endif
         Trainer *trainer = BattleSystem_GetTrainer(menu->context->battleSystem, partner);
         BufferTrainerNameFromDataStruct(menu->msgFormat, 0, trainer);
         StringExpandPlaceholders(menu->msgFormat, menu->string, template);
@@ -1772,9 +1788,19 @@ static BOOL BattlePartyMenu_IsMultiBattle(BattlePartyMenu *menu) {
     return FALSE;
 }
 
+// Three players with two Pokemon each: a row for each of them, in the order of their places on the field.
+static BOOL BattlePartyMenu_IsTripleBattle(BattlePartyMenu *menu) {
+    return BattleSystem_IsTriple(menu->context->battleSystem) && BattlePartyMenu_IsMultiBattle(menu);
+}
+
 // In a multi battle, the slots of the partner trainer's mons: the odd slots, or the even ones for battler
 // position 2.
 static int BattlePartyMenu_IsPartnerMon(BattlePartyMenu *menu, u32 slot) {
+#ifdef PLATFORM_PC
+    if (BattlePartyMenu_IsTripleBattle(menu)) {
+        return (int)(slot & ~1) != menu->battlerPosition - BATTLER_TYPE_PLAYER_SIDE_SLOT_1;
+    }
+#endif
     if (BattlePartyMenu_IsMultiBattle(menu) == TRUE) {
         if (menu->battlerPosition == 2) {
             if (slot & 1) {
