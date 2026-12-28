@@ -11,6 +11,7 @@
 #include "battle/battle.h"
 #include "battle/battle_anim_emitter.h"
 #include "battle/battle_anim_internal.h"
+#include "battle/battle_system.h"
 
 #include "camera.h"
 #include "filesystem.h"
@@ -486,6 +487,9 @@ static void BallSealEffect_GetBasePosition(int battlerType, VecFx32 *pos) {
     int x, y;
 
     BattleAnimUtil_GetEmitterPositionKind0Alt(battlerType, pos, 0, 1);
+#ifdef PLATFORM_PC
+    battlerType = BattleAnimTriple_GetTableType(battlerType);
+#endif
     switch (battlerType) {
     case BATTLER_TYPE_SOLO_PLAYER:
         x = 0;
@@ -1330,6 +1334,24 @@ BallThrow *BallThrow_New(BallThrowParams *ballParams) {
     MI_CpuFill8(data, 0, sizeof(BallThrow));
     GF_ASSERT(data != NULL);
     data->params = *ballParams;
+#ifdef PLATFORM_PC
+    // The third places of a triple battle throw as the second ones, to another place.
+    data->thirdPlace = 0;
+    switch (data->params.kind) {
+    case BALL_THROW_KIND_THIRD_PLAYER:
+        data->thirdPlace = BATTLER_TYPE_PLAYER_SIDE_SLOT_3;
+        data->params.kind = 7;
+        break;
+    case BALL_THROW_KIND_THIRD_PLAYER_RECALL:
+        data->thirdPlace = BATTLER_TYPE_PLAYER_SIDE_SLOT_3;
+        data->params.kind = 4;
+        break;
+    case BALL_THROW_KIND_THIRD_ENEMY:
+        data->thirdPlace = BATTLER_TYPE_ENEMY_SIDE_SLOT_3;
+        data->params.kind = 5;
+        break;
+    }
+#endif
     data->step = 0;
     data->wobbleDir = 0;
     data->stateFrames = 0;
@@ -1407,6 +1429,16 @@ s32 BallThrow_GetMode(BallThrow *data) {
     return data->params.mode;
 }
 
+// The place in a double battle (or triple battle) that the kind of throw belongs to.
+static void BallThrow_LookupPlace(BallThrow *data, int battlerType, s16 *x, s16 *y) {
+#ifdef PLATFORM_PC
+    if (data->thirdPlace != 0) {
+        battlerType = data->thirdPlace;
+    }
+#endif
+    BattleAnimUtil_LookupScreenPos(1, battlerType, x, y);
+}
+
 static void BallThrow_InitThrowTarget(BallThrow *data) {
     ManagedSprite_GetPositionXY(data->managedSprite, &data->x, &data->y);
     switch (data->params.kind) {
@@ -1427,12 +1459,12 @@ static void BallThrow_InitThrowTarget(BallThrow *data) {
         break;
     case 7:
         ManagedSprite_GetPositionXY(data->managedSprite, &data->x, &data->y);
-        BattleAnimUtil_LookupScreenPos(1, 4, &data->targetX, &data->targetY);
+        BallThrow_LookupPlace(data, 4, &data->targetX, &data->targetY);
         data->arcHeight = 48;
         data->targetY = data->targetY + 32;
         break;
     case 8:
-        BattleAnimUtil_LookupScreenPos(1, 2, &data->targetX, &data->targetY);
+        BallThrow_LookupPlace(data, 2, &data->targetX, &data->targetY);
         data->arcHeight = 48;
         data->targetY = data->targetY + 32;
         break;
@@ -1442,12 +1474,12 @@ static void BallThrow_InitThrowTarget(BallThrow *data) {
         data->targetY = data->targetY + 32;
         break;
     case 10:
-        BattleAnimUtil_LookupScreenPos(1, 3, &data->targetX, &data->targetY);
+        BallThrow_LookupPlace(data, 3, &data->targetX, &data->targetY);
         data->arcHeight = 48;
         data->targetY = data->targetY + 32;
         break;
     case 11:
-        BattleAnimUtil_LookupScreenPos(1, 5, &data->targetX, &data->targetY);
+        BallThrow_LookupPlace(data, 5, &data->targetX, &data->targetY);
         data->arcHeight = 48;
         data->targetY = data->targetY + 32;
         break;
@@ -1477,13 +1509,13 @@ static void BallThrow_InitThrowTarget(BallThrow *data) {
         data->arcDuration = 16;
         return;
     case 16:
-        BattleAnimUtil_LookupScreenPos(1, 3, &data->targetX, &data->targetY);
+        BallThrow_LookupPlace(data, 3, &data->targetX, &data->targetY);
         data->arcHeight = 64;
         data->targetY = data->targetY + 8;
         data->arcDuration = 16;
         return;
     case 17:
-        BattleAnimUtil_LookupScreenPos(1, 5, &data->targetX, &data->targetY);
+        BallThrow_LookupPlace(data, 5, &data->targetX, &data->targetY);
         data->arcHeight = 64;
         data->targetY = data->targetY + 8;
         data->arcDuration = 16;
@@ -1503,19 +1535,19 @@ static void BallThrow_GetStartPosition(BallThrow *data, s16 *x, s16 *y) {
         *y = *y + 38;
         break;
     case 2:
-        BattleAnimUtil_LookupScreenPos(1, 2, x, y);
+        BallThrow_LookupPlace(data, 2, x, y);
         *y = *y + 40;
         break;
     case 4:
-        BattleAnimUtil_LookupScreenPos(1, 4, x, y);
+        BallThrow_LookupPlace(data, 4, x, y);
         *y = *y + 40;
         break;
     case 3:
-        BattleAnimUtil_LookupScreenPos(1, 3, x, y);
+        BallThrow_LookupPlace(data, 3, x, y);
         *y = *y + 38;
         break;
     case 5:
-        BattleAnimUtil_LookupScreenPos(1, 5, x, y);
+        BallThrow_LookupPlace(data, 5, x, y);
         *y = *y + 38;
         break;
     case 6:
@@ -1925,6 +1957,13 @@ void BattleAnimUtil_LoadSubstituteIntoPic(BattleAnimBattlerPicParams *params, en
 }
 
 s16 BattleAnimUtil_GetBattlerTypeCoord(u32 battlerType, u32 index) {
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && index <= 1) {
+        int x, y;
+        PcTriple_GetPicPosition(battlerType, &x, &y);
+        return index == 0 ? x : y;
+    }
+#endif
     if (index == 0) {
         return gBattlerSlideInTargetX[battlerType][0];
     }

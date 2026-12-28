@@ -7,6 +7,7 @@
 #include "constants/battle.h"
 
 #include "battle/battle_anim_internal.h"
+#include "battle/battle_system.h"
 #include "library/spl_emitter.h"
 
 #include "assert.h"
@@ -187,13 +188,21 @@ void BattleAnimEmitterCb_SetPositionByBattlerTypes(SPLEmitter *emitter) {
     system = ParticleSystem_GetEmitterParam();
     attacker = BattleAnimSystem_GetAttacker(system);
     defender = BattleAnimSystem_GetDefender(system);
-    attackerType = BattleAnimUtil_GetBattlerType(system, attacker);
-    defenderType = BattleAnimUtil_GetBattlerType(system, defender);
+    BattleAnimUtil_GetPairTypes(system, attacker, defender, &attackerType, &defenderType);
     offsetX = offsetsX.values[attackerType][defenderType] * 172u;
     emitter->emtr_pos.x = offsetX + emitter->p_res->p_base->pos.x;
     offsetY = offsetsY.values[attackerType][defenderType] * 172u;
     emitter->emtr_pos.y = offsetY + emitter->p_res->p_base->pos.y;
     emitter->emtr_pos.z = emitter->p_res->p_base->pos.z;
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) { // the emitter was drawn for one pair of places: it goes with the middle of the two
+        int attackerX, attackerY, defenderX, defenderY;
+        BattleAnimTriple_GetOffset(BattleAnimUtil_GetBattlerType(system, attacker), attackerType, &attackerX, &attackerY);
+        BattleAnimTriple_GetOffset(BattleAnimUtil_GetBattlerType(system, defender), defenderType, &defenderX, &defenderY);
+        emitter->emtr_pos.x += (attackerX + defenderX) * 172 / 2;
+        emitter->emtr_pos.y -= (attackerY + defenderY) * 172 / 2;
+    }
+#endif
 }
 
 // kind: 1 x, 2 y, 3 z, 4 xy, 5 xz, 6 yz, 7 xyz
@@ -331,8 +340,7 @@ static void BattleAnimEmitter_SetTransformFromScript(BattleAnimSystem *system, S
     s8 sign;
 
     BattleAnimSystem_GetCurrentParticleSystem(system);
-    typeA = BattleAnimUtil_GetBattlerType(system, battlerA);
-    typeB = BattleAnimUtil_GetBattlerType(system, battlerB);
+    BattleAnimUtil_GetPairTypes(system, battlerA, battlerB, &typeA, &typeB);
     BattleAnimSystem_ReadScriptArgs(system, &axis0, 3);
     BattleAnimSystem_ReadScriptArgs(system, &axis1, 3);
     BattleAnimSystem_ReadScriptArgs(system, &axis2, 3);
@@ -385,6 +393,11 @@ static void BattleAnimEmitter_SetTransformFromScript(BattleAnimSystem *system, S
         }
         break;
     }
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        BattleAnimTriple_TurnAxis(system, battlerA, battlerB, &axis);
+    }
+#endif
     sign = ((s8(*)(BattleAnimSystem *, int, int))BattleAnimSystem_GetSideSign)(system, battlerA, battlerB);
     memset(&posArg, 0, sizeof(posArg));
     BattleAnimSystem_ReadScriptArgs(system, &posArg, 3);
@@ -509,6 +522,14 @@ static void BattleAnimEmitter_GetAttackerSidePosition(SPLEmitter *emitter, Battl
     int type = BattleAnimUtil_GetBattlerSide(system, attacker) != BATTLE_ANIM_SIDE_PLAYER;
     BOOL isContest = BattleAnimSystem_IsContest(system);
     BattleAnimUtil_GetEmitterPositionKind0(type, pos, isContest, perspective);
+}
+
+static int BattleAnimEmitter_GetTableType(BattleAnimEmitterConfig *config) {
+    int type = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
+#ifdef PLATFORM_PC
+    type = BattleAnimTriple_GetTableType(type);
+#endif
+    return type;
 }
 
 static void BattleAnimEmitter_ApplyConfiguredPosition(SPLEmitter *emitter, BattleAnimEmitterConfig *config) {
@@ -637,7 +658,7 @@ static void BattleAnimEmitter_ApplyConfiguredPosition(SPLEmitter *emitter, Battl
     case 31:
         positions6 = gBattleAnimEmitterPositions_Mode31;
         {
-            int type = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
+            int type = BattleAnimEmitter_GetTableType(config);
             pos.x = positions6.pos[type].x;
             pos.y = positions6.pos[type].y;
         }
@@ -650,7 +671,7 @@ static void BattleAnimEmitter_ApplyConfiguredPosition(SPLEmitter *emitter, Battl
             if (BattleAnimSystem_IsContest(config->system) == TRUE) {
                 type = 6;
             } else {
-                type = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
+                type = BattleAnimEmitter_GetTableType(config);
             }
             pos.x = positions7.pos[type].x;
             pos.y = positions7.pos[type].y;
@@ -664,7 +685,7 @@ static void BattleAnimEmitter_ApplyConfiguredPosition(SPLEmitter *emitter, Battl
             if (BattleAnimSystem_IsContest(config->system) == TRUE) {
                 type = 6;
             } else {
-                type = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
+                type = BattleAnimEmitter_GetTableType(config);
             }
             pos.x = positions7b.pos[type].x;
             pos.y = positions7b.pos[type].y;
@@ -674,6 +695,11 @@ static void BattleAnimEmitter_ApplyConfiguredPosition(SPLEmitter *emitter, Battl
     default:
         break;
     }
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && config->positionMode >= 30 && config->positionMode <= 32) {
+        BattleAnimTriple_MovePosition(BattleAnimUtil_GetBattlerType(config->system, config->battlerA), &pos);
+    }
+#endif
     config->position = pos;
     SPL_SetEmitterPosition(emitter, &pos);
 }
@@ -693,10 +719,10 @@ static void BattleAnimEmitter_ApplyConfiguredAxis(SPLEmitter *emitter, BattleAni
     BattleAnimEmitterAxisRow a, b, c, d, e, f, g, base;
     BattleAnimEmitterAxisPositions positions;
     VecFx16 axis;
-    int typeA = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
-    int typeB = BattleAnimUtil_GetBattlerType(config->system, config->battlerB);
+    int typeA, typeB;
     int i, type;
 
+    BattleAnimUtil_GetPairTypes(config->system, config->battlerA, config->battlerB, &typeA, &typeB);
     switch (config->axisMode) {
     case 0:
         SET_AXIS(0, 0, 0);
@@ -913,10 +939,19 @@ static void BattleAnimEmitter_ApplyConfiguredAxis(SPLEmitter *emitter, BattleAni
         break;
     case 24:
         positions = gBattleAnimEmitterAxisPositions;
-        type = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
+        type = BattleAnimEmitter_GetTableType(config);
         SET_AXIS(positions.pos[type][0], positions.pos[type][1], 0);
         break;
     }
+#ifdef PLATFORM_PC
+    // The axes from the tables point from battlerA to battlerB.
+    if (PcTriple_On() && config->axisMode >= 1 && config->axisMode <= 21 && config->axisMode != 3) {
+        BOOL sameSide = BattleAnimUtil_GetBattlerSide(config->system, config->battlerA) == BattleAnimUtil_GetBattlerSide(config->system, config->battlerB);
+        if ((config->axisMode != 4 && config->axisMode != 5) || sameSide) {
+            BattleAnimTriple_TurnAxis(config->system, config->battlerA, config->battlerB, &axis);
+        }
+    }
+#endif
     SPL_SetEmitterAxis(emitter, &axis);
 }
 
@@ -999,10 +1034,10 @@ void BattleAnimEmitterCb_ConfigureFromScript(SPLEmitter *emitter) {
     Heap_Free(config);
 }
 
-// -1 when battlerA's type is 1, 3 or 5, else +1
+// -1 when battlerA's type is odd, else +1
 int BattleAnimEmitter_GetConfiguredSideSign(BattleAnimEmitterConfig *config) {
     int sign = 1;
-    int typeA = BattleAnimUtil_GetBattlerType(config->system, config->battlerA);
+    int typeA = BattleAnimEmitter_GetTableType(config);
     BattleAnimUtil_GetBattlerType(config->system, config->battlerB);
 
     switch (typeA) {
@@ -1031,9 +1066,13 @@ static void BattleAnimEmitter_AddOffsetForBattlerType(BattleAnimEmitterConfig *c
     BattleAnimEmitterOffsetArgs args;
     BattleAnimEmitterOffsetArgs skipped;
     int i;
+    int type = BattleAnimUtil_GetBattlerType(config->system, battler);
 
+#ifdef PLATFORM_PC
+    type = BattleAnimTriple_GetTableType(type);
+#endif
     for (i = 0; i < 6; i++) {
-        if (i == BattleAnimUtil_GetBattlerType(config->system, battler)) {
+        if (i == type) {
             BattleAnimSystem_ReadScriptArgs(config->system, &args, 4);
         } else {
             BattleAnimSystem_ReadScriptArgs(config->system, &skipped, 4);
@@ -1483,6 +1522,19 @@ static void BattleAnimEmitter_RunCameraCallback(int index, SPLEmitter *emitter, 
 }
 
 void BattleAnimUtil_LookupScreenPos(int set, int index, s16 *x, s16 *y) {
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && set == 1 && index >= BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
+        BattleAnimPosition pos;
+        BattleAnimUtil_GetBattlerTypePosition(index, FALSE, &pos);
+        if (x != NULL) {
+            *x = pos.x;
+        }
+        if (y != NULL) {
+            *y = pos.y;
+        }
+        return;
+    }
+#endif
     if (x != NULL) {
         *x = gBattleAnimBattlerScreenPositions[set][index].x;
     }
@@ -1492,6 +1544,12 @@ void BattleAnimUtil_LookupScreenPos(int set, int index, s16 *x, s16 *y) {
 }
 
 void BattleAnimSystem_GetBattlerScreenPos(BattleAnimSystem *system, int index, s16 *x, s16 *y) {
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) { // the caller has a battler, no type
+        BattleAnimUtil_LookupScreenPos(1, BattleAnimUtil_GetBattlerType(system, index), x, y);
+        return;
+    }
+#endif
     if (BattleAnimSystem_IsContest(system) == TRUE) {
         BattleAnimUtil_LookupScreenPos(0, index + 2, x, y);
     } else if (BattleAnimSystem_IsDoubleBattle(system) == TRUE) {
@@ -1509,6 +1567,13 @@ s16 BattleAnimSystem_GetBattlerScreenCoord(BattleAnimSystem *system, int battler
     if (BattleAnimSystem_IsContest(system) == TRUE) {
         index += 2;
     }
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        s16 x, y;
+        BattleAnimUtil_LookupScreenPos(1, index, &x, &y);
+        return coord == BATTLE_ANIM_COORD_X || coord == 2 ? x : y;
+    }
+#endif
     switch (coord) {
     case BATTLE_ANIM_COORD_X:
     case 2:

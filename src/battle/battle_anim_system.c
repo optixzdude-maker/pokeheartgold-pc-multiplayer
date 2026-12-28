@@ -302,11 +302,11 @@ struct BattleAnimBattlerSprites {
     SpriteSystem *spriteSystem;
     SpriteManager *spriteManager;
     PaletteData *paletteData;
-    int resIds[4];
-    ManagedSprite *sprites[4];
-    MonPicData *picData[4];
-    u8 battlerTypes[4];
-    Pokepic *pokepics[4];
+    int resIds[BATTLER_MAX];
+    ManagedSprite *sprites[BATTLER_MAX];
+    MonPicData *picData[BATTLER_MAX];
+    u8 battlerTypes[BATTLER_MAX];
+    Pokepic *pokepics[BATTLER_MAX];
 };
 
 static const u32 sBattleAnimBgMaskLayers[] = { 1, 2, 3 };
@@ -705,7 +705,7 @@ BOOL BattleAnimSystem_StartMove(BattleAnimSystem *system, MoveAnimData *animData
     system->bgConfig = setup->bgConfig;
     system->paletteData = setup->paletteData;
     system->context->battleType = setup->battleType;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         system->context->picData[i] = setup->picData[i];
         system->context->battlerTypes[i] = setup->battlerTypes[i];
         system->context->pokepics[i] = setup->pokepics[i];
@@ -716,6 +716,11 @@ BOOL BattleAnimSystem_StartMove(BattleAnimSystem *system, MoveAnimData *animData
         system->context->personalities[i] = setup->personalities[i];
         system->context->moveEffectFlags[i] = setup->moveEffectFlags[i];
     }
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        BattleAnimTriple_DropOldPics(system->context->pokepics);
+    }
+#endif
     system->battleBg = setup->battleBg;
     system->context->chatotCry = setup->chatotCry;
     system->context->battleBgPalette = setup->battleBgPalette;
@@ -1027,7 +1032,7 @@ u32 BattleAnimSystem_GetMoveParam(BattleAnimSystem *system, u32 param) {
 
 void BattleAnimSystem_BuildBattlerPicParams(BattleAnimSystem *system, BattleAnimBattlerPicParams *params, u32 mode) {
     int i;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         params->picData[i] = system->context->picData[i];
         params->pokepics[i] = system->context->pokepics[i];
         params->species[i] = system->context->species[i];
@@ -1247,8 +1252,7 @@ static int BattleAnimSystem_SelectEmitterOf6(BattleAnimSystem *system) {
     ARRAY_ASSIGN(table, sBattleAnimEmitterSelect6);
     attacker = BattleAnimSystem_GetAttacker(system);
     defender = BattleAnimSystem_GetDefender(system);
-    attackerType = BattleAnimUtil_GetBattlerType(system, attacker);
-    defenderType = BattleAnimUtil_GetBattlerType(system, defender);
+    BattleAnimUtil_GetPairTypes(system, attacker, defender, &attackerType, &defenderType);
     ret = table[attackerType][defenderType];
 #ifdef PLATFORM_PC
     if (ret == 0xFF) { // the animations of the expansion pack use this in single battles too
@@ -1266,8 +1270,7 @@ static int BattleAnimSystem_SelectEmitterOf4(BattleAnimSystem *system) {
     ARRAY_ASSIGN(table, sBattleAnimEmitterSelect4);
     attacker = BattleAnimSystem_GetAttacker(system);
     defender = BattleAnimSystem_GetDefender(system);
-    attackerType = BattleAnimUtil_GetBattlerType(system, attacker);
-    defenderType = BattleAnimUtil_GetBattlerType(system, defender);
+    BattleAnimUtil_GetPairTypes(system, attacker, defender, &attackerType, &defenderType);
     ret = table[attackerType][defenderType];
 #ifdef PLATFORM_PC
     if (ret == 0xFF) { // the animations of the expansion pack use this in single battles too
@@ -1618,6 +1621,11 @@ static void BattleAnimScriptCmd_BrightnessFlash(BattleAnimSystem *system) {
 static int BattleAnimSystem_GetBattlerByRole(BattleAnimSystem *system, u32 role) {
     int battler;
     int i;
+#ifdef PLATFORM_PC
+    if (PcTriple_On() && role >= 4 && role <= 7) {
+        return BattleAnimTriple_GetSlotBattler(system, role & 1, role >= 6);
+    }
+#endif
     switch (role) {
     case 0:
         battler = system->context->attacker;
@@ -1755,6 +1763,11 @@ static void BattleAnimScriptCmd_CopyBattlerToBg(BattleAnimSystem *system) {
     follow = *system->scriptPtr;
     system->scriptPtr++;
     battler = BattleAnimSystem_GetBattlerByRole(system, role);
+#ifdef PLATFORM_PC
+    if (BattleAnimSystem_GetBattlerPokepic(system, battler) == NULL) { // no partner any more
+        return;
+    }
+#endif
     tiles = system->context->picData[battler]->charBuffer;
     paletteNarc = (NarcId)system->context->picData[battler]->narcId;
     paletteMember = system->context->picData[battler]->paletteId;
@@ -1951,8 +1964,8 @@ static void BattleAnimScriptCmd_StartBattlerSpriteDraw(BattleAnimSystem *system)
     system->battlerSpriteDraws[index].active = TRUE;
     ManagedSprite_SetDrawFlag(system->battlerSpriteDraws[index].sprite, FALSE);
     if (BattleAnimSystem_IsDoubleBattle(system) == TRUE) {
-        attackerType = BattleAnimUtil_GetBattlerType(system, BattleAnimSystem_GetAttacker(system));
-        defenderType = BattleAnimUtil_GetBattlerType(system, BattleAnimSystem_GetDefender(system));
+        attackerType = BattleAnimUtil_GetTypeBesidePartner(system, BattleAnimSystem_GetAttacker(system));
+        defenderType = BattleAnimUtil_GetTypeBesidePartner(system, BattleAnimSystem_GetDefender(system));
         pokepic = BattleAnimSystem_GetBattlerPokepic(system, BattleAnimSystem_GetBattlerByRole(system, role));
         vanished = pokepic ? Pokepic_GetAttr(pokepic, POKEPIC_VANISHED) : 0;
         if (vanished == TRUE) {
@@ -3462,12 +3475,25 @@ BattleAnimBattlerSprites *BattleAnimBattlerSprites_New(BattleSystem *battleSyste
     sprites->spriteSystem = BattleSystem_GetSpriteSystem(battleSystem);
     sprites->spriteManager = BattleSystem_GetSpriteManager(battleSystem);
     sprites->paletteData = BattleSystem_GetPaletteData(battleSystem);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         sprites->sprites[i] = NULL;
         sprites->picData[i] = BattleSystem_GetMonPicData(battleSystem, i);
     }
     BattleSystem_GetBattlerTypes(battleSystem, sprites->battlerTypes);
     BattleSystem_GetPokepics(battleSystem, sprites->pokepics);
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        BattleAnimTriple_DropOldPics(sprites->pokepics);
+        // Palettes are short with six Pokemon, three trainers and their balls: no copies of who can't be seen, and
+        // rather one copy less than none left for the rest.
+        int room = ObjPlttTransfer_CountFreeMain() - 1;
+        for (i = 0; battler == 0xFF && i < BATTLER_MAX; i++) {
+            if (sprites->pokepics[i] != NULL && (Pokepic_GetAttr(sprites->pokepics[i], POKEPIC_VANISHED) == TRUE || --room < 0)) {
+                sprites->pokepics[i] = NULL;
+            }
+        }
+    }
+#endif
     narc = NARC_New(NARC_a_0_0_8, heapId);
     for (i = 0; i < BATTLER_MAX; ++i) {
         if ((i == sprites->battler || sprites->battler == 0xFF) && sprites->pokepics[i] != NULL) {
@@ -3479,7 +3505,7 @@ BattleAnimBattlerSprites *BattleAnimBattlerSprites_New(BattleSystem *battleSyste
         }
     }
     NARC_Delete(narc);
-    for (slot = 0; slot < 4; slot++) {
+    for (slot = 0; slot < BATTLER_MAX; slot++) {
         u8 *pixels;
         int x;
         if (slot != sprites->battler && sprites->battler != 0xFF) {
@@ -3507,7 +3533,12 @@ BattleAnimBattlerSprites *BattleAnimBattlerSprites_New(BattleSystem *battleSyste
         template.y = shiftedY;
         template.z = 0;
         template.animation = 0;
-        template.drawPriority = priorities[sprites->battlerTypes[slot]];
+#ifdef PLATFORM_PC
+        if (PcTriple_On()) {
+            template.drawPriority = BattleAnimTriple_GetDrawPriority(sprites->battlerTypes[slot]);
+        } else
+#endif
+            template.drawPriority = priorities[sprites->battlerTypes[slot]];
         template.pal = 0;
         template.vram = NNS_G2D_VRAM_TYPE_2DMAIN;
         template.bgPriority = 1;
@@ -3541,7 +3572,7 @@ BattleAnimBattlerSprites *BattleAnimBattlerSprites_NewAll(BattleSystem *battleSy
 
 void BattleAnimBattlerSprites_Free(BattleAnimBattlerSprites *sprites) {
     int i;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         if (sprites->sprites[i]) {
             SpriteManager_UnloadCharObjById(sprites->spriteManager, sprites->resIds[i]);
             SpriteManager_UnloadPlttObjById(sprites->spriteManager, sprites->resIds[i]);
@@ -3553,7 +3584,7 @@ void BattleAnimBattlerSprites_Free(BattleAnimBattlerSprites *sprites) {
 
 void BattleAnimBattlerSprites_Free2(BattleAnimBattlerSprites *sprites, int battler) {
     int i;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < BATTLER_MAX; i++) {
         if (sprites->sprites[i]) {
             SpriteManager_UnloadCharObjById(sprites->spriteManager, sprites->resIds[i]);
             SpriteManager_UnloadPlttObjById(sprites->spriteManager, sprites->resIds[i]);
@@ -3628,6 +3659,11 @@ int BattleAnimSystem_GetSideSign(BattleAnimSystem *system, int battlerA, int bat
     case BATTLER_TYPE_ENEMY_SIDE_SLOT_2:
         result -= 2;
         break;
+#ifdef PLATFORM_PC
+    case BATTLER_TYPE_ENEMY_SIDE_SLOT_3:
+        result -= 2;
+        break;
+#endif
     }
     return result;
 }

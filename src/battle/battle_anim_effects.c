@@ -181,7 +181,7 @@ struct BattleAnimZigzagFlashWork {
     SpriteManager *spriteManager;
     int state;
     Pokepic *pokepic;
-    Pokepic *pokepics[4];
+    Pokepic *pokepics[BATTLER_MAX];
     ManagedSprite *sprite;
     BattleAnimLinearMotion leg;
     s16 x;
@@ -603,7 +603,7 @@ void BattleAnimFunc_SkewSlideAttackerBg(BattleAnimSystem *system) {
     work->wave = BattleAnimScanline_NewWaveU32Step(work->top, work->bottom, 910, direction << 15, 80, bgIndex, priority + 1, scroll, BattleAnimSystem_GetHeapID(system));
     BattleAnimUtil_InitLinearMotion(&work->slide, 0, 80, 0, 40, 24);
     work->slide.stepX *= direction;
-    type = BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetAttacker(system));
+    type = BattleAnimUtil_GetTypeBesidePartner(work->system, BattleAnimSystem_GetAttacker(system));
     if (type == BATTLER_TYPE_ENEMY_SIDE_SLOT_1 || type == BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
         bgLayer = BattleAnimSystem_GetBgLayer(work->system, BATTLE_ANIM_BG_EFFECT);
         SetBgPriority(bgLayer, (u8)BattleAnimSystem_GetBasePriority(work->system));
@@ -738,8 +738,8 @@ void BattleAnimFunc_ShakeDefenderBlackFlash(BattleAnimSystem *system) {
     BattleAnimShakeDefenderBlackFlashWork *work;
     u32 mask;
     u32 slot;
-    u32 attackerType;
-    u32 defenderType;
+    int attackerType;
+    int defenderType;
 
     work = Heap_Alloc(BattleAnimSystem_GetHeapID(system), sizeof(BattleAnimShakeDefenderBlackFlashWork));
     memset(work, 0, sizeof(BattleAnimShakeDefenderBlackFlashWork));
@@ -752,8 +752,7 @@ void BattleAnimFunc_ShakeDefenderBlackFlash(BattleAnimSystem *system) {
     work->shake.x += BattleAnimUtil_GetBattlerSideSignByMode(work->system, BattleAnimSystem_GetDefender(work->system));
     Pokepic_StartPaletteFade(work->pokepic, 0, 16, 0, 0);
     work->sprite = BattleAnimSystem_GetBattlerSprite(work->system, 1);
-    attackerType = BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetAttacker(work->system));
-    defenderType = BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetDefender(work->system));
+    BattleAnimUtil_GetPairTypes(work->system, BattleAnimSystem_GetAttacker(work->system), BattleAnimSystem_GetDefender(work->system), &attackerType, &defenderType);
     if ((attackerType == BATTLER_TYPE_PLAYER_SIDE_SLOT_1 && defenderType == BATTLER_TYPE_PLAYER_SIDE_SLOT_2)
         || (attackerType == BATTLER_TYPE_ENEMY_SIDE_SLOT_2 && defenderType == BATTLER_TYPE_ENEMY_SIDE_SLOT_1)) {
         slot = BattleAnimUtil_GetSpritePaletteSlot(work->sprite);
@@ -868,7 +867,7 @@ void BattleAnimFunc_WaveDefenderOnBg(BattleAnimSystem *system) {
     y -= Pokepic_GetAttr(work->pokepic, POKEPIC_SHADOW_H);
     y -= 40;
     work->sprite = BattleAnimSystem_GetBattlerSprite(work->system, 0);
-    type = BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetDefender(work->system));
+    type = BattleAnimUtil_GetTypeBesidePartner(work->system, BattleAnimSystem_GetDefender(work->system));
     if (type == BATTLER_TYPE_ENEMY_SIDE_SLOT_2 || type == BATTLER_TYPE_PLAYER_SIDE_SLOT_1) {
         ManagedSprite_SetDrawFlag(work->sprite, TRUE);
         ManagedSprite_SetPriority(work->sprite, 2);
@@ -1567,7 +1566,7 @@ static void BattleAnimTask_ZigzagFlash(SysTask *task, void *data) {
         work->state++;
         paletteData = BattleAnimSystem_GetPaletteData(work->system);
         PaletteData_BeginPaletteFade(paletteData, PLTTBUF_MAIN_BG_F, BattleAnimSystem_GetBattleBgPaletteMask(work->system), -8, 0, 16, 0xFFFF);
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < BATTLER_MAX; i++) {
             if (work->pokepics[i] != NULL) {
                 Pokepic_StartPaletteFade(work->pokepics[i], 14, 16, 0, 0xFFFF);
             }
@@ -1580,7 +1579,7 @@ static void BattleAnimTask_ZigzagFlash(SysTask *task, void *data) {
         work->state++;
         paletteData = BattleAnimSystem_GetPaletteData(work->system);
         PaletteData_BeginPaletteFade(paletteData, PLTTBUF_MAIN_BG_F, BattleAnimSystem_GetBattleBgPaletteMask(work->system), -8, 16, 0, 0xFFFF);
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < BATTLER_MAX; i++) {
             if (work->pokepics[i] != NULL) {
                 Pokepic_StartPaletteFade(work->pokepics[i], 2, 0, 0, 0xFFFF);
             }
@@ -2419,7 +2418,7 @@ static void BattleAnimTask_DarkSpriteJumpStartRise(BattleAnimDarkSpriteJumpWork 
     BattleAnimUtil_InitScaleMotion(&work->scale, 10, 10, 1, 4);
     work->partState = 0;
     work->partTimer = 6;
-    ManagedSprite_SetDrawFlag(work->sprites[2], gBattleAnimDarkSpriteDrawFlags[BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetAttacker(work->system))]);
+    ManagedSprite_SetDrawFlag(work->sprites[2], gBattleAnimDarkSpriteDrawFlags[BattleAnimUtil_GetTypeBesidePartner(work->system, BattleAnimSystem_GetAttacker(work->system))]);
     ManagedSprite_SetDrawFlag(work->sprites[0], TRUE);
     BattleAnimUtil_GetScaleFloat(&work->stretch, &x, &y);
     if (work->flipRise == TRUE) {
@@ -2496,7 +2495,7 @@ static void BattleAnimTask_DarkSpriteJumpStartDrop(BattleAnimDarkSpriteJumpWork 
     BattleAnimUtil_UpdateLinearMotionSprite(&work->drop, work->sprites[1]);
     work->partState = 0;
     work->partTimer = 6;
-    ManagedSprite_SetDrawFlag(work->sprites[3], gBattleAnimDarkSpriteDrawFlags[BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetDefender(work->system))]);
+    ManagedSprite_SetDrawFlag(work->sprites[3], gBattleAnimDarkSpriteDrawFlags[BattleAnimUtil_GetTypeBesidePartner(work->system, BattleAnimSystem_GetDefender(work->system))]);
     ManagedSprite_SetDrawFlag(work->sprites[1], TRUE);
     BattleAnimTask_DarkSpriteJumpDarkenSprite(work, work->sprites[1]);
 }
@@ -3069,7 +3068,7 @@ void BattleAnimFunc_WobbleDefenderOnBg(BattleAnimSystem *system) {
     work->scanline = BattleAnimScanline_New(BattleAnimUtil_GetBgOffsetRegister(BattleAnimSystem_GetBgMaskLayer(work->system, BATTLE_ANIM_BG_EFFECT)), work->scroll, BattleAnimSystem_GetHeapID(work->system));
     work->alternation = 1;
     {
-        int type = BattleAnimUtil_GetBattlerType(work->system, BattleAnimSystem_GetDefender(system));
+        int type = BattleAnimUtil_GetTypeBesidePartner(work->system, BattleAnimSystem_GetDefender(system));
         if (type == BATTLER_TYPE_ENEMY_SIDE_SLOT_1 || type == BATTLER_TYPE_PLAYER_SIDE_SLOT_2) {
             int bgLayer = BattleAnimSystem_GetBgLayer(work->system, BATTLE_ANIM_BG_EFFECT);
             ((SetBgPriorityU8Func)SetBgPriority)(bgLayer, BattleAnimSystem_GetBasePriority(work->system));
@@ -3887,7 +3886,7 @@ void BattleAnimObjWindowBg_Start(BattleAnimSystem *system, const BattleAnimObjWi
     BattleAnimSystem_GetBgPriority(work->common.system, BATTLE_ANIM_BG_BATTLE);
     ManagedSprite_SetPriority(work->sprites[0], 2);
     ManagedSprite_SetPriority(work->sprites[1], 2);
-    type = BattleAnimUtil_GetBattlerType(system, work->params.target == 0 ? BattleAnimSystem_GetAttacker(system) : BattleAnimSystem_GetDefender(system));
+    type = BattleAnimUtil_GetTypeBesidePartner(system, work->params.target == 0 ? BattleAnimSystem_GetAttacker(system) : BattleAnimSystem_GetDefender(system));
     if (BattleAnimSystem_IsContest(system) == TRUE) {
         ManagedSprite_SetDrawFlag(work->sprites[2], FALSE);
         type = BattleAnimSystem_GetBgPriority(work->common.system, BATTLE_ANIM_BG_BATTLE);

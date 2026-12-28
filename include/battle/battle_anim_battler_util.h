@@ -61,6 +61,11 @@ int BattleAnimUtil_GetBattlerType(BattleAnimSystem *system, int battler);
 int BattleAnimUtil_GetBattlerSide(BattleAnimSystem *system, int battler);
 int BattleAnimUtil_GetPartnerBattler(BattleAnimSystem *system, int battler);
 int BattleAnimUtil_GetOpposingBattlerType(int battlerType);
+// The battler types for tables and checks that know two places per side. In a triple battle the two stand for two of
+// the three: for battlers of one side the one on the left and the one on the right.
+void BattleAnimUtil_GetPairTypes(BattleAnimSystem *system, int battlerA, int battlerB, int *typeA, int *typeB);
+// The same for a battler and its partner: who of them is in front.
+int BattleAnimUtil_GetTypeBesidePartner(BattleAnimSystem *system, int battler);
 void BattleAnimUtil_GetBattlerTypePosition(int battlerType, int unused, BattleAnimPosition *pos);
 void BattleAnimUtil_GetBattlerPosition(BattleAnimSystem *system, int battler, BattleAnimPosition *pos);
 void BattleAnimUtil_GetEmitterPositionKind0(int battlerType, VecFx32 *pos, int unused, int perspective);
@@ -98,9 +103,22 @@ void BattleAnimUtil_GetPicPosition(Pokepic *pokepic, s16 *pos);
 void BattleAnimUtil_InitCommonWork(BattleAnimSystem *system, BattleAnimCommonWork *work);
 void BattleAnimUtil_CollectPicsByFlags(BattleAnimSystem *system, u32 flags, BattleAnimTarget *targets, int *count);
 void BattleAnimUtil_CollectSpritesByFlags(BattleAnimSystem *system, u32 flags, BattleAnimTarget *targets, int *count);
+void BattleAnimUtil_CollectAllPicsByFlags(BattleAnimSystem *system, u32 flags, BattleAnimTarget *targets, int *count);
 void *BattleAnimUtil_AllocWork(BattleAnimSystem *system, u32 size);
 void BattleAnimUtil_FreeWork(void *work);
 
 enum HeapID BattleAnimSystem_GetHeapID(BattleAnimSystem *system);
+
+#ifdef PLATFORM_PC
+// Triple battles (PcTriple_On): the tables of the animations end with the battler types of a double battle, and the
+// Pokemon stand at other places.
+void BattleAnimTriple_DropOldPics(Pokepic *pokepics[BATTLER_MAX]);
+int BattleAnimTriple_GetTableType(int battlerType);
+int BattleAnimTriple_GetDrawPriority(int battlerType);
+int BattleAnimTriple_GetSlotBattler(BattleAnimSystem *system, BOOL enemy, int slot);
+void BattleAnimTriple_GetOffset(int battlerType, int tableType, int *dx, int *dy);
+void BattleAnimTriple_MovePosition(int battlerType, VecFx32 *pos);
+void BattleAnimTriple_TurnAxis(BattleAnimSystem *system, int battlerA, int battlerB, VecFx16 *axis);
+#endif
 
 #endif // POKEHEARTGOLD_BATTLE_BATTLE_ANIM_BATTLER_UTIL_H

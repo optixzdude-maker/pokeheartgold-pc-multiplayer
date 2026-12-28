@@ -20,6 +20,9 @@ void ObjPlttTransfer_CreateTransferTask(int resID, NNSG2dPaletteData *plttData);
 void ObjPlttTransfer_FreeTaskByID(int resId);
 NNSG2dImagePaletteProxy *ObjPlttTransfer_GetPlttProxyByID(int resID);
 NNSG2dImagePaletteProxy *ObjPlttTransfer_GetPlttProxyByID_UpdateRefProxyExtFlag(int resID, NNSG2dImageProxy *imageProxy);
+#ifdef PLATFORM_PC
+int ObjPlttTransfer_CountFreeMain(void); // palettes that ..._ExtPlttBanned can still get
+#endif
 u32 ObjPlttTransfer_GetPaletteVramOffset(NNSG2dImagePaletteProxy *proxy, NNS_G2D_VRAM_TYPE vramType);
 
 #endif // POKEHEARTGOLD_UNK_02022588_H

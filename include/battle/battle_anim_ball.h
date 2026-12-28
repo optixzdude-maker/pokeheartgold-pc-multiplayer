@@ -69,6 +69,9 @@ struct BallThrow { // TODO: Give a better name.
     struct BattleAnimPaletteBlend *paletteFlash;
     struct BattleAnimBattlerSprites *battlerSprites;
     int startDelay;
+#ifdef PLATFORM_PC
+    int thirdPlace; // battler type of the third place of a side, else 0
+#endif
 }; // Size: 0xe0
 
 typedef BOOL (*BallThrowFunc)(BallThrow *data);
