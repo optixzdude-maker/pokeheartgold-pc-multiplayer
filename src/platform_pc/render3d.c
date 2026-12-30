@@ -17,6 +17,9 @@
 
 #include <SDL.h>
 #include <SDL_opengl.h>
+/* words of Windows from the days of 16 bits */
+#undef near
+#undef far
 
 #define FUNCS(X)                                                               \
     X(PFNGLCREATESHADERPROC, glCreateShader)                                   \
