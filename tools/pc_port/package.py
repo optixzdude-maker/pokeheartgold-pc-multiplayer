@@ -55,13 +55,13 @@ def main():
     shutil.copy2(exe, out / "symbols" / exe_name)
     dst = folder / exe_name
     shutil.copy2(exe, dst)
+    exes = [dst]
     # the launcher of the fullscreen edition: it starts the game next to it
     launcher = build / f"Pokemon {title} Fullscreen{ext}"
     if launcher.is_file():
         shutil.copy2(launcher, folder / launcher.name)
         exes.append(folder / launcher.name)
     strip = shutil.which("llvm-strip") or shutil.which("strip")
-    exes = [dst]
     server = build / f"hgmp_server{ext}"
     if server.is_file():
         shutil.copy2(server, folder / server.name)
