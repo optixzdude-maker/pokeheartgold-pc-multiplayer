@@ -69,18 +69,39 @@ void releaseMdlTex_Internal_(G3dResMat *pMat, G3dResBindEntry *pBind) {
 // h_kage, f_kage, as_kage (kage: shadow), a18_shadow. A bit of POLYGON_ATTR that the DS does not use
 // tells the renderer (R3D_BAKED in render3d.h), which has shadows of its own. The shade under the
 // leaves of the forests (tree_kage, ubashadow) is something else: nothing there would cast it.
-static void MarkShadow(G3dResMat *pMat, const G3dResBindEntry *pBind, const NNSG3dResName *pName) {
+// In the same way water (R3D_WATER), trees (R3D_TREE) and tall grass (R3D_GRASS).
+static u32 WhatIsIt(const char *name) {
+    static const char *const k_water[] = { "sea_on", "sea_un", "sea.", "dsea_", "asasea", "dun_sea", "pond_on", "pond_un", "pond_sub", "river", "lakep", "bf_lake", "d22_mizu", "g02pond" };
+    static const char *const k_tree[] = { "tree", "conttree", "d05tree", "antree", "g02tree", "g1_tree", "t_tree", "gof_2_ki" };
+    static const char *const k_grass[] = { "egrass", "ngrass", "l_grass", "lgrass", "ar_grass", "bf_ngrass" };
+    if ((__builtin_strstr(name, "kage") != NULL || __builtin_strstr(name, "shadow") != NULL)
+        && __builtin_strstr(name, "tree") == NULL && __builtin_strstr(name, "uba") == NULL) {
+        return 1u << 30;
+    }
+    for (u32 i = 0; i < sizeof k_water / sizeof k_water[0]; i++) {
+        if (__builtin_strncmp(name, k_water[i], __builtin_strlen(k_water[i])) == 0) return 1u << 21;
+    }
+    for (u32 i = 0; i < sizeof k_grass / sizeof k_grass[0]; i++) {
+        if (__builtin_strncmp(name, k_grass[i], __builtin_strlen(k_grass[i])) == 0) return 1u << 23;
+    }
+    for (u32 i = 0; i < sizeof k_tree / sizeof k_tree[0]; i++) {
+        if (__builtin_strncmp(name, k_tree[i], __builtin_strlen(k_tree[i])) == 0 && __builtin_strstr(name, "kage") == NULL) return 1u << 22;
+    }
+    return 0;
+}
+
+static void MarkMaterial(G3dResMat *pMat, const G3dResBindEntry *pBind, const NNSG3dResName *pName) {
     char name[17] = { 0 };
     __builtin_memcpy(name, pName, 16);
-    if ((__builtin_strstr(name, "kage") == NULL && __builtin_strstr(name, "shadow") == NULL)
-        || __builtin_strstr(name, "tree") != NULL || __builtin_strstr(name, "uba") != NULL) {
+    const u32 mark = WhatIsIt(name);
+    if (mark == 0) {
         return;
     }
     const u8 *pMatIdx = (const u8 *)pMat + pBind->ofsMatIdxList;
     for (u32 i = 0; i < pBind->numMat; i++) {
         G3dResMatData *pMatData = GetResMatDataByIdx(pMat, pMatIdx[i]);
-        pMatData->prmPolygonAttr |= 1u << 30;
-        pMatData->polygonAttrMask |= 1u << 30;
+        pMatData->prmPolygonAttr |= mark;
+        pMatData->polygonAttrMask |= mark;
     }
 }
 #endif
@@ -106,7 +127,7 @@ BOOL NNS_G3dBindMdlTex(NNSG3dResMdl *pResMdl, const NNSG3dResTex *pTex) {
             if (!(pBind->flag & G3D_RESBIND_BOUND)) {
                 bindMdlTex_Internal_(pMat, pBind, pTex, pTexData);
 #ifdef PLATFORM_PC
-                MarkShadow(pMat, pBind, pName);
+                MarkMaterial(pMat, pBind, pName);
 #endif
             }
         } else {

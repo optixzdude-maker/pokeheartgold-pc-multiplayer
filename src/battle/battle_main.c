@@ -4,6 +4,10 @@
 
 #include "global.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/battle_world.h"
+#endif
+
 #include "constants/battle.h"
 #include "constants/battle_menu.h"
 #include "constants/game_stats.h"
@@ -345,6 +349,9 @@ void Battle_BattleInit(OverlayManager *manager) {
     battleSystem->msgFormat = MessageFormat_New(HEAP_ID_BATTLE);
     battleSystem->msgBuffer = String_New(320, HEAP_ID_BATTLE);
     MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_BG), battleSystem->bgPaletteBackup, 224);
+#ifdef PLATFORM_PC
+    pc_battle_world_colours(battleSystem->bgPaletteBackup);
+#endif
     MIi_CpuCopy16(PaletteData_GetUnfadedBuf(battleSystem->palette, PLTTBUF_MAIN_OBJ), battleSystem->objPaletteBackup, sizeof(battleSystem->objPaletteBackup));
     colorIndex = BattleSystem_GetBgTimeOfDay(battleSystem);
     PaletteData_FillPaletteInBuffer(battleSystem->palette, PLTTBUF_MAIN_BG, PLTTSEL_BOTH, gBattleBgFillColors[battleSystem->backgroundId][colorIndex], 0, 112);

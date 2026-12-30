@@ -22,6 +22,11 @@ enum {
 /* In R3dPoly.attr, a bit that the DS does not use: a shadow that is part of a
  * map's model (g3d_mdl_bind.c). Not drawn in the sun. */
 #define R3D_BAKED (1u << 30)
+/* The same for water and for trees. */
+#define R3D_WATER (1u << 21)
+#define R3D_TREE  (1u << 22)
+#define R3D_GRASS (1u << 23)   /* the tall one, painted on the ground */
+#define R3D_TUFT  (1u << 31)   /* made by battle_world.c: it can hide those who battle */
 
 typedef struct {
     float clip[4];       /* as the DS clips it, in the polygon's viewport */
@@ -44,7 +49,7 @@ typedef struct {
     float extent;        /* about how far one sees from there */
     float sun;           /* 0..1 strength of the shadows */
     float hour;          /* 0..24 */
-    float field;         /* 1: it is the overworld */
+    float field;         /* 1: it is the overworld, 2: under the sky */
     float proj[4][4];    /* camera to clip space, row vectors */
 } R3dScene;
 
@@ -78,6 +83,10 @@ typedef struct {
     float    hofs[192];              /* BG0HOFS of each line */
     int      bright;                 /* MASTER_BRIGHT: 0 none, 1 up, 2 down */
     float    bright_by;              /* 0..1 */
+    /* In a battle where one stands (battle_world.h): how much of the world is seen, 0..255: in
+     * `rest` in the lowest 8 bits, in `over` in the next ones; what they say is added to it. */
+    uint32_t world[192][R3D_LAYER_W];
+    bool     has_world;
     int      screen;                 /* 0 top, 1 bottom */
 } R3dLayers;
 
@@ -114,6 +123,8 @@ void r3d_set_side_layers(unsigned bits, int last);
 int  r3d_side_last(void);
 unsigned r3d_side_layers(void);
 void r3d_set_wanted(bool wanted);
+/* The light of the overworld: leaves, clouds, water, depth of field (config: light). */
+void r3d_set_light(bool wanted);
 /* OpenGL is ready / about to go. */
 bool r3d_init(void);
 void r3d_shutdown(void);
@@ -135,5 +146,16 @@ void r3d_draw(int w, int h, int filter);
 void r3d_draw_part(int w, int h, int filter, const int part[4]);
 /* The same as a new picture, top row first (free()); for screenshots. */
 uint32_t *r3d_picture(int w, int h);
+
+/* For battle_world.c: the frame that is shown, or NULL; its textures can be kept. */
+const R3dFrame *r3d_shown(void);
+/* Returns how much of it, at the bottom, is empty: 0..1. */
+float r3d_keep_texture(uint32_t tex, uint32_t pltt);
+/* A picture of our own among them; and the mean colour of one, 0..255. */
+void r3d_keep_picture(uint32_t tex, uint32_t pltt, const uint32_t *px);
+void r3d_kept_colour(uint32_t tex, uint32_t pltt, float out[3]);
+void r3d_forget_kept(void);
+/* Only the kept world, in the current viewport; false: there is none. */
+bool r3d_draw_world(int w, int h);
 
 #endif /* PHG_RENDER3D_H */

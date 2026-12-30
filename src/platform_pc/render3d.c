@@ -7,6 +7,7 @@
  * resolution). New: resolution, smoothed edges, colours that are not cut to 5
  * bits, and the shadows of the sun. */
 #include "render3d.h"
+#include "battle_world.h"
 #include "platform_pc.h"
 
 #include <math.h>
@@ -73,22 +74,31 @@ FUNCS(DECLARE)
 #define SHADOW_SIZE 2048
 #define SAMPLES     4
 
-static bool s_wanted = true, s_ready;
+static bool s_wanted = true, s_ready, s_light = true;
 static const R3dFrame  *s_frame;
 static const R3dLayers *s_layers;
 static R3dDecode s_decode;
 static bool s_new_scene, s_new_layers;
 
-static GLuint s_scene_prog, s_sun_prog, s_join_prog, s_final_prog;
+static GLuint s_scene_prog, s_sun_prog, s_join_prog, s_final_prog, s_blur_prog, s_look_prog;
 static GLuint s_vao, s_empty_vao, s_vbo;
 /* Multisampled: the colour times how much is covered, with the alpha of the DS
  * (the highest of those that lie over each other); the thickness of the fog;
  * how much is covered. */
-static GLuint s_ms_fbo, s_ms_tex[3], s_ms_depth;
+static GLuint s_ms_fbo, s_ms_tex[4], s_ms_depth;
 static int    s_samples;
-static GLuint s_fbo, s_color;                      /* the result */
+/* The result, and how far away all of it is: of the game's 3D picture, and of the
+ * world behind a battle. Then the same with light and depth of field. */
+enum { GAME, WORLD };
+static GLuint s_fbo[2], s_color[2], s_far[2], s_look_fbo[2], s_look[2];
+static bool   s_has_look[2];
+#define SMALL 4                                    /* two of half the size, two of an eighth: blurred */
+static GLuint s_small_fbo[SMALL], s_small[SMALL];
+static GLuint s_tree_tex;                          /* where trees are, around what the camera looks at */
+static float  s_tree_at[3];                        /* its corner (x, z), and 1 / its size */
+static Uint32 s_clock;                             /* for water, clouds, leaves: 1/60 s */
 static GLuint s_sun_fbo, s_sun_map;
-static GLuint s_layer_tex[3];                      /* over, rest, the air */
+static GLuint s_layer_tex[4];                      /* over, rest, the air, how much of the world */
 static int    s_w, s_h;
 static R3dFrame s_drawn;   /* what s_color shows; serial 0: nothing */
 static uint32_t s_drawn_step;   /* and the splashes in it */
@@ -105,12 +115,14 @@ static const char k_scene_vs[] =
     "layout(location=1) in vec3 a_world;\n"
     "layout(location=3) in vec3 a_color;\n"
     "layout(location=4) in vec2 a_uv;\n"
+    "layout(location=5) in vec4 a_box;\n"
+    "flat out vec4 v_box;\n"
     "uniform vec4 u_view;\n"       /* the polygon's viewport in the screen: scale, offset */
     "uniform float u_near;\n"      /* > 0: w buffer */
     "out vec3 v_color; out vec2 v_uv; out vec3 v_world; out float v_depth;\n"
     "out float gl_ClipDistance[2];\n"
     "void main() {\n"
-    "    v_color = a_color; v_uv = a_uv; v_world = a_world;\n"
+    "    v_color = a_color; v_uv = a_uv; v_world = a_world; v_box = a_box;\n"
     "    gl_ClipDistance[0] = a_clip.w + a_clip.z;\n"
     "    gl_ClipDistance[1] = a_clip.w - a_clip.z;\n"
     "    float z = u_near > 0.0 ? a_clip.w - 2.0 * u_near : a_clip.z;\n"
@@ -118,10 +130,30 @@ static const char k_scene_vs[] =
     "}\n";
 
 /* Texels are crisp squares whose edges are smoothed over one pixel. */
+#define NOISE_GLSL \
+    "float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y); }\n" \
+    "float noise(vec2 p) {\n" \
+    "    vec2 i = floor(p), f = fract(p);\n" \
+    "    f = f * f * (3.0 - 2.0 * f);\n" \
+    "    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);\n" \
+    "}\n" \
+    /* how far it is to the edge between two cells */ \
+    "float cells(vec2 p, float t) {\n" \
+    "    vec2 i = floor(p);\n" \
+    "    float a = 9.0, b = 9.0;\n" \
+    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n" \
+    "        vec2 c = i + vec2(x, y), at = c + 0.5 + 0.38 * sin(t + 6.283 * vec2(hash(c), hash(c + 17.0)));\n" \
+    "        float d = distance(p, at);\n" \
+    "        if (d < a) { b = a; a = d; } else b = min(b, d);\n" \
+    "    }\n" \
+    "    return b - a;\n" \
+    "}\n"
+
 #define TEXEL_GLSL \
     "vec4 texel(vec2 t) {\n" \
     "    vec2 w = max(fwidth(t), vec2(1e-5)), edge = floor(t + 0.5);\n" \
     "    t = edge + clamp((t - edge) / w, -0.5, 0.5);\n" \
+    "    if (v_box.z > v_box.x) t = clamp(t, v_box.xy + 0.5, v_box.zw - 0.5);\n" \
     "    vec4 c = texture(u_tex, t / u_size);\n" \
     "    return vec4(c.rgb / max(c.a, 1e-3), c.a);\n" \
     "}\n"
@@ -129,6 +161,7 @@ static const char k_scene_vs[] =
 static const char k_scene_fs[] =
     "#version 330 core\n"
     "in vec3 v_color; in vec2 v_uv; in vec3 v_world;\n"
+    "flat in vec4 v_box;\n"
     "layout(location=0) out vec4 o_color;\n"
     "layout(location=1) out float o_fog;\n"   /* how thick, for the end: a clear thing in front can take it away */
     "layout(location=2) out vec4 o_cover;\n"
@@ -145,7 +178,70 @@ static const char k_scene_fs[] =
     "uniform float u_sun;\n"           /* strength for this polygon */
     "uniform mat4 u_light;\n"
     "uniform vec3 u_to_sun, u_eye, u_lit, u_shade;\n"
+    "layout(location=3) out vec4 o_far;\n"
+    "uniform float u_time;\n"
+    "uniform bool u_outside;\n"          /* the overworld, under the sky */
+    "uniform int u_what;\n"              /* 0 other, 1 the map, 2 its water, 3 a tuft of grass */
+    "uniform sampler2D u_trees;\n"
+    "uniform vec3 u_trees_at;\n"
+    "uniform vec3 u_cut;\n"              /* nearer than x and higher than y: gone. z: 1 for the map */
+    "uniform vec4 u_haze;\n"             /* its colour, and 1 / how far away it is that thick */
+    "uniform float u_haze_from;\n"
+    "uniform sampler2D u_battlers;\n"    /* those who battle, as the game draws them */
+    "uniform vec3 u_feet[2], u_ahead, u_cast;\n"
+    "uniform mat4 u_to_clip;\n"
+    "uniform float u_battle, u_widen;\n"
     TEXEL_GLSL
+    NOISE_GLSL
+    /* The shadow of a cloud that goes over the land, and light that comes through
+     * leaves where trees are near. Both are the same along a ray of the sun. */
+    "float through(vec3 p) {\n"
+    "    vec2 q = p.xz - u_to_sun.xz / u_to_sun.y * p.y;\n"
+    "    float trees = texture(u_trees, (p.xz - u_trees_at.xy) * u_trees_at.z).r;\n"
+    "    vec2 wind = vec2(sin(u_time * 0.5), cos(u_time * 0.37)) * 1.6;\n"
+    "    float n = noise((q + wind) / 23.0) * 0.62 + noise((q - wind * 1.4) / 10.0 + 7.3) * 0.38;\n"
+    "    float leaves = smoothstep(0.43, 0.55, n);\n"
+    "    float c = noise(q / 210.0 + vec2(u_time * 0.035, u_time * 0.02)) * 0.7 + noise(q / 90.0 + vec2(u_time * 0.05, 3.0)) * 0.3;\n"
+    "    return mix(1.0, leaves, smoothstep(0.05, 0.6, trees)) * mix(0.55, 1.0, smoothstep(0.30, 0.46, c));\n"
+    "}\n"
+    /* The picture of those who battle stands on the ground: what is on the way
+     * from there to the sun? */
+    "float battlers(vec3 p) {\n"
+    "    float dark = 0.0;\n"
+    "    for (int i = 0; i < 2; i++) {\n"
+    "        vec3 to = u_feet[i] - p;\n"
+    "        float t = dot(to, u_ahead) / dot(u_cast, u_ahead);\n"
+    "        if (t < 0.0 || t > 70.0 || abs(to.y) > 12.0) continue;\n"
+    "        vec3 h = p + u_cast * t;\n"
+    "        h.y -= 0.6;\n"
+    "        vec4 c = u_to_clip * vec4(h, 1.0);\n"
+    "        c.xy /= c.w;\n"
+    "        if (i == 0 ? c.x < -0.25 || c.y < -0.2 : c.x > 0.25) continue;\n"
+    "        vec2 at = vec2(0.5 + c.x * 0.5 * u_widen, 0.5 + c.y * 0.5), px = vec2(0.0022, 0.0035);\n"
+    "        float a = 0.0;\n"
+    "        for (int k = 0; k < 4; k++) a += smoothstep(0.6, 0.95, texture(u_battlers, at + px * (vec2(k & 1, k >> 1) - 0.5)).a);\n"
+    "        dark = max(dark, a * 0.25);\n"
+    "    }\n"
+    "    return dark;\n"
+    "}\n"
+    /* Deep, with the light of the sky on it and a net of light in it; where the sun
+     * meets it, single pixels sparkle. */
+    "vec3 water(vec3 c, float lit) {\n"
+    "    vec2 p = v_world.xz;\n"
+    "    float t = u_time;\n"
+    "    vec2 w = p + vec2(noise(p / 13.0 + t * 0.22), noise(p / 13.0 + 9.0 - t * 0.18)) * 9.0;\n"
+    "    float big = noise(w / 46.0 + vec2(t * 0.05, 0.0)), net = cells(w / 11.0, t * 0.35);\n"
+    "    vec3 deep = mix(vec3(0.05, 0.24, 0.52), vec3(0.10, 0.42, 0.72), big);\n"
+    "    float own = dot(c, vec3(0.3, 0.5, 0.2));\n"
+    "    deep = mix(deep, c * vec3(0.55, 0.85, 1.0), 0.28) * (0.80 + 0.35 * own);\n"
+    "    deep += vec3(0.05, 0.16, 0.20) * smoothstep(0.10, 0.0, net) * 0.75;\n"
+    "    float sky = noise(vec2(w.x / 17.0, w.y / 8.0) + vec2(-t * 0.16, t * 0.10)) * noise(w / 39.0 + 4.0);\n"
+    "    deep = mix(deep, vec3(0.62, 0.82, 0.98), smoothstep(0.34, 0.75, sky) * 0.55);\n"
+    "    vec2 cell = floor(p * vec2(0.72, 1.05));\n"
+    "    float h = hash(cell), group = noise(p / 19.0 + vec2(t * 0.12, -t * 0.09));\n"
+    "    float spark = step(0.90 - 0.07 * group, h) * pow(max(sin(t * (1.4 + 2.2 * hash(cell + 3.7)) + h * 91.0), 0.0), 9.0) * smoothstep(0.42, 0.66, group);\n"
+    "    return mix(deep, vec3(1.0), clamp(spark * (0.25 + 0.95 * lit), 0.0, 1.0));\n"
+    "}\n"
     /* Shadows are pixel art, too: the ground is made of squares as large as its
      * texels (one unit of the world) and each is in the sun or not, as
      * most of it is. Their edges are smoothed over one pixel of the window, like
@@ -214,7 +310,19 @@ static const char k_scene_fs[] =
     "    if (u_ref >= 0.0 && a <= u_ref) discard;\n"
     "    if (u_pass == 1 && a < 0.985) discard;\n"
     "    if (u_pass == 2 && a >= 0.985) discard;\n"
-    "    if (u_sun > 0.0) c *= mix(vec3(1.0), mix(u_shade, u_lit, sunlight()), u_sun);\n"
+    "    float far = 1.0 / gl_FragCoord.w;\n"
+    "    if (u_cut.z > 0.0 && v_world.y > u_cut.y && far < u_cut.x) discard;\n"
+    "    float lit = 1.0;\n"
+    "    if (u_sun > 0.0) lit = (u_what == 3 ? sun_at(v_world + u_to_sun * 5.0) : sunlight()) * (u_outside ? through(v_world) : 1.0);\n"
+    "    if (u_outside && u_what > 0) {\n"      /* less of the mint green of the DS */
+    "        float green = clamp((c.g - max(c.r, c.b * 0.85)) * 3.5, 0.0, 1.0);\n"
+    "        c *= mix(vec3(1.0), vec3(1.06, 0.93, 0.62), green);\n"
+    "    }\n"
+    "    if (u_what == 2) c = water(c, lit * u_sun) * clamp(dot(v_color, vec3(0.4)), 0.25, 1.0);\n"
+    "    if (u_battle > 0.0 && u_what > 0) lit *= 1.0 - battlers(v_world) * (u_sun > 0.0 ? 1.0 : 0.0);\n"
+    "    if (u_sun > 0.0) c *= mix(vec3(1.0), mix(u_shade, mix(u_lit, vec3(0.95, 0.93, 0.88), smoothstep(0.7, 1.0, dot(c, vec3(0.34)))), lit), u_sun);\n"
+    "    if (u_battle > 0.0 && u_what > 0) c *= 1.0 - (u_sun > 0.0 ? 0.22 : 0.35) * battlers(v_world);\n"
+    "    if (u_haze.a > 0.0) c = mix(c, u_haze.rgb, clamp((far - u_haze_from) * u_haze.a, 0.0, 0.85));\n"
     "    o_fog = 0.0;\n"
     "    if (u_fog) {\n"
     "        float z = u_wbuffer ? 64.0 / gl_FragCoord.w : gl_FragCoord.z * 32767.0;\n"
@@ -224,6 +332,7 @@ static const char k_scene_fs[] =
     "    if (u_pass == 1) a = 1.0;\n"
     "    o_color = u_pass == 0 ? vec4(c, a) : vec4(c * a, a);\n"
     "    o_cover = vec4(u_pass == 0 ? 1.0 : a, 0.0, 0.0, a);\n"
+    "    o_far = vec4(u_what == 3 ? -far : far, 0.0, 0.0, 1.0);\n"
     "}\n";
 
 static const char k_sun_vs[] =
@@ -253,8 +362,9 @@ static const char k_final_vs[] =
 /* Fog, then the samples of a pixel become one. */
 static const char k_join_fs[] =
     "#version 330 core\n"
-    "out vec4 o_color;\n"
-    "uniform sampler2DMS u_scene, u_fog, u_cover;\n"
+    "layout(location=0) out vec4 o_color;\n"
+    "layout(location=1) out float o_far;\n"
+    "uniform sampler2DMS u_scene, u_fog, u_cover, u_far;\n"
     "uniform int u_samples;\n"
     "uniform vec4 u_fog_color;\n"
     "uniform bool u_fog_alpha;\n"
@@ -269,6 +379,76 @@ static const char k_join_fs[] =
     "        sum += c;\n"
     "    }\n"
     "    o_color = sum / float(u_samples);\n"
+    "    o_far = texelFetch(u_far, ivec2(gl_FragCoord.xy), 0).r;\n"
+    "}\n";
+
+/* What is out of focus, blurred: two times, once for each direction. The first one
+ * also makes it smaller and says what may go into it: for the depth of field only
+ * what is out of focus itself, for the glow only what is bright. */
+#define FOCUS_GLSL \
+    "uniform vec4 u_focus;\n"             /* blurred at x and nearer, sharp from y to z, blurred at w */ \
+    "float blurred(float far) { far = abs(far); return max(1.0 - smoothstep(u_focus.x, u_focus.y, far), smoothstep(u_focus.z, u_focus.w, far)); }\n"
+
+static const char k_blur_fs[] =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "out vec4 o_color;\n"
+    "uniform sampler2D u_from, u_far;\n"
+    "uniform vec2 u_step;\n"
+    "uniform float u_night;\n"
+    "uniform int u_kind;\n"               /* 0 only blur, 1 the depth of field begins, 2 the glow begins */
+    FOCUS_GLSL
+    "void main() {\n"
+    "    vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);\n"
+    "    vec4 sum = vec4(0.0);\n"
+    "    for (int i = -4; i <= 4; i++) {\n"
+    "        vec2 at = uv + u_step * float(i);\n"
+    "        float w = exp(-float(i * i) / 9.0);\n"
+    "        vec4 c = texture(u_from, at);\n"
+    "        if (u_kind == 1) c *= (blurred(texture(u_far, at).r) + 0.003);\n"
+    "        if (u_kind == 2) { float l = max(c.r, max(c.g, c.b)), warm = smoothstep(0.62, 0.85, c.r) * clamp((c.r - c.b) * 2.6, 0.0, 1.0); c = vec4(c.rgb * mix(smoothstep(0.90, 1.0, l) * (0.35 + 0.65 * smoothstep(0.75, 1.0, min(c.g, c.b) + 0.2 * l)), warm, u_night), 1.0); }\n"
+    "        sum += c * w;\n"
+    "    }\n"
+    "    o_color = u_kind == 1 ? sum / max(sum.a, 1e-4) * vec4(vec3(1.0), 0.0) + vec4(0.0, 0.0, 0.0, 1.0) : sum / 4.9;\n"
+    "}\n";
+
+/* The whole picture: depth of field, glow, rays of light, colours; and the sky
+ * where nothing is. */
+static const char k_look_fs[] =
+    "#version 330 core\n"
+    "in vec2 v_uv;\n"
+    "out vec4 o_color;\n"
+    "uniform sampler2D u_scene, u_far, u_soft, u_glow;\n"
+    "uniform vec3 u_sky[2];\n"            /* above, and at the horizon */
+    "uniform float u_sky_on, u_horizon, u_glow_by, u_rays, u_time, u_strong, u_night, u_dull;\n"
+    "uniform vec2 u_shape;\n"
+    FOCUS_GLSL
+    NOISE_GLSL
+    "void main() {\n"
+    "    vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);\n"
+    "    vec4 c = texture(u_scene, uv);\n"
+    "    float far = texture(u_far, uv).r, there = c.a;\n"
+    "    if (u_sky_on > 0.0) {\n"
+    "        float up = clamp((uv.y - u_horizon) * 2.2 + 0.25, 0.0, 1.0);\n"
+    "        c = vec4(c.rgb + (1.0 - c.a) * mix(u_sky[1], u_sky[0], up), 1.0);\n"
+    "    }\n"
+    "    c.rgb = mix(c.rgb, texture(u_soft, uv).rgb, blurred(far) * smoothstep(0.5, 0.9, there));\n"
+    "    c.rgb += texture(u_glow, uv).rgb * u_glow_by;\n"
+    "    vec2 p = (v_uv - 0.5) * u_shape;\n"
+    "    if (u_rays > 0.0) {\n"
+    "        float a = p.x * 0.80 + p.y * 0.60, ray = noise(vec2(a * 7.0 + u_time * 0.04, u_time * 0.05)) * noise(vec2(a * 17.0 - u_time * 0.03, 5.0));\n"
+    "        c.rgb += vec3(1.0, 0.92, 0.66) * smoothstep(0.18, 0.62, ray) * u_rays * clamp(0.75 - v_uv.y, 0.0, 1.0);\n"
+    "    }\n"
+    "    vec3 k = c.rgb / max(c.a, 1e-3);\n"
+    "    float l = dot(k, vec3(0.3, 0.55, 0.15));\n"
+    "    vec3 n = mix(vec3(l), k, 1.0 + 0.16 * u_strong - 0.42 * u_night);\n"
+    "    n = mix(n, n * n * (3.0 - 2.0 * n), 0.30 * u_strong);\n"
+    /* at night windows and lamps stay bright */
+    "    float warm = smoothstep(0.60, 0.85, k.r) * clamp((k.r - k.b) * 2.6, 0.0, 1.0);\n"
+    "    n *= mix(vec3(1.0), mix(vec3(0.60, 0.62, 0.66), vec3(1.12, 1.04, 0.90), warm), u_night);\n"
+    "    n = mix(n, (n * 0.8 + 0.2 * dot(n, vec3(0.3, 0.55, 0.15))) * vec3(0.80, 0.86, 0.95), u_dull);\n"
+    "    n *= 1.0 - 0.22 * u_strong * smoothstep(0.35, 1.05, length(p));\n"
+    "    o_color = vec4(clamp(n, 0.0, 1.0) * c.a, c.a);\n"
     "}\n";
 
 /* The picture filters are those of gfx_pc.c, on the 2D layers. */
@@ -276,8 +456,14 @@ static const char k_final_fs[] =
     "#version 330 core\n"
     "in vec2 v_uv;\n"
     "out vec4 o_color;\n"
-    "uniform sampler2D u_scene, u_over, u_rest, u_air;\n"
-    "uniform bool u_weather;\n"
+    "uniform sampler2D u_scene, u_over, u_rest, u_air, u_world, u_much;\n"
+    "uniform bool u_weather, u_behind, u_alone;\n"
+    "uniform float u_flash_white;\n"
+    "uniform vec3 u_world_by, u_world_plus;\n"
+    "uniform sampler2D u_world_far;\n"
+    "uniform vec2 u_feet_far;\n"        /* how far away the two sides stand */
+    "float g_hidden[2];\n"
+    "vec3 g_world;\n"
     "uniform vec3 u_tint;\n"
     "uniform float u_grey, u_flash;\n"
     "uniform float u_hofs[192];\n"
@@ -286,9 +472,15 @@ static const char k_final_fs[] =
     "vec3 at(ivec2 t) {\n"
     "    t = clamp(t + ivec2(96, 0), ivec2(0), ivec2(447, 191));\n"
     "    vec4 over = texelFetch(u_over, t, 0), rest = texelFetch(u_rest, t, 0), c = vec4(0.0);\n"
+    "    if (u_behind) {\n"
+    "        vec4 much = texelFetch(u_much, t, 0);\n"
+    "        rest.rgb = min(rest.rgb + much.r * g_world, 1.0);\n"
+    "        over.rgb = min(over.rgb + much.g * g_world, 1.0);\n"
+    "    }\n"
     "    float x = v_uv.x + u_hofs[t.y] / (256.0 + 2.0 * u_side);\n"
     "    if (x >= 0.0 && x <= 1.0) c = texture(u_scene, vec2(x, 1.0 - v_uv.y));\n"
     "    c.rgb /= max(c.a, 1e-3);\n"
+    "    if (u_behind) c.a *= 1.0 - g_hidden[t.x - 96 > 118 && t.y < 100 ? 0 : 1];\n"
     "    if (u_weather) {\n"
     "        vec4 air = texelFetch(u_air, t, 0);\n"
     "        c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.55, 0.15))), u_grey * (1.0 - u_flash)) * mix(u_tint, vec3(1.0, 1.04, 1.12), u_flash);\n"
@@ -298,7 +490,13 @@ static const char k_final_fs[] =
     "    return mix(rest.rgb, r, min(c.a * (rest.a > 0.5 ? 16.0 : 1.5), 1.0));\n"
     "}\n"
     "void main() {\n"
+    "    if (u_alone) { o_color = vec4(mix(texture(u_world, vec2(v_uv.x, 1.0 - v_uv.y)).rgb, vec3(1.0), u_flash_white), 1.0); return; }\n"
     "    vec2 ds = v_uv * vec2(256.0 + 2.0 * u_side, 192.0) - vec2(u_side, 0.0);\n"
+    "    if (u_behind) g_world = clamp(texture(u_world, vec2(v_uv.x, 1.0 - v_uv.y)).rgb * u_world_by + u_world_plus, 0.0, 1.0);\n"
+    "    if (u_behind) {\n"
+    "        float far = texture(u_world_far, vec2(v_uv.x, 1.0 - v_uv.y)).r;\n"
+    "        for (int k = 0; k < 2; k++) g_hidden[k] = k == 0 && far < 0.0 && -far < u_feet_far[k] && -far > u_feet_far[k] - 24.0 ? 1.0 : 0.0;\n"
+    "    }\n"
     "    vec2 p = ds - 0.5;\n"
     "    vec2 f = fract(p);\n"
     "    ivec2 i = ivec2(floor(p));\n"
@@ -399,9 +597,20 @@ static bool is_current(const Texture *t) {
     return t->pal_hi <= t->pal_lo || !changed(s_pal_version, PAL_SIZE / PAL_PAGE, PAL_PAGE, t->pal_lo, t->pal_hi, t->version);
 }
 
+/* Those of the world behind a battle: the memory of the DS has others by then. */
+static Texture s_kept[MAX_TEX];
+static int     s_kept_count;
+static bool    s_use_kept;
+
 static const Texture *texture(uint32_t tex, uint32_t pltt) {
     static uint32_t s_pixels[1024 * 1024];
     tex &= 0x3FFFFFFF;   /* not how its coordinates are made */
+    if (s_use_kept) {
+        for (int i = 0; i < s_kept_count; i++) {
+            if (s_kept[i].tex == tex && s_kept[i].pltt == pltt) return &s_kept[i];
+        }
+        return &s_kept[0];
+    }
     Texture *t = NULL;
     for (int i = 0; i < s_texture_count && t == NULL; i++) {
         if (s_textures[i].tex == tex && s_textures[i].pltt == pltt) t = &s_textures[i];
@@ -439,6 +648,60 @@ static const Texture *texture(uint32_t tex, uint32_t pltt) {
     return t;
 }
 
+float r3d_keep_texture(uint32_t tex, uint32_t pltt) {
+    tex &= 0x3FFFFFFF;
+    if ((tex >> 26 & 7) == 0 || s_kept_count == MAX_TEX || !r3d_on()) return 0;
+    const float rows = (float)(8 << (tex >> 23 & 7));
+    for (int i = 0; i < s_kept_count; i++) {
+        if (s_kept[i].tex == tex && s_kept[i].pltt == pltt) return (float)s_kept[i].empty / rows;
+    }
+    p_glActiveTexture(GL_TEXTURE0);
+    Texture *t = (Texture *)texture(tex, pltt);
+    s_kept[s_kept_count++] = *t;
+    glGenTextures(1, &t->id);      /* the other one is made again when it is needed */
+    t->tex = 0xFFFFFFFF;
+    t->used = 0;
+    return (float)t->empty / rows;
+}
+
+static void plain_texture(GLuint id, GLint format, int w, int h, GLenum from, GLenum type, GLint filter);
+
+void r3d_keep_picture(uint32_t tex, uint32_t pltt, const uint32_t *px) {
+    if (s_kept_count == MAX_TEX || !r3d_on()) return;
+    Texture *t = &s_kept[s_kept_count++];
+    memset(t, 0, sizeof *t);
+    t->tex = tex & 0x3FFFFFFF;
+    t->pltt = pltt;
+    glGenTextures(1, &t->id);
+    p_glActiveTexture(GL_TEXTURE0);
+    plain_texture(t->id, GL_RGBA8, 8 << (tex >> 20 & 7), 8 << (tex >> 23 & 7), GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 8 << (tex >> 20 & 7), 8 << (tex >> 23 & 7), GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+
+void r3d_kept_colour(uint32_t tex, uint32_t pltt, float out[3]) {
+    const int n = (8 << (tex >> 20 & 7)) * (8 << (tex >> 23 & 7));
+    uint32_t *px = calloc((size_t)n, 4);
+    out[0] = 60, out[1] = 150, out[2] = 90;
+    for (int i = 0; i < s_kept_count && px != NULL; i++) {
+        if (s_kept[i].tex != (tex & 0x3FFFFFFF) || s_kept[i].pltt != pltt) continue;
+        double sum[4] = { 0, 0, 0, 0 };
+        glBindTexture(GL_TEXTURE_2D, s_kept[i].id);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        for (int k = 0; k < n; k++) {
+            for (int c = 0; c < 4; c++) sum[c] += px[k] >> 8 * c & 255;
+        }
+        for (int c = 0; c < 3 && sum[3] > 0; c++) out[c] = (float)(sum[c] * 255 / sum[3]);
+        break;
+    }
+    free(px);
+}
+
+void r3d_forget_kept(void) {
+    for (int i = 0; i < s_kept_count; i++) glDeleteTextures(1, &s_kept[i].id);
+    s_kept_count = 0;
+}
+
 /* ----------------------------------------------------- start and end */
 
 static float s_side;
@@ -472,6 +735,11 @@ float r3d_side(void) {
     return r3d_on() ? s_side : 0;
 }
 
+void r3d_set_light(bool wanted) {
+    s_light = wanted;
+    s_drawn.serial = 0;
+}
+
 bool r3d_on(void) {
     return s_wanted && s_ready;
 }
@@ -490,7 +758,7 @@ static void plain_texture(GLuint id, GLint format, int w, int h, GLenum from, GL
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-typedef struct { float clip[4], world[3], cast[3], color[3], uv[2]; } Vertex;
+typedef struct { float clip[4], world[3], cast[3], color[3], uv[2], box[4]; } Vertex;   /* box: of its texture, the part that is its own */
 
 /* A computer that draws with its processor would be far too slow. */
 static bool real_card(void) {
@@ -518,25 +786,27 @@ bool r3d_init(void) {
     s_sun_prog = build(k_sun_vs, k_sun_fs);
     s_join_prog = build(k_final_vs, k_join_fs);
     s_final_prog = build(k_final_vs, k_final_fs);
-    if (!s_scene_prog || !s_sun_prog || !s_join_prog || !s_final_prog) return false;
+    s_blur_prog = build(k_final_vs, k_blur_fs);
+    s_look_prog = build(k_final_vs, k_look_fs);
+    if (!s_scene_prog || !s_sun_prog || !s_join_prog || !s_final_prog || !s_blur_prog || !s_look_prog) return false;
 
     p_glGenVertexArrays(1, &s_empty_vao);
     p_glGenVertexArrays(1, &s_vao);
     p_glGenBuffers(1, &s_vbo);
     p_glBindVertexArray(s_vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
-    static const struct { int size; size_t at; } k_attributes[5] = {
+    static const struct { int size; size_t at; } k_attributes[6] = {
         { 4, offsetof(Vertex, clip) }, { 3, offsetof(Vertex, world) }, { 3, offsetof(Vertex, cast) },
-        { 3, offsetof(Vertex, color) }, { 2, offsetof(Vertex, uv) },
+        { 3, offsetof(Vertex, color) }, { 2, offsetof(Vertex, uv) }, { 4, offsetof(Vertex, box) },
     };
-    for (GLuint i = 0; i < 5; i++) {
+    for (GLuint i = 0; i < 6; i++) {
         p_glEnableVertexAttribArray(i);
         p_glVertexAttribPointer(i, k_attributes[i].size, GL_FLOAT, GL_FALSE, sizeof(Vertex), (void *)k_attributes[i].at);
     }
     p_glBindVertexArray(0);
 
-    glGenTextures(3, s_layer_tex);
-    for (int i = 0; i < 3; i++) plain_texture(s_layer_tex[i], GL_RGBA8, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
+    glGenTextures(4, s_layer_tex);
+    for (int i = 0; i < 4; i++) plain_texture(s_layer_tex[i], GL_RGBA8, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, GL_NEAREST);
 
     glGenTextures(1, &s_sun_map);
     plain_texture(s_sun_map, GL_DEPTH_COMPONENT32F, SHADOW_SIZE, SHADOW_SIZE, GL_DEPTH_COMPONENT, GL_FLOAT, GL_LINEAR);
@@ -554,13 +824,18 @@ bool r3d_init(void) {
 }
 
 static void free_targets(void) {
-    if (s_fbo != 0) {
+    if (s_fbo[0] != 0) {
         p_glDeleteFramebuffers(1, &s_ms_fbo);
-        p_glDeleteFramebuffers(1, &s_fbo);
+        p_glDeleteFramebuffers(2, s_fbo);
+        p_glDeleteFramebuffers(2, s_look_fbo);
+        p_glDeleteFramebuffers(SMALL, s_small_fbo);
         p_glDeleteRenderbuffers(1, &s_ms_depth);
-        glDeleteTextures(3, s_ms_tex);
-        glDeleteTextures(1, &s_color);
-        s_fbo = 0;
+        glDeleteTextures(4, s_ms_tex);
+        glDeleteTextures(2, s_color);
+        glDeleteTextures(2, s_far);
+        glDeleteTextures(2, s_look);
+        glDeleteTextures(SMALL, s_small);
+        s_fbo[0] = 0;
     }
 }
 
@@ -571,7 +846,10 @@ void r3d_shutdown(void) {
     free_targets();
     for (int i = 0; i < s_texture_count; i++) glDeleteTextures(1, &s_textures[i].id);
     s_texture_count = 0;
-    glDeleteTextures(3, s_layer_tex);
+    glDeleteTextures(4, s_layer_tex);
+    r3d_forget_kept();
+    glDeleteTextures(1, &s_tree_tex);
+    s_tree_tex = 0;
     glDeleteTextures(1, &s_splash_tex);
     s_splash_tex = 0;
     glDeleteTextures(1, &s_sun_map);
@@ -583,10 +861,29 @@ void r3d_shutdown(void) {
     p_glDeleteProgram(s_sun_prog);
     p_glDeleteProgram(s_join_prog);
     p_glDeleteProgram(s_final_prog);
+    p_glDeleteProgram(s_blur_prog);
+    p_glDeleteProgram(s_look_prog);
+}
+
+/* A framebuffer that draws into one or two textures of that size. */
+static bool one_target(GLuint *fbo, GLuint *color, GLuint *far, int w, int h) {
+    static const GLenum k_both[2] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1 };
+    glGenTextures(1, color);
+    plain_texture(*color, GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
+    p_glGenFramebuffers(1, fbo);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, *fbo);
+    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, *color, 0);
+    if (far != NULL) {
+        glGenTextures(1, far);
+        plain_texture(*far, GL_R16F, w, h, GL_RED, GL_FLOAT, GL_NEAREST);
+        p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, *far, 0);
+        p_glDrawBuffers(2, k_both);
+    }
+    return p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
 }
 
 static bool targets(int w, int h) {
-    if (s_fbo != 0 && w == s_w && h == s_h) return true;
+    if (s_fbo[0] != 0 && w == s_w && h == s_h) return true;
     free_targets();
     s_w = w, s_h = h;
     s_new_scene = true;
@@ -596,13 +893,13 @@ static bool targets(int w, int h) {
     glGetIntegerv(GL_MAX_SAMPLES, &most_depth);
     most = most_depth < most ? most_depth : most;
     s_samples = most < SAMPLES ? most : SAMPLES;
-    static const GLenum k_format[3] = { GL_RGBA8, GL_R8, GL_R8 };
-    static const GLenum k_place[3] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2 };
+    static const GLenum k_format[4] = { GL_RGBA8, GL_R8, GL_R8, GL_R16F };
+    static const GLenum k_place[4] = { GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1, GL_COLOR_ATTACHMENT2, GL_COLOR_ATTACHMENT3 };
     p_glGenFramebuffers(1, &s_ms_fbo);
     p_glBindFramebuffer(GL_FRAMEBUFFER, s_ms_fbo);
     p_glActiveTexture(GL_TEXTURE0);
-    glGenTextures(3, s_ms_tex);
-    for (int i = 0; i < 3; i++) {
+    glGenTextures(4, s_ms_tex);
+    for (int i = 0; i < 4; i++) {
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, s_ms_tex[i]);
         p_glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, s_samples, k_format[i], w, h, GL_TRUE);
         p_glFramebufferTexture2D(GL_FRAMEBUFFER, k_place[i], GL_TEXTURE_2D_MULTISAMPLE, s_ms_tex[i], 0);
@@ -611,14 +908,16 @@ static bool targets(int w, int h) {
     p_glBindRenderbuffer(GL_RENDERBUFFER, s_ms_depth);
     p_glRenderbufferStorageMultisample(GL_RENDERBUFFER, s_samples, GL_DEPTH32F_STENCIL8, w, h);
     p_glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, s_ms_depth);
-    p_glDrawBuffers(3, k_place);
+    p_glDrawBuffers(4, k_place);
     bool ok = p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
-    glGenTextures(1, &s_color);
-    plain_texture(s_color, GL_RGBA8, w, h, GL_RGBA, GL_UNSIGNED_BYTE, GL_LINEAR);
-    p_glGenFramebuffers(1, &s_fbo);
-    p_glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
-    p_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_color, 0);
-    ok = ok && p_glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    for (int i = 0; i < 2; i++) {
+        ok = one_target(&s_fbo[i], &s_color[i], &s_far[i], w, h) && ok;
+        ok = one_target(&s_look_fbo[i], &s_look[i], NULL, w, h) && ok;
+    }
+    for (int i = 0; i < SMALL; i++) {
+        const int by = i < 2 ? 2 : 8;
+        ok = one_target(&s_small_fbo[i], &s_small[i], NULL, w / by + 1, h / by + 1) && ok;
+    }
     p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
     return ok;
 }
@@ -754,6 +1053,19 @@ static void add_poly(const R3dFrame *f, int index, bool merge) {
         to_world(&f->scene, p->v[i].pos, v[i].world);
         memcpy(v[i].cast, v[i].world, sizeof v[i].cast);
     }
+    /* the pictures of people and Pokemon lie side by side in a texture: not a bit of the next one */
+    float box[4] = { 1e9f, 1e9f, -1e9f, -1e9f };
+    for (int i = 0; i < p->n; i++) {
+        for (int c = 0; c < 2; c++) {
+            box[c] = v[i].uv[c] < box[c] ? v[i].uv[c] : box[c];
+            box[c + 2] = v[i].uv[c] > box[c + 2] ? v[i].uv[c] : box[c + 2];
+        }
+    }
+    const bool own = p->n == 4 && (p->kind == R3D_SPRITE || p->kind == R3D_OTHER) && box[0] >= 0 && box[1] >= 0
+        && box[2] <= (float)(8 << (p->tex >> 20 & 7)) && box[3] <= (float)(8 << (p->tex >> 23 & 7)) && box[2] - box[0] >= 2 && box[3] - box[1] >= 2;
+    for (int i = 0; i < 4; i++) {
+        for (int c = 0; c < 4; c++) v[i].box[c] = own ? box[c] : 0;
+    }
     if (p->kind == R3D_SPRITE) {
         /* Leans back to face the camera. Its shadow is that of one that stands
          * upright where its feet are seen, and the light there is that of all
@@ -818,7 +1130,7 @@ static bool decal(const R3dFrame *f, const R3dPoly *p) {
 }
 
 static bool casts(const R3dPoly *p) {
-    return (p->kind == R3D_MAP || p->kind == R3D_SPRITE) && !translucent(p) && (p->attr >> 16 & 31) != 0 && (p->attr >> 4 & 3) != 3;
+    return (p->kind == R3D_MAP || p->kind == R3D_SPRITE) && !(p->attr & R3D_TUFT) && !translucent(p) && (p->attr >> 16 & 31) != 0 && (p->attr >> 4 & 3) != 3;
 }
 
 #define U(prog, name) p_glGetUniformLocation(prog, name)
@@ -866,7 +1178,7 @@ static void rgb(uint32_t c, float *out) {
 
 static bool s_shadow_drawn;   /* since the shadow mask was cleared */
 
-static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun) {
+static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun, const BattleWorldView *view) {
     const R3dPoly *p = &f->polys[b->poly];
     const GLuint prog = s_scene_prog;
     int alpha = p->attr >> 16 & 31, mode = p->attr >> 4 & 3, id = p->attr >> 24 & 63;
@@ -897,6 +1209,8 @@ static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun) {
     bool fog = (f->disp3dcnt >> 7 & 1) && (p->attr >> 15 & 1);
     p_glUniform1i(KEPT(prog, "u_fog"), fog);
     p_glUniform1f(KEPT(prog, "u_sun"), p->kind == R3D_OTHER ? 0 : sun->strength);
+    p_glUniform1i(KEPT(prog, "u_what"), p->kind != R3D_MAP ? 0 : p->attr & R3D_TUFT ? 3 : p->attr & R3D_WATER && s_light ? 2 : 1);
+    if (view != NULL) p_glUniform3f(KEPT(prog, "u_cut"), view->cut, view->cut_above, p->kind == R3D_MAP && !(p->attr & R3D_TUFT));
     glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
     glDepthFunc(p->attr >> 14 & 1 ? GL_LEQUAL : GL_LESS);
 
@@ -1041,8 +1355,8 @@ static int add_splashes(const R3dFrame *f) {
 }
 
 /* After the scene: people and houses in front hide them. */
-static void draw_splashes(int first) {
-    if (s_vertex_count == first) return;
+static void draw_splashes(int first, int end) {
+    if (end == first) return;
     const GLuint prog = s_scene_prog;
     if (s_splash_tex == 0) splash_texture();
     p_glActiveTexture(GL_TEXTURE0);
@@ -1067,10 +1381,254 @@ static void draw_splashes(int first) {
     p_glEnablei(GL_BLEND, 0);
     p_glEnablei(GL_BLEND, 2);
     p_glColorMaski(1, 0, 0, 0, 0);
-    glDrawArrays(GL_TRIANGLES, first, s_vertex_count - first);
+    glDrawArrays(GL_TRIANGLES, first, end - first);
     p_glColorMaski(1, 1, 1, 1, 1);
     glDisable(GL_BLEND);
     glDisable(GL_POLYGON_OFFSET_FILL);
+}
+
+/* ------------------------------------------------- light, air and depth */
+
+/* Where the trees of the map are: leaves are over the ground around them. A square
+ * of tiles around what the camera looks at, that moves in whole tiles. */
+#define TREES 64
+static void draw_trees(const R3dFrame *f) {
+    static float sum[TREES][TREES], soft[TREES][TREES];
+    static uint8_t px[TREES][TREES];
+    const float x0 = floorf(f->scene.target[0] / 16 - TREES / 2) * 16, z0 = floorf(f->scene.target[2] / 16 - TREES / 2) * 16;
+    memset(sum, 0, sizeof sum);
+    for (int i = 0; i < f->count; i++) {
+        const R3dPoly *p = &f->polys[i];
+        if (p->kind != R3D_MAP || p->n != 4 || !(p->attr & R3D_TREE)) continue;
+        float a[3], b[3];
+        to_world(&f->scene, p->v[0].pos, a);
+        to_world(&f->scene, p->v[2].pos, b);
+        const float wide = fabsf(a[0] - b[0]), high = fabsf(a[1] - b[1]);
+        if (high < 10) continue;
+        const int z = (int)floorf(((a[1] < b[1] ? a[2] : b[2]) - z0) / 16);
+        const int first = (int)floorf((fminf(a[0], b[0]) - x0) / 16), last = (int)floorf((fminf(a[0], b[0]) + wide - 1 - x0) / 16);
+        for (int x = first; x <= last; x++) {
+            if (x >= 0 && z >= 0 && x < TREES && z < TREES) sum[z][x] = 1;
+        }
+    }
+    for (int z = 0; z < TREES; z++) {
+        for (int x = 0; x < TREES; x++) {
+            float all = 0;
+            for (int j = -3; j <= 3; j++) {
+                for (int i = -3; i <= 3; i++) {
+                    if (z + j < 0 || x + i < 0 || z + j >= TREES || x + i >= TREES) continue;
+                    all += sum[z + j][x + i] / (float)(3 + i * i + j * j);
+                }
+            }
+            soft[z][x] = all;
+            px[z][x] = (uint8_t)(all > 1.4f ? 255 : all * 182);
+        }
+    }
+    p_glActiveTexture(GL_TEXTURE2);
+    if (s_tree_tex == 0) {
+        glGenTextures(1, &s_tree_tex);
+        plain_texture(s_tree_tex, GL_R8, TREES, TREES, GL_RED, GL_UNSIGNED_BYTE, GL_LINEAR);
+    }
+    glBindTexture(GL_TEXTURE_2D, s_tree_tex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, TREES, TREES, GL_RED, GL_UNSIGNED_BYTE, px);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    s_tree_at[0] = x0;
+    s_tree_at[1] = z0;
+    s_tree_at[2] = 1.0f / (16 * TREES);
+}
+
+static float moving_time(void) {
+    return (float)(s_clock % 3600000u) / 1000.0f;
+}
+
+static float part_of(uint32_t n, uint32_t k) {
+    uint32_t h = (n * 0x9E3779B1u) ^ ((k + 0x7F4A7C15u) * 0x85EBCA6Bu);
+    h = (h ^ h >> 15) * 0x2C1B3C6Du;
+    h = (h ^ h >> 12) * 0x297A2D39u;
+    return (float)((h ^ h >> 15) >> 8) / 16777216.0f;
+}
+
+/* Small things in the air: leaves and dust by day, fireflies at night. Each is one
+ * pixel of the world, turned to the camera. */
+#define MOTES 110
+static void add_motes(const R3dFrame *f, float strength, bool night) {
+    const float t = moving_time(), wide = 340, deep = 280;
+    if (s_vertex_count + 6 * MOTES > s_vertex_room) {
+        s_vertex_room = s_vertex_count + 6 * MOTES + 32768;
+        s_vertices = realloc(s_vertices, sizeof *s_vertices * (size_t)s_vertex_room);
+        if (s_vertices == NULL) pc_fatal("out of memory (graphics)");
+    }
+    static const float k_leaf[5][3] = { { 0.62f, 0.80f, 0.42f }, { 0.93f, 0.90f, 0.62f }, { 0.90f, 0.62f, 0.32f }, { 0.96f, 0.96f, 0.90f }, { 0.75f, 0.86f, 0.55f } };
+    for (uint32_t i = 0; i < MOTES; i++) {
+        const float life = 7 + 5 * part_of(i, 1), now = t / life + part_of(i, 2), age = now - floorf(now);
+        const uint32_t turn = i * 131 + (uint32_t)floorf(now) * 7919;
+        float x = part_of(turn, 3) * wide + age * (night ? 14 : 46), z = part_of(turn, 4) * deep + age * (night ? 6 : 14);
+        float at[3], eye[4] = { 0, 0, 0, 1 };
+        /* the same place of the world while the camera moves */
+        x += floorf((f->scene.target[0] - x) / wide + 0.5f) * wide;
+        z += floorf((f->scene.target[2] - z) / deep + 0.5f) * deep;
+        at[0] = x + 5 * sinf(t * 0.9f + (float)i);
+        at[1] = f->scene.target[1] + (night ? 8 + 16 * part_of(turn, 5) + 4 * sinf(t * 1.3f + (float)i) : 44 * (1 - age) + 4 + 3 * sinf(t * 1.7f + (float)i));
+        at[2] = z;
+        /* leaves only fall where trees are; a few bits of dust are everywhere */
+        const int cx = (int)((x - s_tree_at[0]) / 16), cz = (int)((z - s_tree_at[1]) / 16);
+        (void)cx, (void)cz;
+        float alpha = strength * fminf(1, 6 * fminf(age, 1 - age));
+        if (night) {
+            alpha *= fmaxf(0, sinf(t * 1.6f + (float)i * 2.1f));
+            if (i > 40) continue;
+        }
+        if (alpha < 0.05f) continue;
+        for (int c = 0; c < 3; c++) eye[c] = at[0] * f->scene.view[0][c] + at[1] * f->scene.view[1][c] + at[2] * f->scene.view[2][c] + f->scene.view[3][c];
+        if (eye[2] > -95) continue;      /* too near: it would be a large square */
+        const float size = 0.55f + 0.5f * part_of(i, 6), tall = size * (night ? 1 : 0.55f + 0.5f * fabsf(sinf(t * 2.2f + (float)i)));
+        Vertex v[4];
+        for (int k = 0; k < 4; k++) {
+            float e[4] = { eye[0] + (k & 1 ? size : -size), eye[1] + (k >> 1 ? tall : -tall), eye[2], 1 };
+            memset(&v[k], 0, sizeof v[k]);
+            for (int c = 0; c < 4; c++) {
+                for (int j = 0; j < 4; j++) v[k].clip[c] += e[j] * f->scene.proj[j][c];
+            }
+            memcpy(v[k].world, at, sizeof at);
+            const float *leaf = k_leaf[(int)(part_of(i, 7) * 4.99f)];
+            for (int c = 0; c < 3; c++) v[k].color[c] = night ? (c == 0 ? 0.92f : c == 1 ? 1.0f : 0.45f) : leaf[c];
+            if (alpha < 0.98f) {      /* no alpha of its own: smaller at both ends of its life */
+                for (int c = 0; c < 2; c++) v[k].clip[c] += (1 - alpha) * (eye[c] * f->scene.proj[c][c] - v[k].clip[c]);
+            }
+        }
+        static const int k_order[6] = { 0, 1, 2, 2, 1, 3 };
+        for (int k = 0; k < 6; k++) s_vertices[s_vertex_count++] = v[k_order[k]];
+    }
+}
+
+static void draw_motes(int first) {
+    if (s_vertex_count == first) return;
+    const GLuint prog = s_scene_prog;
+    p_glUniform4f(U(prog, "u_view"), 256 / (256 + 2 * s_side), 1, 0, 0);
+    p_glUniform2f(U(prog, "u_size"), 0, 0);
+    p_glUniform1i(U(prog, "u_mode"), 0);
+    p_glUniform1i(U(prog, "u_what"), 0);
+    p_glUniform1i(U(prog, "u_pass"), 0);
+    p_glUniform1i(U(prog, "u_fog"), 0);
+    p_glUniform1f(U(prog, "u_alpha"), 1);
+    p_glUniform1f(U(prog, "u_ref"), -1);
+    p_glUniform1f(U(prog, "u_sun"), 0);
+    p_glUniform3f(U(prog, "u_cut"), 0, 0, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_STENCIL_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LEQUAL);
+    glDrawArrays(GL_TRIANGLES, first, s_vertex_count - first);
+}
+
+/* The colours of the sky: above, and at the horizon. */
+static void sky_of(const R3dScene *scene, float out[2][3]) {
+    static const struct { float hour, up[3], low[3]; } k_sky[] = {
+        { 0, { 0.05f, 0.08f, 0.20f }, { 0.12f, 0.17f, 0.32f } },     { 4.5f, { 0.07f, 0.11f, 0.26f }, { 0.20f, 0.23f, 0.40f } },
+        { 6, { 0.42f, 0.55f, 0.80f }, { 0.98f, 0.76f, 0.60f } },     { 8, { 0.40f, 0.68f, 0.94f }, { 0.84f, 0.93f, 0.96f } },
+        { 16, { 0.38f, 0.66f, 0.93f }, { 0.86f, 0.93f, 0.93f } },    { 18, { 0.48f, 0.48f, 0.74f }, { 1.00f, 0.68f, 0.44f } },
+        { 19.5f, { 0.14f, 0.16f, 0.36f }, { 0.42f, 0.32f, 0.46f } }, { 21, { 0.05f, 0.08f, 0.20f }, { 0.12f, 0.17f, 0.32f } },
+        { 24, { 0.05f, 0.08f, 0.20f }, { 0.12f, 0.17f, 0.32f } },
+    };
+    int i = 0;
+    while (i < (int)SDL_arraysize(k_sky) - 2 && scene->hour >= k_sky[i + 1].hour) i++;
+    const float t = ramp(scene->hour, k_sky[i].hour, k_sky[i + 1].hour);
+    for (int c = 0; c < 3; c++) {
+        out[0][c] = k_sky[i].up[c] + (k_sky[i + 1].up[c] - k_sky[i].up[c]) * t;
+        out[1][c] = k_sky[i].low[c] + (k_sky[i + 1].low[c] - k_sky[i].low[c]) * t;
+    }
+    if (scene->sun < 0.9f) {     /* clouds: grey */
+        const float grey = (out[0][0] + out[0][1] + out[0][2]) / 3 * 0.9f;
+        for (int c = 0; c < 3; c++) {
+            out[0][c] += (grey - out[0][c]) * 0.7f;
+            out[1][c] += (grey * 1.1f - out[1][c]) * 0.7f;
+        }
+    }
+}
+
+static void blur(int to, GLuint from, GLuint far, int kind, float dx, float dy, const float focus[4], float night) {
+    const int by = to < 2 ? 2 : 8, w = s_w / by + 1, h = s_h / by + 1;
+    p_glBindFramebuffer(GL_FRAMEBUFFER, s_small_fbo[to]);
+    glViewport(0, 0, w, h);
+    p_glUseProgram(s_blur_prog);
+    p_glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, far);
+    p_glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, from);
+    p_glUniform1i(U(s_blur_prog, "u_from"), 0);
+    p_glUniform1i(U(s_blur_prog, "u_far"), 1);
+    p_glUniform1i(U(s_blur_prog, "u_kind"), kind);
+    p_glUniform1f(U(s_blur_prog, "u_night"), night);
+    p_glUniform2f(U(s_blur_prog, "u_step"), dx / (float)w, dy / (float)h);
+    p_glUniform4f(U(s_blur_prog, "u_focus"), focus[0], focus[1], focus[2], focus[3]);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+}
+
+/* s_color[which] becomes s_look[which]. */
+static void draw_look(int which, const R3dFrame *f, const BattleWorldView *view) {
+    const R3dScene *scene = &f->scene;
+    s_has_look[which] = scene->field > 0 && (s_light || view != NULL);
+    if (!s_has_look[which]) return;
+    const bool outside = scene->field > 1.5f;
+    float day = ramp(scene->hour, 4.5f, 6.5f) * (1 - ramp(scene->hour, 17.5f, 19.5f));
+    float eye[3], focus[4], middle = 0;
+    const float origin[3] = { 0, 0, 0 };
+    to_world(scene, origin, eye);
+    for (int i = 0; i < 3; i++) middle += (scene->target[i] - eye[i]) * -scene->view[i][2];
+    if (view != NULL) {
+        float ends[2] = { 0, 0 };
+        for (int k = 0; k < 2; k++) {
+            for (int i = 0; i < 3; i++) ends[k] += (view->feet[k][i] - eye[i]) * -scene->view[i][2];
+        }
+        const float t = view->cut > 0 ? 1 : 0;
+        focus[0] = ends[1] * 0.45f, focus[1] = ends[1] * 0.8f;
+        focus[2] = ends[0] * 1.15f, focus[3] = ends[0] * (t > 0 ? 2.4f : 4.0f);
+    } else {
+        /* one looks down at it: a band in the middle is sharp */
+        focus[0] = middle * 0.80f, focus[1] = middle * 0.915f, focus[2] = middle * 1.10f, focus[3] = middle * 1.32f;
+    }
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    p_glBindVertexArray(s_empty_vao);
+    const float pixel = (float)s_h / 720;
+    const float night = outside ? 1 - day : 0;
+    blur(0, s_color[which], s_far[which], 1, 0.9f * pixel, 0, focus, night);
+    blur(1, s_small[0], s_far[which], 0, 0, 0.9f * pixel, focus, night);
+    blur(2, s_color[which], s_far[which], 2, 1.0f, 0, focus, night);
+    blur(3, s_small[2], s_far[which], 0, 0, 1.0f, focus, night);
+    float sky[2][3];
+    sky_of(scene, sky);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, s_look_fbo[which]);
+    glViewport(0, 0, s_w, s_h);
+    const GLuint prog = s_look_prog, textures[4] = { s_color[which], s_far[which], s_small[1], s_small[3] };
+    static const char *const k_names[4] = { "u_scene", "u_far", "u_soft", "u_glow" };
+    p_glUseProgram(prog);
+    for (int i = 3; i >= 0; i--) {
+        p_glActiveTexture(GL_TEXTURE0 + (GLenum)i);
+        glBindTexture(GL_TEXTURE_2D, textures[i]);
+        p_glUniform1i(U(prog, k_names[i]), i);
+    }
+    p_glUniform4f(U(prog, "u_focus"), focus[0], focus[1], focus[2], focus[3]);
+    p_glUniform3fv(U(prog, "u_sky"), 2, sky[0]);
+    p_glUniform1f(U(prog, "u_sky_on"), view != NULL && outside);
+    p_glUniform1f(U(prog, "u_horizon"), 0.5f - 0.5f * scene->view[1][2] / (scene->view[1][1] > 0.1f ? scene->view[1][1] : 0.1f) * -scene->proj[1][1]);
+    p_glUniform1f(U(prog, "u_glow_by"), 0.42f + 0.5f * night);
+    p_glUniform1f(U(prog, "u_night"), night);
+    p_glUniform1f(U(prog, "u_dull"), view != NULL && outside && scene->sun < 0.9f);   /* over the field weather_pc.c does it */
+    p_glUniform1f(U(prog, "u_rays"), outside && scene->sun > 0.9f ? (view != NULL ? 0.20f : 0.26f) * day : 0);
+    p_glUniform1f(U(prog, "u_time"), moving_time());
+    p_glUniform1f(U(prog, "u_strong"), outside ? 1 : 0.7f);
+    p_glUniform2f(U(prog, "u_shape"), (float)s_w / (float)s_h, 1);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    p_glBindVertexArray(0);
+}
+
+/* Water and leaves move, also when all else stands still: 30 times a second. */
+static bool look_old(const R3dFrame *f) {
+    return s_light && f != NULL && f->scene.field > 1.5f && SDL_GetTicks() - s_clock >= 32;
 }
 
 /* They change with the scene, 30 times a second; alone only when it stands still. */
@@ -1078,16 +1636,34 @@ static bool splashes_old(void) {
     return s_weather.step - s_drawn_step > 2;
 }
 
+static void draw(const R3dFrame *f, int which, const BattleWorldView *view);
+
 static void draw_scene(void) {
     const R3dFrame *f = s_frame;
     s_version++;
     bool other = compare_memory(f->tex_img, s_img, IMG_SIZE, IMG_PAGE, s_img_version);
     other = compare_memory(f->tex_pal, s_pal, PAL_SIZE, PAL_PAGE, s_pal_version) || other;
-    if (!other && f->serial != 0 && !splashes_old() && memcmp(f, &s_drawn, sizeof *f) == 0) {
+    if (!other && f->serial != 0 && !splashes_old() && !look_old(f) && memcmp(f, &s_drawn, sizeof *f) == 0) {
         return;   /* most scenes change 30 times a second, not 60 */
     }
     s_drawn = *f;
     s_drawn_step = s_weather.step;
+    draw(f, GAME, NULL);
+}
+
+/* The world behind a battle, as its camera sees it now. */
+static bool draw_kept_world(BattleWorldView *view) {
+    const R3dFrame *f = pc_battle_world_scene(view);
+    if (f == NULL || s_kept_count == 0) return false;
+    s_use_kept = true;
+    draw(f, WORLD, view);
+    s_use_kept = false;
+    return true;
+}
+
+static void draw(const R3dFrame *f, int which, const BattleWorldView *view) {
+    const bool outside = s_light && f->scene.field > 1.5f;
+    s_clock = SDL_GetTicks();
 
     /* what casts shadows, seen or not; then what is seen, in order */
     Sun sun = { .strength = 0 };
@@ -1104,7 +1680,12 @@ static void draw_scene(void) {
     for (int i = 0; i < f->visible; i++) {
         add_poly(f, f->order[i], i != 0 && i != f->opaque);
     }
-    int first_splash = add_splashes(f);
+    int first_splash = view == NULL ? add_splashes(f) : s_vertex_count, first_mote = s_vertex_count;
+    if (outside) {
+        draw_trees(f);
+        const bool night = f->scene.hour < 5 || f->scene.hour >= 19;
+        if (f->scene.sun > 0.9f) add_motes(f, 1, night);
+    }
     p_glBindVertexArray(s_vao);
     p_glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
     p_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(Vertex) * (size_t)s_vertex_count), s_vertices, GL_STREAM_DRAW);
@@ -1155,6 +1736,8 @@ static void draw_scene(void) {
     p_glClearBufferfv(GL_COLOR, 1, far_away);
     const float covered[4] = { a, 0, 0, 0 };
     p_glClearBufferfv(GL_COLOR, 2, covered);
+    const float farthest[4] = { 60000, 0, 0, 0 };
+    p_glClearBufferfv(GL_COLOR, 3, farthest);
 
     const GLuint prog = s_scene_prog;
     p_glUseProgram(prog);
@@ -1179,10 +1762,35 @@ static void draw_scene(void) {
         p_glUniform3fv(U(prog, "u_lit"), 1, sun.lit);
         p_glUniform3fv(U(prog, "u_shade"), 1, sun.shade);
     }
-    for (int i = first_visible; i < s_batch_count; i++) {
-        draw_batch(f, &s_batches[i], &sun);
+    p_glUniform1i(U(prog, "u_trees"), 2);
+    p_glUniform1i(U(prog, "u_battlers"), 3);
+    p_glUniform1f(U(prog, "u_time"), moving_time());
+    p_glUniform1i(U(prog, "u_outside"), outside);
+    p_glUniform3f(U(prog, "u_trees_at"), s_tree_at[0], s_tree_at[1], s_tree_at[2]);
+    p_glUniform3f(U(prog, "u_cut"), 0, 0, 0);
+    p_glUniform1f(U(prog, "u_battle"), view != NULL ? view->shadows : 0);
+    p_glUniform4f(U(prog, "u_haze"), 0, 0, 0, 0);
+    if (view != NULL) {
+        float sky[2][3], cast[3] = { 0.30f, 1.0f, -0.55f };
+        sky_of(&f->scene, sky);
+        if (outside) p_glUniform4f(U(prog, "u_haze"), sky[1][0], sky[1][1], sky[1][2], 1.0f / 620);
+        if (sun.strength > 0) memcpy(cast, sun.to_sun, sizeof cast);
+        p_glUniform1f(U(prog, "u_haze_from"), view->haze);
+        p_glUniform3fv(U(prog, "u_cast"), 1, cast);
+        p_glUniform3fv(U(prog, "u_feet"), 2, view->feet[0]);
+        p_glUniform3fv(U(prog, "u_ahead"), 1, view->ahead);
+        p_glUniformMatrix4fv(U(prog, "u_to_clip"), 1, GL_FALSE, view->to_clip);
+        p_glUniform1f(U(prog, "u_widen"), 256 / (256 + 2 * s_side));
+        p_glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, s_color[GAME]);
     }
-    draw_splashes(first_splash);
+    p_glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, s_tree_tex);
+    for (int i = first_visible; i < s_batch_count; i++) {
+        draw_batch(f, &s_batches[i], &sun, view);
+    }
+    draw_splashes(first_splash, first_mote);
+    draw_motes(first_mote);
 
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_DEPTH_TEST);
@@ -1196,10 +1804,10 @@ static void draw_scene(void) {
     glDepthMask(GL_TRUE);
     glStencilMask(0xFF);
 
-    p_glBindFramebuffer(GL_FRAMEBUFFER, s_fbo);
+    p_glBindFramebuffer(GL_FRAMEBUFFER, s_fbo[which]);
     p_glUseProgram(s_join_prog);
-    static const char *const k_names[3] = { "u_scene", "u_fog", "u_cover" };
-    for (int i = 2; i >= 0; i--) {
+    static const char *const k_names[4] = { "u_scene", "u_fog", "u_cover", "u_far" };
+    for (int i = 3; i >= 0; i--) {
         p_glActiveTexture(GL_TEXTURE0 + (GLenum)i);
         glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, s_ms_tex[i]);
         p_glUniform1i(U(s_join_prog, k_names[i]), i);
@@ -1211,6 +1819,7 @@ static void draw_scene(void) {
     p_glBindVertexArray(s_empty_vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     p_glBindVertexArray(0);
+    draw_look(which, f, view);
 }
 
 /* ----------------------------------------------------------- interface */
@@ -1239,6 +1848,33 @@ bool r3d_faded(void) {
     return r3d_screen() < 0 || (s_layers->bright != 0 && s_layers->bright_by > 0) || (s_layers->over[96][R3D_SIDE + 128] >> 24) < 200;
 }
 
+const R3dFrame *r3d_shown(void) {
+    return r3d_on() ? s_frame : NULL;
+}
+
+bool r3d_draw_world(int w, int h) {
+    BattleWorldView view;
+    GLint at[4];
+    if (!r3d_on()) return false;
+    glGetIntegerv(GL_VIEWPORT, at);
+    if (!targets(w, h) || !draw_kept_world(&view)) return false;
+    p_glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(at[0], at[1], w, h);
+    const GLuint prog = s_final_prog;
+    p_glUseProgram(prog);
+    p_glUniform1i(U(prog, "u_world"), 4);
+    p_glUniform1i(U(prog, "u_alone"), 1);
+    p_glUniform1f(U(prog, "u_flash_white"), view.flash);
+    p_glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, s_look[WORLD]);
+    p_glActiveTexture(GL_TEXTURE0);
+    p_glBindVertexArray(s_empty_vao);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    p_glUniform1i(U(prog, "u_alone"), 0);
+    p_glBindVertexArray(0);
+    return true;
+}
+
 /* In the framebuffer `target`, in the rectangle x, y, w, h. */
 static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const int *part) {
     if (r3d_screen() < 0) return;
@@ -1251,16 +1887,22 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const
     if (s_ask_weather == NULL || s_frame->scene.field <= 0 || !s_ask_weather(&s_frame->scene, s_side, &s_weather)) {
         memset(&s_weather, 0, sizeof s_weather);
     }
-    if (s_new_scene || splashes_old()) {
+    if (s_new_scene || splashes_old() || look_old(s_frame)) {
         draw_scene();
         s_new_scene = false;
     }
+    BattleWorldView view;
+    const bool behind = s_layers->has_world && pc_battle_world_behind() && draw_kept_world(&view);
     if (s_new_layers) {
         const void *px[2] = { s_layers->over, s_layers->rest };
         p_glActiveTexture(GL_TEXTURE0);
         for (int i = 0; i < 2; i++) {
             glBindTexture(GL_TEXTURE_2D, s_layer_tex[i]);
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, px[i]);
+        }
+        if (s_layers->has_world) {
+            glBindTexture(GL_TEXTURE_2D, s_layer_tex[3]);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, R3D_LAYER_W, 192, GL_RGBA, GL_UNSIGNED_BYTE, s_layers->world);
         }
         s_new_layers = false;
     }
@@ -1271,15 +1913,21 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const
     }
     p_glBindFramebuffer(GL_FRAMEBUFFER, target);
     glViewport(x, y, w, h);
-    const GLuint prog = s_final_prog, textures[4] = { s_color, s_layer_tex[0], s_layer_tex[1], s_layer_tex[2] };
+    const GLuint prog = s_final_prog, textures[7] = { s_has_look[GAME] ? s_look[GAME] : s_color[GAME], s_layer_tex[0], s_layer_tex[1], s_layer_tex[2], s_look[WORLD], s_layer_tex[3], s_far[WORLD] };
     p_glUseProgram(prog);
-    static const char *const k_names[4] = { "u_scene", "u_over", "u_rest", "u_air" };
-    for (int i = 3; i >= 0; i--) {
+    static const char *const k_names[7] = { "u_scene", "u_over", "u_rest", "u_air", "u_world", "u_much", "u_world_far" };
+    for (int i = 6; i >= 0; i--) {
         p_glActiveTexture(GL_TEXTURE0 + (GLenum)i);
         glBindTexture(GL_TEXTURE_2D, textures[i]);
         p_glUniform1i(U(prog, k_names[i]), i);
     }
     p_glUniform1i(U(prog, "u_weather"), s_weather.air != NULL);
+    p_glUniform1i(U(prog, "u_behind"), behind);
+    if (behind) {
+        p_glUniform3fv(U(prog, "u_world_by"), 1, view.by);
+        p_glUniform3fv(U(prog, "u_world_plus"), 1, view.plus);
+        p_glUniform2f(U(prog, "u_feet_far"), view.feet_far[0], view.feet_far[1]);
+    }
     p_glUniform3fv(U(prog, "u_tint"), 1, s_weather.tint);
     p_glUniform1f(U(prog, "u_grey"), s_weather.grey);
     p_glUniform1f(U(prog, "u_flash"), s_weather.flash);

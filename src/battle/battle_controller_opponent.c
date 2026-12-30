@@ -2,6 +2,10 @@
 
 #include "global.h"
 
+#ifdef PLATFORM_PC
+#include "platform_pc/battle_world.h"
+#endif
+
 #include "constants/abilities.h"
 #include "constants/battle.h"
 #include "constants/battle/trainer_ai.h"
@@ -6138,6 +6142,9 @@ static void Task_FadeOutBattle(SysTask *task, void *data) {
     switch (work->state) {
     case FADE_OUT_STATE_START:
         PaletteBlink_SetState(BattleSystem_GetMessageIcon(work->battleSystem), 1);
+#ifdef PLATFORM_PC
+        pc_battle_world_end();
+#endif
         PaletteData_BeginPaletteFade(palette, PLTTBUF_MAIN_BG_F | PLTTBUF_SUB_BG_F | PLTTBUF_MAIN_OBJ_F | PLTTBUF_SUB_OBJ_F, 0xFFFF, 1, 0, 16, 0);
         Pokepic_StartPaletteFadeAll(pokepicManager, 0, 16, 0, 0);
         GF_SndStartFadeOutBGM(0, 16);

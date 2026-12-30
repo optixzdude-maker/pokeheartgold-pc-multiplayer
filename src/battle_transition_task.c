@@ -7,6 +7,9 @@
 #include "heap.h"
 #include "sound_system.h"
 #include "task.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/battle_world.h"
+#endif
 
 typedef struct BattleTransitionTaskEnv {
     int state;
@@ -29,6 +32,9 @@ static BOOL Task_BattleTransition(TaskManager *taskMan) {
 
     switch (env->state) {
     case BATTLE_TRANSITION_STATE_START:
+#ifdef PLATFORM_PC
+        pc_battle_world_begin(env->effect <= 11 || env->effect == 46); // the others show who one battles
+#endif
         EncounterEffect_LoadOverlay(env->effect);
         EncounterEffect_Start(env->effect, fieldSystem, &env->done);
         Sound_SetSceneAndPlayBGM(5, env->bgm, 1);

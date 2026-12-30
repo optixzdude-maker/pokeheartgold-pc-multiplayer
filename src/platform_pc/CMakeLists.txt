@@ -21,6 +21,7 @@ add_library(phg_platform STATIC
     gfx_pc.c
     render3d.c
     battle_wide.c
+    battle_world.c
     png_pc.c
     audio_pc.c
     log_pc.c

@@ -16,8 +16,10 @@
 #include "platform_pc.h"
 #include "mp/mp_ui.h"
 #include "battle_wide.h"
+#include "battle_world.h"
 #include "one_screen.h"
 #include "render3d.h"
+#include "situation.h"
 #include "ui_pc.h"
 #include "wide_ui.h"
 
@@ -560,6 +562,11 @@ bool pc_gfx_mouse_awake(void) {
     return s_when != 0 && now - s_when < 3000;
 }
 
+static bool battle_or_field(void) {
+    const PcSituation at = pc_situation();
+    return at >= PC_AT_FIELD && at <= PC_AT_BATTLE_REPLAY;
+}
+
 static void present_one(int dw, int dh, float ky) {
     static uint32_t s_over[PC_SCREEN_W * PC_SCREEN_H];
     static int s_frame;
@@ -572,6 +579,13 @@ static void present_one(int dw, int dh, float ky) {
     } else {
         *picture = (PcPicture){ .world = true };
     }
+    pc_battle_world_frame(remastered == 0 && !r3d_faded() && pc_situation() < PC_AT_BATTLE_WATCH, !battle_or_field());
+    bool alone = pc_battle_world_alone();
+    if (alone) {       /* the camera is on its way into a battle or back */
+        picture->count = 0;
+        picture->world = true;
+        picture->dim = 0;
+    }
     r3d_set_side_layers(picture->side_layers, picture->side_last);
     if (picture->world && picture->touch_world && remastered == 1) {
         remastered = 0;   /* the 3D picture of the touch screen is the world */
@@ -581,7 +595,10 @@ static void present_one(int dw, int dh, float ky) {
     if (picture->world) {
         int x = (int)(s_left * ky + 0.5f), y = (int)(s_above * ky + 0.5f), w = dw - 2 * x, h = dh - 2 * y;
         r3d_set_side(side);
-        if (remastered == 0 && picture->beside > 0) {   /* its middle is further right: drawn wider, without its right end */
+        glViewport(x, y, w, h);
+        if (alone && r3d_draw_world(w, h)) {
+            use_pieces(dw, dh);
+        } else if (remastered == 0 && picture->beside > 0) {   /* its middle is further right: drawn wider, without its right end */
             const float by = side + picture->beside > R3D_SIDE ? R3D_SIDE - side : picture->beside;
             const int wider = (int)(2 * by * s_unit * ky + 0.5f), part[4] = { x, y, w, h };
             r3d_set_side(side + by);

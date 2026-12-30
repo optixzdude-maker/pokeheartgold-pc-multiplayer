@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stddef.h>
 
+#include "battle_world.h"
 #include "render3d.h"
 
 #define W       256
@@ -182,7 +183,8 @@ static uint8_t make(int x, int y) {
 }
 
 int pc_battle_wide_side(void) {
-    return r3d_side_layers() & PC_BATTLE_WIDE ? (int)ceilf(r3d_side()) : 0;
+    const int side = (int)ceilf(r3d_side());
+    return !(r3d_side_layers() & PC_BATTLE_WIDE) || !r3d_on() ? 0 : side > 1 ? side : 1;   /* 4:3: one that is not seen */
 }
 
 int pc_wide_sprites_side(void) {
@@ -218,6 +220,8 @@ int pc_battle_wide_dock(uint32_t chars, int y) {
         return 6 - side;
     case 0xC2: case 0xC5: case 1000 + 0xC2:
         return -side;
+    case 20013: case 20014:                                  /* the grounds under both sides */
+        return pc_battle_world_behind() ? 2048 : 0;
     case 20415:                                              /* the balls of both parties */
         return y < 74 ? -side : side;
     case 20021: case 20022: case -1:                         /* above the stats: whose they are; the text has no id */
@@ -250,6 +254,10 @@ void pc_battle_wide_stats(bool open) {
 
 bool pc_battle_wide_stats_open(void) {
     return s_stats;
+}
+
+bool pc_battle_wide_is_place(void) {
+    return s_rule[3] != NULL && s_rule[3]->how == PLACE;
 }
 
 bool pc_battle_wide_wanted(int layer) {

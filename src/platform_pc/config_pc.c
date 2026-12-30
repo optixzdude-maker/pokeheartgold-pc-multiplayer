@@ -19,6 +19,7 @@
  *   [multiplayer] name, address, password   (what the F6 panel shows at start)
  */
 #include "characters.h"
+#include "battle_world.h"
 #include "platform_pc.h"
 #include "render3d.h"
 
@@ -163,6 +164,10 @@ static const char *const s_default_ini =
     "screens = one\n"
     "; 3D scenes: remastered (sharp, with sun and shadows) or original (as on the DS)\n"
     "graphics = remastered\n"
+    "; light: on = sunlight through leaves, clouds, moving water, depth (needs remastered) | off\n"
+    "light = on\n"
+    "; battles: world = where one stands (needs remastered) | classic = with the backgrounds of the DS\n"
+    "battles = world\n"
     "; 1 = stretch the picture to the whole window (no black bars, but distorted\n"
     ";     unless the window has the layout's shape)\n"
     "stretch = 0\n"
@@ -331,6 +336,10 @@ static void parse(const char *text) {
         } else if (SDL_strcasecmp(section, "display") == 0) {
             if (SDL_strcasecmp(key, "fullscreen") == 0) {
                 s_cfg.fullscreen = atoi(value) != 0;
+            } else if (SDL_strcasecmp(key, "light") == 0) {
+                r3d_set_light(SDL_strcasecmp(value, "off") != 0);
+            } else if (SDL_strcasecmp(key, "battles") == 0) {
+                pc_battle_world_set(SDL_strcasecmp(value, "classic") != 0);
             } else if (SDL_strcasecmp(key, "graphics") == 0) {
                 s_cfg.remastered = SDL_strcasecmp(value, "original") != 0;
                 r3d_set_wanted(s_cfg.remastered);

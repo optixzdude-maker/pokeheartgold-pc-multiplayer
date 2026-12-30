@@ -28,6 +28,7 @@
 #include "gpu3d_pc.h"
 #include "render3d.h"
 #include "battle_wide.h"
+#include "battle_world.h"
 
 #include <string.h>
 
@@ -772,6 +773,40 @@ static void whole_bg(const Engine *e, u32 map, u32 chars, BOOL bpp8, BOOL wide, 
     }
 }
 
+/* The world is where the background of the battle was (battle_world.h). What is over
+ * it is put together two times, with a black and with a white background: that says
+ * how much of it is seen. */
+static BOOL s_world_on;
+
+static void world_line(const Engine *e, u32 dispcnt, int line, Line *l, const BOOL bg_on[4], int side) {
+    static u32 over[ALL_W], rest[ALL_W];
+    static u16 white[ALL_W];
+    memcpy(over, s_layers.over[line], sizeof over);
+    memcpy(rest, s_layers.rest[line], sizeof rest);
+    for (int x = -side; x < W + side; x++) l->bg[3][SIDE + x] = 0x7FFF | OPAQUE;
+    compose_line(e, dispcnt, line, l, bg_on, NULL, s_layers.over[line], -side, W + side);
+    for (int x = -side; x < W + side; x++) {
+        int by = (int)(s_layers.over[line][SIDE + x] >> 8 & 255) - (int)(over[SIDE + x] >> 8 & 255);
+        s_layers.world[line][SIDE + x] = (u32)(by < 0 ? 0 : by) << 8;
+    }
+    memcpy(s_layers.over[line], over, sizeof over);
+    memcpy(s_layers.rest[line], rest, sizeof rest);
+    BOOL kept = l->bg0_is_3d;     /* as if there was no 3D picture */
+    static u16 none[ALL_W];
+    memcpy(none, l->bg[0], sizeof none);
+    memset(l->bg[0], 0, sizeof none);
+    compose_line(e, dispcnt, line, l, bg_on, white + SIDE, NULL, -side, W + side);
+    for (int x = -side; x < W + side; x++) l->bg[3][SIDE + x] = OPAQUE;
+    u16 black[ALL_W];
+    compose_line(e, dispcnt, line, l, bg_on, black + SIDE, NULL, -side, W + side);
+    for (int x = -side; x < W + side; x++) {
+        int by = (white[SIDE + x] >> 5 & 31) - (black[SIDE + x] >> 5 & 31);
+        s_layers.world[line][SIDE + x] |= (u32)(by < 0 ? 0 : by * 255 / 31);
+    }
+    memcpy(l->bg[0], none, sizeof none);
+    l->bg0_is_3d = kept;
+}
+
 static void battle_begin(const Engine *e, u32 dispcnt) {
     static u8 s_map[2][0x1000], s_chars[2][0x10000], s_picture[512 * 256];
     for (int i = 0; i < 128; i++) {
@@ -895,6 +930,9 @@ static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
                     memmove(l.bg[2] + SIDE + by - side, l.bg[2] + SIDE - side, (size_t)(W + 2 * side - by) * sizeof(u16));
                 } else if (bg >= 2) {
                     battle_bg(e, bg, line, l.bg[bg] + SIDE, side);
+                    if (bg == 3 && s_world_on) {
+                        for (int x = 0; x < ALL_W; x++) l.bg[3][x] = OPAQUE;
+                    }
                 } else if (r3d_side_layers() & PC_BATTLE_BOX) {
                     battle_box(e, line, l.bg[bg] + SIDE, pc_battle_wide_side());
                 }
@@ -939,6 +977,9 @@ static void render_graphics(Engine *e, u32 dispcnt, int line, u16 *out) {
         for (int x = -side; x < W + side; x++) l.bg[0][SIDE + x] = OPAQUE;
         compose_line(e, dispcnt, line, &l, bg_on, NULL, s_layers.over[line], -side, W + side);
         s_line_split = TRUE;
+        if (s_world_on) {
+            world_line(e, dispcnt, line, &l, bg_on, side);
+        }
     }
 }
 
@@ -964,9 +1005,18 @@ void pc_ppu_render_frame(void) {
         pc_vram_obj_ext_palettes(i, s_eng[i].obj_ext);
         affine_reload(&s_eng[i], TRUE);
     }
+    s_world_on = FALSE;
     if (s_split && pc_battle_wide_side() > 0) {
-        battle_begin(&s_eng[0], r32(0x04000000));
+        const u32 dispcnt = r32(0x04000000);
+        if ((dispcnt >> 11 & 1) && pc_battle_wide_is_place()) {
+            u16 now[112];
+            memcpy(now, s_eng[0].bg_pal, sizeof now);
+            pc_battle_world_colours_now(now);
+            s_world_on = pc_battle_world_behind();
+        }
+        battle_begin(&s_eng[0], dispcnt);
     }
+    s_layers.has_world = s_world_on;
     for (int line = 0; line < H; line++) {
         pc_hw_set_vcount((u16)line);
         for (int i = 0; i < 2; i++) {

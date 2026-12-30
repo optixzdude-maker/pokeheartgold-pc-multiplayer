@@ -3,6 +3,7 @@
 
 #include <nnsys/g3d.h>
 
+#include "constants/maps.h"
 #include "constants/weather.h"
 
 #include "camera.h"
@@ -26,6 +27,11 @@ static float Clearness(u32 weather) {
     }
 }
 
+/* Under the sky; also the forests, that the game counts as indoors. */
+static BOOL IsOutside(u32 mapId) {
+    return MapHeader_IsOutdoors(mapId) || mapId == MAP_ILEX_FOREST || mapId == MAP_VIRIDIAN_FOREST;
+}
+
 void PcField_BeginScene(FieldSystem *fieldSystem) {
     R3dScene scene;
     RTCTime time;
@@ -43,12 +49,12 @@ void PcField_BeginScene(FieldSystem *fieldSystem) {
     scene.extent = (float)Camera_GetDistance(fieldSystem->camera) * one * slope * 2.4f;
     GF_RTC_CopyTime(&time);
     scene.hour = (float)time.hour + (float)time.minute / 60.0f;
-    scene.sun = MapHeader_IsOutdoors(fieldSystem->location->mapId) ? Clearness(WeatherManager_GetWeather(fieldSystem->mapSystems->weatherManager)) : 0.0f;
+    scene.sun = IsOutside(fieldSystem->location->mapId) ? Clearness(WeatherManager_GetWeather(fieldSystem->mapSystems->weatherManager)) : 0.0f;
     const fx32 *proj = (const fx32 *)&NNS_G3dGlb.projMtx;
     for (int i = 0; i < 16; i++) {
         scene.proj[i / 4][i % 4] = (float)proj[i] * one;
     }
-    scene.field = 1;
+    scene.field = IsOutside(fieldSystem->location->mapId) ? 2 : 1;
     pc_gpu3d_scene(&scene);
 }
 

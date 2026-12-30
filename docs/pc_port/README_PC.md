@@ -204,6 +204,17 @@ of people, Pokemon and menus stay as they are. Each player can choose; it change
 nothing in the game. Without a graphics card (OpenGL 3.3) the original graphics
 are used. F12 then saves screenshots four times as large.
 
+With them come (`config.ini`, `[display]`):
+
+- `light = on` or `off`: sunlight through the leaves of trees, shadows of clouds,
+  water that moves and sparkles, leaves in the air, fireflies and lit windows at
+  night, and a picture that is sharp in the middle and soft far away.
+- `battles = world` or `classic`: battles take place where one stands. The camera
+  flies down from above, the Pokemon stand on the ground of that place and have
+  shadows there, and afterwards it flies back. Needs the one wide picture. Moves
+  with a background of their own still show it. `classic` has the backgrounds of
+  the DS.
+
 ### New Pokemon (expansion pack)
 
 Generations 5 to 9 and Mega Evolution need the file `expansion.pak` next to the

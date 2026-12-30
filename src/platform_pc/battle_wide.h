@@ -30,6 +30,9 @@ bool pc_battle_wide_in_transition(void);
 /* The game loads a tile map (gf_gfx_loader.c): from the member of a file. */
 void pc_battle_wide_map(int narc, int member, int layer);
 
+/* Layer 3 shows the place where one battles, not something of a move. */
+bool pc_battle_wide_is_place(void);
+
 /* The box with the stats of a Pokemon that grew, on layer 2, is open: it, too, is
  * at the right edge. */
 void pc_battle_wide_stats(bool open);
