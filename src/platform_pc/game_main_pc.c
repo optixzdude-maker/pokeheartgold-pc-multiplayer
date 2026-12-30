@@ -12,7 +12,7 @@
  *
  * Usage: pokeheartgold [--lang fr|en] [--data DIR] [--save FILE] [--scale N]
  *                      [--rom-dir DIR] [--mod-patch FILE]
- *                      [--connect HOST[:PORT]] [--password TEXT] [--name TEXT]
+ *                      [--connect HOST[:PORT]] [--password TEXT] [--name TEXT] [--fullscreen-edition]
  * --connect joins a multiplayer server at start-up (mp/mp_client.c); the same
  * can be done at any time with F6.
  * First run: the player's ROM (*.nds) in the game folder, or else in rom_dir
@@ -103,6 +103,14 @@ int main(int argc, char **argv) {
     const char *mod_patch = NULL;   /* NULL: PHG_MOD_PATCH or mods/patch_<lang>.mpatch */
     const char *mp_address = NULL, *mp_password = NULL, *mp_name = NULL;
     int scale = 0;   /* 0: window_scale from config.ini */
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--fullscreen-edition")) {   /* from its launcher: launcher_pc.c */
+            pc_config_set_fullscreen_edition();
+            memmove(&argv[i], &argv[i + 1], (size_t)(argc - i) * sizeof argv[0]);
+            argc--;
+            i--;
+        }
+    }
     for (int i = 1; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--lang")) lang = argv[i + 1];
         else if (!strcmp(argv[i], "--data")) data = argv[i + 1];
@@ -114,7 +122,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--name")) mp_name = argv[i + 1];
         else {
             fprintf(stderr, "usage: pokeheartgold [--lang fr|en] [--data DIR] [--save FILE] [--scale N] [--rom-dir DIR]\n"
-                            "                     [--connect HOST[:PORT]] [--password TEXT] [--name TEXT]\n");
+                            "                     [--connect HOST[:PORT]] [--password TEXT] [--name TEXT] [--fullscreen-edition]\n");
             return 2;
         }
     }

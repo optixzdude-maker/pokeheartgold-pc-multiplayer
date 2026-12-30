@@ -202,6 +202,10 @@ static void update_touch(int wx, int wy) {
 }
 
 static void next_layout(void) {
+    if (pc_fullscreen_edition()) {
+        pc_notice("This is the fullscreen edition: for the two screens, start the normal game.", 5000);
+        return;
+    }
     static const char *const names[PC_LAYOUT_COUNT] = { "stacked", "side_by_side", "large_top", "one" };
     PcLayout layout = (PcLayout)((pc_gfx_layout() + 1) % PC_LAYOUT_COUNT);
     pc_gfx_set_layout(layout);

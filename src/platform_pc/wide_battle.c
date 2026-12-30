@@ -381,13 +381,27 @@ static void targets(int y) {
     }
 }
 
+bool pc_wide_battle_up(void) {
+    return s_up > 0;
+}
+
 bool pc_wide_battle(PcSituation at, int page, float width, PcPicture *out) {
+    static PcSituation s_at;
+    static int s_there;
     if (width < WIDE_LEAST || (at != PC_AT_BATTLE_COMMAND && at != PC_AT_BATTLE_MOVES && at != PC_AT_BATTLE_TARGET)) {
-        s_up = 0;
+        s_up = s_there = 0;
         return false;
     }
-    if (g_pc_battle_menu.sliding) {   /* not to be copied yet: it comes up when the other one is there */
+    if (g_pc_battle_menu.sliding) {
         s_up = 0;
+    }
+    /* not to be copied yet: it comes up, or takes the place of the last one, when it is there */
+    s_there = g_pc_battle_menu.sliding || at != s_at ? 0 : s_there + 1;
+    s_at = at;
+    if (s_there < 3) {
+        if (s_up > 0) {
+            wide_again(out);
+        }
         return true;
     }
     s_w = (int)width;

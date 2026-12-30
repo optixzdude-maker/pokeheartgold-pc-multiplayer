@@ -69,7 +69,7 @@ bool pc_wide_card(float width, PcPicture *out) {
         for (int i = 5; i < 109; i++) {      /* LEAGUE BADGES, for here it is above all of them */
             const uint32_t p = top(i, j);
             if (p != top(i + 128, j)) {
-                wide_dot(w - BAND_W - (w > 400 ? 8 : 0) - 112 + i, y - 18 + j - 4, p);
+                wide_dot(w - BAND_W - x / 2 - 112 + i, y - 18 + j - 4, p);
             }
         }
     }

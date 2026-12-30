@@ -5,6 +5,9 @@
 #include "pokegear_apps.h"
 #include "screen_fade.h"
 #include "sys_flags.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 FS_EXTERN_OVERLAY(OVY_26);
 FS_EXTERN_OVERLAY(pokegear);
@@ -97,6 +100,9 @@ static void FlyMap_InitParam(PokegearMapAppData *mapApp) {
     mapApp->pokegear->childAppdata = mapApp;
     mapApp->pokegear->menuInputState = (MenuInputState)mapApp->pokegear->args->menuInputState;
     mapApp->type = mapApp->pokegear->args->isScriptedLaunch + 1;
+#ifdef PLATFORM_PC
+    g_pc_big.gear.wall = mapApp->pokegear->args->isScriptedLaunch != 0;
+#endif
     mapApp->pokegear->reselectAppCB = PokegearMap_ShowMapCursor;
     mapApp->pokegear->deselectAppCB = PokegearMap_DeselectApp;
     MapApp_LoadMarkingsListFromSave(mapApp);

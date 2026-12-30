@@ -60,6 +60,8 @@ static int s_app = PC_AT_TITLE, s_app_page;
 static struct { int menu, textbox, task, app, page; } s_field;
 static struct { int situation, page, over, over_page; } s_battle = { PC_AT_BATTLE_WATCH, 0, 0, 0 };
 
+static int s_palettes[2];     /* of the backgrounds of both engines: how far they are from their colours */
+
 void pc_situation_frame(void) {
     s_depth = 0;   /* also after a soft reset, which leaves in the middle */
 }
@@ -89,6 +91,9 @@ void pc_situation_run(int situation, int page, int starting) {
     if (starting && situation == PC_AT_BATTLE_WATCH) {
         s_battle.situation = PC_AT_BATTLE_WATCH;
         s_battle.page = s_battle.over = s_battle.over_page = 0;
+    }
+    if (starting && s_app != situation) {
+        s_palettes[0] = s_palettes[1] = 0;   /* of the one before, which may go on later */
     }
     s_app = situation;
     s_app_page = page;
@@ -189,6 +194,22 @@ static PcSituation now(int *page) {
     }
     *page = s_app_page;
     return (PcSituation)s_app;
+}
+
+void pc_situation_palettes(int buffer, unsigned palettes, int by, unsigned rgb) {
+    int many = 0;
+    for (int i = 0; i < 16; i++) {
+        many += palettes >> i & 1;
+    }
+    if (buffer < 0) {
+        s_palettes[0] = s_palettes[1] = 0;
+    } else if (buffer < 2 && many >= 12) {   /* fewer: something blinks */
+        s_palettes[buffer] = rgb == 0 ? -by : rgb == 0x7FFF ? by : 0;
+    }
+}
+
+int pc_situation_palettes_faded(int engine) {
+    return s_palettes[engine & 1];
 }
 
 const char *pc_situation_name(PcSituation situation) {

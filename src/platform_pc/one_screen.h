@@ -29,12 +29,20 @@ typedef struct {
     bool     touch_world;     /* the 3D picture of the touch screen is the world, not that of the top one */
     float    beside;          /* the 3D world is so many units further to the right */
     float    dim;             /* what is behind the pieces: 0 as it is, 1 black */
+    bool     good;            /* to be kept: the last picture that was complete */
+    bool     kept;            /* that one again: this one cannot be drawn yet */
     int      count;
     PcPiece  piece[PC_PIECES];/* the last ones in front */
 } PcPicture;
 
 /* What to show now in a picture so wide. Once per frame. */
 void pc_one_screen(float width, PcPicture *out);
+
+/* Goes up by one with each picture that is asked for. */
+unsigned pc_picture_serial(void);
+/* An arrangement cannot be drawn yet, as the page is only coming: the last good
+ * picture stays, or it is black; for so many frames at most. */
+void pc_picture_wait(int frames);
 
 /* A photo is taken: field_take_photo.c. */
 extern bool g_pc_viewfinder;

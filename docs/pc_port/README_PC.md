@@ -59,6 +59,10 @@ disposition des écrans, **F10** fermer/ouvrir le couvercle (veille), **F11**
 plein écran ; fermez la fenêtre pour quitter. Réinitialisation : L+R+Start+Select, comme
 sur la console.
 
+**Édition plein écran** : `Pokemon HeartGold Fullscreen` (ou `Pokemon SoulSilver
+Fullscreen`), à côté du jeu, lance le même jeu toujours en une seule image, sans
+jamais montrer les deux écrans de la DS. Sauvegarde, mods et réglages communs.
+
 **Zone de réglages** (Échap, à la souris) : volume, vitesse des
 dialogues (`Fast` par défaut), Exp. All (toute l'équipe gagne de l'expérience,
 activé par défaut), plein écran, liste des touches, jeu en ligne. Les choix sont
@@ -146,14 +150,27 @@ right, the battle's buttons in a row at the bottom. The Bag, team, shops and
 options are arranged for the whole picture (items three in a row, the chosen
 Pokemon beside the team), and so are the summary, boxes, Pokedex, Pokegear, title,
 Oak's speech, trades, move relearner, mail, Apricorn Box, Voltorb Flip and the Unown puzzles; the few
-other screens are windows. The buttons follow
+other screens are one sheet over the whole width (`wide_any.c`). Both screens of a menu
+fade, open and close together. The buttons follow
 what is on the screen, the mouse works everywhere; a **MENU** button appears at the top right while the mouse
-moves. Any window shape from 4:3 to 21:9 is filled without stretching. **F9** goes through the
+moves. Any window shape from 4:3 to 21:9 is filled without stretching (narrower than about 14:9, the normal
+game shows the DS screens as windows). **F9** goes through the
 other layouts (`[display]`, `screens = one / stacked / side_by_side /
 large_top`). The wider world needs the remastered graphics; with the original
 ones the sides are dark. A room smaller than the picture has black around it.
 `src/platform_pc/one_screen.c` says what goes where, `situation.c` what the
 game is showing.
+
+### Fullscreen edition
+
+`Pokemon HeartGold Fullscreen` (`Pokemon SoulSilver Fullscreen`), next to the game,
+starts the same game as a fullscreen game of its own: always the one picture,
+whatever `screens` says in `config.ini`, and F9 does not leave it. On a screen
+narrower than about 14:9 (4:3, 5:4, 3:2) it has black above and below, so that the wide menus
+fit there too. The graphics are remastered at first; if you change that there, it is kept
+as `fullscreen_graphics`. Saves, mods, `expansion.pak` and all other settings are
+shared with the normal game. It only starts the game with `--fullscreen-edition`
+(`src/platform_pc/launcher_pc.c`) and passes on its own options.
 
 ### Settings area
 

@@ -112,6 +112,22 @@ int wide_yes_no(int right, int y, int gap) {
     return x;
 }
 
+bool wide_page_new(int page) {
+    static int s_page, s_since;
+    static unsigned s_serial;
+    if (pc_picture_serial() != s_serial + 1) {
+        s_since = 3;              /* it has just been opened: nothing is there from before */
+        s_page = page;
+    }
+    s_serial = pc_picture_serial();
+    s_since = page == s_page ? s_since + 1 : 0;
+    s_page = page;
+    if (s_since < 3) {
+        pc_picture_wait(4);
+    }
+    return s_since < 3;
+}
+
 bool pc_wide_menu(PcSituation at, int page, float width, PcPicture *out) {
     g_pc_yes_no.row = false;
     if (width < WIDE_LEAST) {

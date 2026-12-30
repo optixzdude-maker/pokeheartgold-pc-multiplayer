@@ -14,6 +14,9 @@
 #include "sys_flags.h"
 #include "touchscreen.h"
 #include "sound_playback.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 FS_EXTERN_OVERLAY(OVY_26);
 
@@ -94,6 +97,9 @@ BOOL PokegearMap_Main(OverlayManager *man, int *state) {
         return TRUE;
     }
 
+#ifdef PLATFORM_PC
+    g_pc_big.gear.moving = *state != PGMAP_MAIN_STATE_HANDLE_INPUT && *state != PGMAP_MAIN_STATE_HANDLE_INPUT_MARKING_MODE;
+#endif
     return FALSE;
 }
 

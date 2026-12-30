@@ -186,6 +186,12 @@ void wide_items(PcSituation at, int page, float width, PcPicture *out) {
     s_ink = shop ? WIDE_RGB(90, 90, 82) : WIDE_RGB(16, 24, 33);
     s_shadow = WIDE_RGB(173, 189, 189);
     out->world = false;
+    if (wide_page_new(at * 100 + page)) {
+        return;
+    }
+    if (((wide_pixel(0, 1, 150) | wide_pixel(0, 128, 150) | wide_pixel(0, 254, 180)) & 0xFFFFFF) == 0) {
+        pc_picture_wait(30);      /* the lower part comes last, and goes first */
+    }
     wide_start(width);
     wide_zone(0, 0, s_w, WIDE_H, 246, 158, 4, 4, false);   /* a message goes on wherever one clicks; nothing else is there */
 

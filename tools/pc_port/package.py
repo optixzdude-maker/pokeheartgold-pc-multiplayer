@@ -3,8 +3,8 @@
 
     python tools/pc_port/package.py [--build build-clang] [--out dist]
 
-Contents: the game executable (stripped), the multiplayer server when it was
-built, README.txt (docs/pc_port/README_PC.md), MULTIPLAYER.txt and an empty
+Contents: the game executable (stripped), the launcher of its fullscreen
+edition, the multiplayer server when it was built, README.txt (docs/pc_port/README_PC.md), MULTIPLAYER.txt and an empty
 mods/ folder (config.ini is written with defaults on first run). NO game data is ever packaged: on first run the game
 extracts the player's own ROM (any *.nds file put next to the executable).
 
@@ -55,6 +55,11 @@ def main():
     shutil.copy2(exe, out / "symbols" / exe_name)
     dst = folder / exe_name
     shutil.copy2(exe, dst)
+    # the launcher of the fullscreen edition: it starts the game next to it
+    launcher = build / f"Pokemon {title} Fullscreen{ext}"
+    if launcher.is_file():
+        shutil.copy2(launcher, folder / launcher.name)
+        exes.append(folder / launcher.name)
     strip = shutil.which("llvm-strip") or shutil.which("strip")
     exes = [dst]
     server = build / f"hgmp_server{ext}"

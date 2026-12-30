@@ -163,8 +163,17 @@ void wide_show(PcPicture *out) {
     }
 }
 
+void wide_again(PcPicture *out) {
+    s_zones = 0;
+    wide_show(out);
+}
+
 const uint32_t *wide_canvas(void) {
     return s_canvas;
+}
+
+int wide_zones(void) {
+    return s_zones;
 }
 
 int wide_zone_at(float x, float y) {
@@ -179,6 +188,7 @@ int wide_zone_at(float x, float y) {
 
 void wide_zone_touch(int zone, float x, float y, uint16_t *tx, uint16_t *ty) {
     if (zone < 0 || zone >= s_zones) {
+        *tx = *ty = 0;
         return;
     }
     x = x * (float)s_rows / WIDE_H, y = y * (float)s_rows / WIDE_H;

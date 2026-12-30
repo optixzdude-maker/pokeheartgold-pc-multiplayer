@@ -205,6 +205,10 @@ typedef struct PcConfig {
     int     newPokemon;                                /* % of the wild ones, with expansion.pak */
 } PcConfig;
 void            pc_config_load(void);
+/* The game was started by its fullscreen launcher (--fullscreen-edition): always
+ * the one wide picture, never the two DS screens. To be set before pc_config_load. */
+void            pc_config_set_fullscreen_edition(void);
+bool            pc_fullscreen_edition(void);
 const PcConfig *pc_config(void);
 /* Changes one setting, now and in config.ini (the rest of the file is kept). */
 void            pc_config_set(const char *section, const char *key, const char *value);

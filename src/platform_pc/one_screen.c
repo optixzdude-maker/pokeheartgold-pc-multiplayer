@@ -11,6 +11,7 @@
 #include "render3d.h"
 #include "situation.h"
 #include "weather_pc.h"
+#include "wide_any.h"
 #include "wide_battle.h"
 #include "wide_big.h"
 #include "wide_menu.h"
@@ -31,8 +32,25 @@ static PcPiece *add(int screen, float sx, float sy, float sw, float sh, float x,
     return p;
 }
 
+static bool s_none;          /* there is no arrangement for what is shown now */
+static int  s_wait;          /* ...yet: for so many frames it may be one that is only coming */
+
+void pc_picture_wait(int frames) {
+    s_wait = frames > s_wait ? frames : s_wait;
+}
+
+/* Below, the look for pictures that are not wide (4:3): the DS screens
+ * themselves. A wide one never has them. */
+static bool too_wide(void) {
+    s_none = s_none || s_w >= WIDE_LEAST;
+    return s_w >= WIDE_LEAST;
+}
+
 /* A whole screen as a window over what is behind. */
 static void window(int screen, float x, float y, float w) {
+    if (too_wide()) {
+        return;
+    }
     PcPiece *p = add(screen, 0, 0, 256, 192, x, y, w);
     p->round = 3;
     p->shadow = true;
@@ -48,6 +66,9 @@ static bool empty_top(void) {
 
 /* The two screens side by side: `main` the larger one. */
 static void two(int main, float share) {
+    if (too_wide()) {
+        return;
+    }
     const float gap = 5, room = s_w - 3 * gap;
     float a = room * share, b = room - a, most = (H - 2 * gap) * 256 / 192;
     a = a > most ? most : a;
@@ -66,6 +87,9 @@ static void two(int main, float share) {
 
 /* The touch screen, and above it the only part of the top one that says something. */
 static void list_below(float sy, float sh) {
+    if (too_wide()) {
+        return;
+    }
     const float w = (H - 3) * 256 / (192 + sh), x = (s_w - w) / 2;
     s_out->world = false;
     s_out->dim = 0.5f;
@@ -128,6 +152,9 @@ static void fight(float x, float y, float scale, float h) {
 
 static const Button k_command[4];
 static void row(const Button *b, int n) {
+    if (too_wide()) {
+        return;
+    }
     const float gap = 3, room = (s_w > 360 ? 360 : s_w) - gap * (float)(n + 1);
     float all = 0;
     for (int i = 0; i < n; i++) {
@@ -218,12 +245,23 @@ static void battle(void) {
 
 bool g_pc_viewfinder;
 
-void pc_one_screen(float width, PcPicture *out) {
+static void choose(float width, PcPicture *out) {
     static PcSituation s_last;
     static int s_gap;
     PcSituation at = pc_situation();
     /* between two menus of a battle the game shows none for a moment */
     if (at == PC_AT_BATTLE_WATCH && s_last >= PC_AT_BATTLE_COMMAND && s_last <= PC_AT_BATTLE_TARGET && s_gap++ < 5) {
+        if (width >= WIDE_LEAST) {   /* the touch screen has already something else */
+            memset(out, 0, sizeof *out);
+            s_out = out;
+            s_w = width;
+            out->world = true;
+            battle();
+            if (pc_wide_battle_up()) {
+                wide_again(out);
+            }
+            return;
+        }
         at = s_last;
     } else {
         s_gap = at == PC_AT_BATTLE_WATCH ? s_gap : 0;
@@ -387,8 +425,24 @@ void pc_one_screen(float width, PcPicture *out) {
             yes_no();
         }
         break;
-    case PC_AT_CUTSCENE:
+    case PC_AT_CUTSCENE:       /* a flat one goes on beside itself */
+        if (s_w >= WIDE_LEAST && pc_situation_page() == 1) {
+            pc_wide_credits(width, out);
+        } else if (s_w >= WIDE_LEAST && r3d_on() && r3d_screen() != 0) {
+            if (pc_screen_plain(0) == 0) {
+                pc_wide_one(0, width, out);
+            } else {
+                pc_wide_any(width, out);
+            }
+        }
         break;
+    case PC_AT_BATTLE_REPLAY: {   /* the end of the button that stops it, above */
+        battle();
+        PcPiece *p = add(1, 60, 152, 136, 40, s_w - 74, 4, 70);
+        p->round = 4;
+        p->shadow = true;
+        break;
+    }
     case PC_AT_PARTY:      /* the item that the chosen one holds */
         list_below(144, 45);
         break;
@@ -416,5 +470,136 @@ void pc_one_screen(float width, PcPicture *out) {
     }
     if (pc_battle_wide_in_transition() && at <= PC_AT_FIELD_BUSY) {   /* bands, blocks and balls that lead into a battle */
         out->side_layers = 0x1E | PC_WIDE_SPRITES;
+    }
+}
+
+static unsigned s_serial;
+
+unsigned pc_picture_serial(void) {
+    return s_serial;
+}
+
+/* These fade by themselves: the 3D picture is as dark as it should be, and the
+ * others put together screens that come one after the other. */
+static bool fades_itself(PcSituation at, const PcPicture *p) {
+    return p->world || at == PC_AT_TITLE || at == PC_AT_OAK || at == PC_AT_STARTER || at == PC_AT_BATTLE_WATCH || at == PC_AT_CUTSCENE;
+}
+
+/* The touch screen alone goes dark while its menu changes: what is of it over the
+ * world comes and goes, instead of black boxes. */
+static void over_the_world(PcPicture *p) {
+    const int top = pc_screen_faded(0), touch = pc_screen_faded(1), by = top < 0 ? touch - top : touch;
+    const bool gone = (pc_screen_plain(1) & 0xFFFFFF) == 0 && pc_screen_plain(1) != 0;
+    for (int i = 0; i < p->count && (gone || by < 0); i++) {
+        p->piece[i].alpha *= gone || by < -16 ? 0 : (float)(16 + by) / 16;
+    }
+    p->count = gone ? 0 : p->count;
+}
+
+/* Black or white over all, of 16. */
+static void veil(int by, unsigned colour) {
+    PcPiece *p = add(-1, 0, 0, 1, 1, 0, 0, s_w);
+    p->h = H;
+    p->colour = colour;
+    p->alpha = (float)by / 16;
+}
+
+/* The two screens of a menu fade, open and close one after the other, and their
+ * pages cannot be told in the dark. As one picture they do it together: the last
+ * good picture gets as dark as the game is; what comes is seen when both screens
+ * are there. For something without an arrangement of its own: wide_any.c. */
+void pc_one_screen(float width, PcPicture *out) {
+    enum { STILL = 12, COME = 5, HALF = 24, NEW = 6 };
+    static PcSituation s_at;
+    static int s_kept_of = -1, s_waited, s_a, s_b, s_still, s_coming;
+    static unsigned s_layers, s_colour;
+    static int s_lit;
+    static bool s_hidden, s_both, s_flat, s_alone[PC_AT_COUNT];
+    const PcSituation at = pc_situation();
+    const int a = pc_screen_faded(0), b = pc_screen_faded(1);
+    uint32_t colour;
+
+    s_serial++;
+    s_none = false;
+    s_wait = 0;
+    s_still = a == s_a && b == s_b ? s_still + 1 : 0;
+    const int by = s_still >= STILL ? 0 : a * a > b * b ? a : b;   /* it stays so: it does not fade */
+    s_a = a, s_b = b;
+    if (width < WIDE_LEAST) {
+        choose(width, out);
+        return;
+    }
+    if (pc_screens_empty(&colour)) {
+        s_flat = true;
+        memset(out, 0, sizeof *out);
+        pc_wide_nothing(colour, width, out);
+        s_kept_of = -1;
+        s_waited = 0;
+        s_lit = by * by == 256 || !s_hidden ? 0 : s_lit;
+        s_hidden = true;
+        s_colour = colour & 0xFFFFFF;
+        return;
+    }
+    choose(width, out);
+    const bool own = !s_none && fades_itself(at, out);
+    if (!own && at != s_at) {     /* another application: what is still there is not from it */
+        s_kept_of = -1;
+        s_hidden = true;
+        s_colour = 0;
+        s_lit = 0;
+    }
+    s_at = at;
+    const bool fading = !own && by != 0;
+    /* one screen comes before the other, or goes; unless it is always so there */
+    const bool one = !own && !(at == PC_AT_OTHER && pc_situation_page() != 0) && (pc_screen_plain(0) != 0 || pc_screen_plain(1) != 0);
+    const bool half = one && !s_alone[at] && (s_hidden || (s_both && s_kept_of == (int)at)) && s_waited < HALF;
+    /* what the game draws at the sides is there from the next frame on */
+    const bool layers = out->world && (s_flat || (at <= PC_AT_SAVE && out->side_layers != s_layers));
+    s_flat = !out->world;
+    s_layers = out->side_layers;
+    if (out->world && at <= PC_AT_SAVE) {
+        over_the_world(out);
+    }
+    if (layers && !s_hidden) {
+        out->kept = s_kept_of >= 0;
+        out->count = out->kept ? 0 : out->count;
+        return;
+    }
+    /* what an application just opened shows before it is dark for the first time
+     * is not from it */
+    s_lit = !s_hidden || own ? 0 : by != 0 ? NEW : s_lit < NEW ? s_lit + 1 : NEW;
+    const bool early = !own && s_hidden && s_lit < NEW;
+    if (fading || half || early || (s_wait > 0 && s_waited < s_wait) || (layers && s_hidden)) {
+        s_waited++;
+        if (!layers) {
+            memset(out, 0, sizeof *out);
+        }
+        if (s_kept_of != (int)at || by * by >= 15 * 15) {
+            s_kept_of = -1;       /* it is gone: the next one comes */
+            out->world = false;
+            pc_wide_nothing(s_hidden ? s_colour : by > 0 ? 0xFFFFFF : 0, width, out);
+            s_colour = s_hidden ? s_colour : by > 0 ? 0xFFFFFF : 0;
+            s_hidden = true;
+            return;
+        }
+        out->kept = true;
+        out->dim = 1;
+        veil(by < 0 ? -by : by, by > 0 ? 0xFFFFFF : 0);
+        return;
+    }
+    s_alone[at] = s_alone[at] || (one && s_waited >= HALF);
+    s_both = !one;
+    s_waited = s_wait > 0 ? s_waited : 0;
+    if (s_none || s_wait > 0) {
+        memset(out, 0, sizeof *out);
+        pc_wide_any(width, out);
+    }
+    s_coming = own ? 0 : s_hidden ? COME : s_coming;
+    s_hidden = false;
+    if (s_coming > 0) {
+        veil(16 * s_coming-- / (COME + 1), s_colour);
+    } else if (by == 0 || !own) {
+        out->good = true;
+        s_kept_of = at;
     }
 }

@@ -11,7 +11,8 @@
 #include <stdbool.h>
 
 typedef enum {
-    PC_AT_OTHER,            /* an application without a name of its own */
+    PC_AT_OTHER,            /* an application without a name of its own. page 1: the top screen is only a
+                               decoration, 2: only one screen at a time shows something */
     PC_AT_FIELD,            /* walking, no menu */
     PC_AT_FIELD_MENU,       /* the X menu is open on the touch screen */
     PC_AT_FIELD_TALK,       /* a message box is open. page 1: the touch screen is the empty green one of the choices */
@@ -50,7 +51,7 @@ typedef enum {
     PC_AT_ALBUM,            /* the photo album */
     PC_AT_UNOWN,            /* Ruins of Alph puzzle, page 1: Unown report */
     PC_AT_VOLTORB_FLIP,
-    PC_AT_CUTSCENE,         /* train, ship, legends, hall of fame, credits */
+    PC_AT_CUTSCENE,         /* train, ship, legends, hall of fame, page 1 credits */
     PC_AT_COUNT
 } PcSituation;
 
@@ -78,5 +79,11 @@ void pc_situation_field_app(int bottomScreenAppId); /* enum BottomScreenAppId, 1
 void pc_situation_field_page(int page);             /* choice menu: 1 YES/NO, 2 list; touch mart: screen */
 void pc_situation_battle(PcSituation situation, int page);
 void pc_situation_battle_over(PcSituation situation, int page); /* bag or party in front; PC_AT_OTHER: closed */
+/* palette.c lets the colours of a buffer (enum PaletteBufferId) go to `rgb`: by
+ * how much of 16 now, for which of its 16 palettes. -1: the fades are over. */
+void pc_situation_palettes(int buffer, unsigned palettes, int by, unsigned rgb);
+/* How far the palettes of an engine (0 main, 1 sub) are from their own colours:
+ * -16 black .. 0 .. 16 white. */
+int  pc_situation_palettes_faded(int engine);
 
 #endif

@@ -13,6 +13,7 @@ APP(TradeSequence_Init); APP(WirelessTradeSelectMon_Init); APP(OakSpeech_Init); 
 APP(MailboxApp_Init); APP(MoveRelearner_Init); APP(ApricornBox_Init); APP(AlphPuzzle_Init);
 APP(UnownReport_Init); APP(VoltorbFlip_Init); APP(RegisterHallOfFame_Init);
 APP(MailView_Init); APP(EasyChat_Init); APP(ApricornBoxScreen_Init); APP(AprijuiceScreen_Init);
+APP(BerryPots_Init); APP(BugContestSwapMon_Init); APP(FrontierRecordsApp_Init); APP(GlobalTerminalApp_Init); APP(Certificates_Init);
 APP(HallOfFameShowcase_Init); APP(Credits_Init); APP(MagnetTrainCutscene_Init);
 APP(ShipDepartureCutscene_Init); APP(LegendaryCinematic_Init);
 extern const OverlayManagerTemplate gOverlayTemplate_PokemonSummary, gOverlayTemplate_PartyMenu;
@@ -53,10 +54,15 @@ static const struct { OverlayFunction init; short situation, page; } k_apps[] = 
     { VoltorbFlip_Init, PC_AT_VOLTORB_FLIP, 0 },
     { RegisterHallOfFame_Init, PC_AT_CUTSCENE, 0 },
     { HallOfFameShowcase_Init, PC_AT_CUTSCENE, 0 },
-    { Credits_Init, PC_AT_CUTSCENE, 0 },
+    { Credits_Init, PC_AT_CUTSCENE, 1 },
     { MagnetTrainCutscene_Init, PC_AT_CUTSCENE, 0 },
     { ShipDepartureCutscene_Init, PC_AT_CUTSCENE, 0 },
     { LegendaryCinematic_Init, PC_AT_CUTSCENE, 0 },
+    { BerryPots_Init, PC_AT_OTHER, 1 },
+    { BugContestSwapMon_Init, PC_AT_OTHER, 1 },
+    { FrontierRecordsApp_Init, PC_AT_OTHER, 1 },
+    { GlobalTerminalApp_Init, PC_AT_OTHER, 1 },
+    { Certificates_Init, PC_AT_OTHER, 2 },   /* it goes from one screen to the other */
 };
 
 void pc_situation_run_app(const OverlayManager *man) {

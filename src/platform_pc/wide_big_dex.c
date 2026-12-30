@@ -19,8 +19,13 @@ static int blue(uint32_t p) { return (int)(p >> 16 & 255); }
  * change together with the pictures, while it is dark in between. */
 static Page page_now(void) {
     static Page s_last = OTHER;
+    static unsigned s_serial;
     const uint32_t head = wide_pixel(0, 230, 8), side = wide_pixel(0, 20, 100), band = wide_pixel(0, 5, 172);
     const int r = red(head), g = green(head), b = blue(head), light = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    if (pc_picture_serial() != s_serial + 1) {
+        s_last = OTHER;           /* it was black: maybe it is another one now */
+    }
+    s_serial = pc_picture_serial();
     if (light < 60) {
         return s_last;
     }
@@ -228,13 +233,14 @@ static void search(void) {
 bool pc_wide_dex(float width, PcPicture *out) {
     static bool s_drawn;
     const int state = g_pc_big.dex.state;
-    if (s_drawn && (state == 9 || state == 10 || state == 12)) {   /* the cover slides away: not made for this picture */
-        wide_show(out);
-        return true;
+    if (s_drawn && (state == 8 || state == 9 || state == 10 || state == 12 || state == 17 || state == 20)) {
+        pc_picture_wait(60);      /* the cover slides away or over it: not made for this picture */
+        return false;
     }
     const Page page = page_now();
     if (page == OTHER) {
         s_drawn = false;
+        pc_picture_wait(20);
         return false;
     }
     s_w = wide_start_for(width, 427, 240, &s_rows);

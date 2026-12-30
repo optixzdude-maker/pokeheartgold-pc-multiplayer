@@ -7,6 +7,9 @@
 #include "render_text.h"
 #include "screen_fade.h"
 #include "sound_system.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 static void PokegearPhone_LoadContactsAndInitFromArgs(PokegearPhoneAppData *phoneApp);
 static void PokegearPhone_UnloadContactsAndDeregisterCallbacks(PokegearPhoneAppData *phoneApp);
@@ -87,6 +90,9 @@ BOOL PokegearPhone_Main(OverlayManager *man, int *state) {
         return TRUE;
     }
 
+#ifdef PLATFORM_PC
+    g_pc_big.gear.moving = *state == PHONE_MAIN_STATE_SETUP || *state == PHONE_MAIN_STATE_TEARDOWN || *state >= PHONE_MAIN_STATE_FADE_IN;
+#endif
     return FALSE;
 }
 

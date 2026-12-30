@@ -18,7 +18,7 @@
 
 #define WIDE_W 640
 #define WIDE_H 192
-#define WIDE_ROWS 272         /* of the canvas: wide_start_for */
+#define WIDE_ROWS 336         /* of the canvas: wide_start_for */
 #define WIDE_RGB(r, g, b) ((uint32_t)(r) | (uint32_t)(g) << 8 | (uint32_t)(b) << 16 | 0xFF000000u)
 #define WIDE_INK    WIDE_RGB(74, 74, 82)       /* text on white, as in the text boxes */
 #define WIDE_SHADOW WIDE_RGB(173, 173, 181)
@@ -59,9 +59,13 @@ void wide_zone(int x, int y, int w, int h, int tx, int ty, int tw, int th, bool 
 /* The canvas as the next piece of the picture. */
 void wide_show(PcPicture *out);
 
+/* Instead of all that: the canvas as it was last shown, with nothing to click. */
+void wide_again(PcPicture *out);
+
 /* gfx_pc.c: */
 const uint32_t *wide_canvas(void);
 int  wide_zone_at(float x, float y);
+int  wide_zones(void);
 void wide_zone_touch(int zone, float x, float y, uint16_t *tx, uint16_t *ty);
 
 /* Instead of wide_start, for a menu that needs more room than 341 x 192: the

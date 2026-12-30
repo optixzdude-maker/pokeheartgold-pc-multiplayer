@@ -24,6 +24,10 @@ int  wide_yes_no(int right, int y, int gap);
 void     wide_light(uint32_t now, uint32_t full);
 uint32_t wide_lit(uint32_t colour);
 
+/* The page has just changed, and the DS screens will only show it in a moment:
+ * nothing is to be drawn then. Each frame, once. */
+bool wide_page_new(int page);
+
 /* wide_menu_battle.c */
 void wide_battle_bag(int page, float width, PcPicture *out);
 void wide_battle_party(int page, float width, PcPicture *out);

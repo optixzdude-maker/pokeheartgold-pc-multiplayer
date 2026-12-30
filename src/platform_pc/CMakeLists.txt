@@ -216,6 +216,7 @@ add_executable(pokeheartgold
     situation_apps.c
     shiny_sparkle.c
     one_screen.c
+    wide_any.c
     wide_battle.c
     wide_big.c
     wide_big_summary.c
@@ -286,6 +287,22 @@ endif()
 string(TOLOWER "poke${PHG_GAME_VERSION}" PHG_EXE_NAME)
 set_target_properties(pokeheartgold PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
     OUTPUT_NAME ${PHG_EXE_NAME})
+
+# --- The launcher of the fullscreen edition ------------------------------------
+# A small program next to the game that starts it with --fullscreen-edition.
+if(PHG_GAME_VERSION STREQUAL "SOULSILVER")
+    set(PHG_GAME_TITLE "Pokemon SoulSilver")
+else()
+    set(PHG_GAME_TITLE "Pokemon HeartGold")
+endif()
+add_executable(phg_fullscreen launcher_pc.c)
+target_compile_definitions(phg_fullscreen PRIVATE PHG_GAME_EXE="${PHG_EXE_NAME}" PHG_GAME_TITLE="${PHG_GAME_TITLE}")
+set_target_properties(phg_fullscreen PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
+    OUTPUT_NAME "${PHG_GAME_TITLE} Fullscreen" WIN32_EXECUTABLE ON)
+add_dependencies(pokeheartgold phg_fullscreen)
+if(MINGW)
+    target_link_options(phg_fullscreen PRIVATE -static)
+endif()
 
 # --- Overlay variables: fresh on every load, as on the DS ---------------------
 # Each overlay's sources get their own .data section (Clang pragma), so the

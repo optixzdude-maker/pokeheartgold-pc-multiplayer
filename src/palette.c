@@ -5,6 +5,9 @@
 #include "gf_gfx_loader.h"
 #include "sys_task_api.h"
 #include "palette_vram_addr.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/situation.h"
+#endif
 
 static u8 IsPaletteSelected(u16 toSelect, u16 bufferID);
 static void PaletteData_SetTransparentBit(PaletteData *data, u16 bufferID);
@@ -22,10 +25,16 @@ static void FadePaletteTowardsColorStep(const u16 *src, u16 *dest, int denom, in
 PaletteData *PaletteData_Init(enum HeapID heapID) {
     PaletteData *ret = Heap_Alloc(heapID, sizeof(PaletteData));
     MI_CpuFill8(ret, 0, sizeof(PaletteData));
+#ifdef PLATFORM_PC
+    pc_situation_palettes(-1, 0, 0, 0);
+#endif
     return ret;
 }
 
 void PaletteData_Free(PaletteData *plttData) {
+#ifdef PLATFORM_PC
+    pc_situation_palettes(-1, 0, 0, 0);
+#endif
     Heap_Free(plttData);
 }
 
@@ -292,6 +301,9 @@ static void PaletteData_ApplyScheduledBlendStepToSingleBuffer(PaletteData *data,
             ApplyScheduledBlendStepToSinglePalette(&data->buffers[bufferID].opaque[i * size], &data->buffers[bufferID].transparent[i * size], &data->buffers[bufferID].selected, size);
         }
     }
+#ifdef PLATFORM_PC
+    pc_situation_palettes(bufferID, data->buffers[bufferID].selected.opaqueBit, data->buffers[bufferID].selected.cur, data->buffers[bufferID].selected.nextRGB);
+#endif
     PaletteData_AdvanceSelectedBitCur(data, bufferID, &data->buffers[bufferID].selected);
 }
 

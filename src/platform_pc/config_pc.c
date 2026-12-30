@@ -32,6 +32,7 @@
 
 static PcConfig s_cfg;
 static bool     s_screens_known;
+static bool     s_edition;       /* pc_fullscreen_edition */
 static uint32_t s_pad_hotkeys_known;   /* bits: named in the [gamepad] of the file read */
 
 const char *pc_character_name(int character) {
@@ -340,7 +341,9 @@ static void parse(const char *text) {
                 r3d_set_light(SDL_strcasecmp(value, "off") != 0);
             } else if (SDL_strcasecmp(key, "battles") == 0) {
                 pc_battle_world_set(SDL_strcasecmp(value, "classic") != 0);
-            } else if (SDL_strcasecmp(key, "graphics") == 0) {
+            } else if (SDL_strcasecmp(key, "fullscreen_graphics") == 0 ? !s_edition : SDL_strcasecmp(key, "graphics") == 0 && s_edition) {
+                /* of the other one of the two launchers */
+            } else if (SDL_strcasecmp(key, "graphics") == 0 || SDL_strcasecmp(key, "fullscreen_graphics") == 0) {
                 s_cfg.remastered = SDL_strcasecmp(value, "original") != 0;
                 r3d_set_wanted(s_cfg.remastered);
             } else if (SDL_strcasecmp(key, "screens") == 0) {   /* "layout" before there was one picture */
@@ -408,15 +411,22 @@ static void drop_taken_defaults(void) {
     }
 }
 
-void pc_config_load(void) {
-    static bool loaded;
-    if (loaded) {
-        return;   /* read once: before the window opens, then by input init */
-    }
-    loaded = true;
+void pc_config_set_fullscreen_edition(void) {
+    s_edition = true;
+}
+
+bool pc_fullscreen_edition(void) {
+    return s_edition;
+}
+
+static void load_file(void) {
     memset(&s_cfg, 0, sizeof s_cfg);
     SDL_strlcpy(s_cfg.language, "auto", sizeof s_cfg.language);
     memset(s_cfg.padHotkeys, 0xFF, sizeof s_cfg.padHotkeys);   /* -1: Quit and Lid are not in the defaults */
+    if (s_edition) {
+        s_cfg.remastered = true;   /* its own setting, fullscreen_graphics, is in the file only once it is changed */
+        r3d_set_wanted(true);
+    }
     parse(s_default_ini);   /* defaults first, then the user's file on top */
 
     const char *candidates[3] = { getenv("PHG_CONFIG"), "config.ini", NULL };
@@ -438,7 +448,7 @@ void pc_config_load(void) {
             free(text);
             SDL_strlcpy(s_path, candidates[i], sizeof s_path);
             pc_log("config: %s", s_path);
-            if (!s_screens_known) {   /* a file from before there was one picture: once, turn it on */
+            if (!s_screens_known && !s_edition) {   /* a file from before there was one picture: once, turn it on */
                 pc_config_set("display", "screens", "one");
                 pc_config_set("display", "fullscreen", "1");
             }
@@ -454,6 +464,19 @@ void pc_config_load(void) {
             SDL_strlcpy(s_path, exe_path, sizeof s_path);
             pc_log("config: wrote defaults to %s", s_path);
         }
+    }
+}
+
+void pc_config_load(void) {
+    static bool loaded;
+    if (loaded) {
+        return;   /* read once: before the window opens, then by input init */
+    }
+    loaded = true;
+    load_file();
+    if (s_edition) {   /* whatever the file says for the normal game */
+        s_cfg.layout = PC_LAYOUT_ONE;
+        s_cfg.fullscreen = true;
     }
 }
 
@@ -532,6 +555,12 @@ static char *with_setting(const char *text, const char *section, const char *key
 
 void pc_config_set(const char *section, const char *key, const char *value) {
     char line[256];
+    if (s_edition && SDL_strcasecmp(section, "display") == 0) {   /* the normal game keeps its own look */
+        if (SDL_strcasecmp(key, "screens") == 0 || SDL_strcasecmp(key, "fullscreen") == 0) {
+            return;
+        }
+        key = SDL_strcasecmp(key, "graphics") == 0 ? "fullscreen_graphics" : key;
+    }
     snprintf(line, sizeof line, "[%s]\n%s = %s\n", section, key, value);
     parse(line);
     char *text = s_path[0] != '\0' ? read_file(s_path) : NULL;

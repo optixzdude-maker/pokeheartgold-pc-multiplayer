@@ -113,9 +113,13 @@ static void bar(int w, int y) {
 }
 
 bool pc_wide_gear(int page, float width, PcPicture *out) {
+    if (g_pc_big.gear.moving) {
+        pc_picture_wait(90);
+        return false;
+    }
     int rows, w = wide_start_for(width, 409, 230, &rows);
     const bool marking = page == MAP && !window_there();   /* the marks of a place are being changed */
-    const int x = w - 256, left = x - 2, most = marking ? 192 : 158;
+    const int x = w - 256, left = x - 2, most = marking || page == 0 ? 149 : 158;   /* below that these two are black */
     const int sx = 128 + 4 - left / 2 > 0 ? 128 + 4 - left / 2 : 0;   /* the clock is a little right of the middle */
     const int foot = rows - (marking ? 0 : BAR);
     /* the page; above and below it goes on as at its edges */
@@ -123,7 +127,7 @@ bool pc_wide_gear(int page, float width, PcPicture *out) {
     y = page == MAP && !marking ? 0 : page == RADIO ? y : page == PHONE ? y : y / 2;
     y = y < 0 ? 0 : y;
     const WidePart columns[] = { { 0, 256, 0 } };
-    const WidePart all[] = { { 1, 0, (short)y }, { 0, (short)most, 0 }, { (short)(most - 3), 0, (short)(foot - y - most) } };
+    const WidePart all[] = { { 1, 0, (short)y }, { 0, (short)most, 0 }, { (short)(most == 149 ? 148 : most - 3), 0, (short)(foot - y - most) } };
     wide_parts(1, columns, 1, y > 0 ? all : all + 1, (y > 0) + 1 + (foot > y + most), x, 0);
     if (page == PHONE && y > 0) {    /* but the cursor's corners at the first line do not */
         const WidePart plain[] = { { 0, 8, 0 }, { 40, 0, 229 }, { 237, 19, 0 } };
@@ -133,7 +137,10 @@ bool pc_wide_gear(int page, float width, PcPicture *out) {
     /* the clock on its picture, as far as the page's window lets one see it */
     const int seen = page == MAP && !marking ? 63 : page == PHONE || page == RADIO ? 113 : 192;
     for (int j = 0; j < foot; j++) {
-        wide_copy(0, sx, row_of(j, seen), left, 1, 0, j);
+        for (int i = 0; i < left; i++) {   /* on a very wide picture its edges go on */
+            const int at = left > 256 ? i - (left - 256) / 2 : sx + i;
+            wide_dot(i, j, wide_pixel(0, at < 0 ? 0 : at > 255 ? 255 : at, row_of(j, seen)));
+        }
     }
     wide_fill(left, 0, 2, foot, wide_pixel(1, 200, 158));
     if (page == MAP && !marking) {
@@ -162,7 +169,33 @@ bool pc_wide_gear(int page, float width, PcPicture *out) {
     return true;
 }
 
+/* The map on a wall: one folder over the whole width, with its tab and the name
+ * of the place from the top screen above the map. */
+static void wall_map(float width, PcPicture *out) {
+    enum { TAB = 145, HEAD = 192 - TAB, FOOT = 160 };
+    int rows, w = wide_start_for(width, 256, HEAD + 192, &rows);
+    w += w < WIDE_W;                        /* what is left of a pixel */
+    const int more = w - 256, half = more / 2, body = rows - HEAD - 192;
+    for (int y = 0; y < HEAD; y++) {        /* the dashes below the name go on: every 8 pixels */
+        for (int x = 0; x < w; x++) {
+            wide_dot(x, y, wide_pixel(0, x < 200 ? x : x < w - 40 ? 184 + (x - 184) % 16 : 256 - (w - x), TAB + y));
+        }
+    }
+    const WidePart columns[] = { { 0, 12, 0 }, { 12, 0, (short)half }, { 12, 232, 0 }, { 244, 0, (short)(more - half) }, { 244, 12, 0 } };
+    const WidePart map[] = { { 0, 2, 0 }, { 2, 0, (short)body }, { 2, FOOT - 2, 0 } };
+    wide_parts(1, columns, N(columns), map, N(map), 0, HEAD);
+    const WidePart foot[] = { { 0, 150, 0 }, { 150, 0, (short)more }, { 150, 106, 0 } }, low[] = { { FOOT, 192 - FOOT, 0 } };
+    wide_parts(1, foot, N(foot), low, 1, 0, rows - 192 + FOOT);
+    wide_zone(half, HEAD + body, 256, FOOT, 0, 0, 256, FOOT, true);
+    wide_zone(w - 64, rows - 192 + FOOT, 64, 192 - FOOT, 192, FOOT, 64, 192 - FOOT, true);
+    wide_show(out);
+}
+
 bool pc_wide_fly_map(float width, PcPicture *out) {
+    if (g_pc_big.gear.wall) {
+        wall_map(width, out);
+        return true;
+    }
     int rows, w = wide_start_for(width, 384, 216, &rows);
     const int foot = rows - 32, map = w - 208, left = map - 6;
     const uint32_t line = wide_pixel(0, 60, 64);

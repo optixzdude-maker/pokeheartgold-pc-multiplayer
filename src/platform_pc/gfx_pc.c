@@ -180,6 +180,8 @@ static float     s_wide = 256, s_unit = 1, s_left, s_above;   /* units, window p
 static int       s_held = -1;     /* the piece where the finger went down */
 static int       s_held_zone;     /* on the canvas: where */
 static GLuint    s_canvas_tex;
+static GLuint    s_kept;          /* the last picture that was complete, as large as the window */
+static int       s_kept_w, s_kept_h;
 
 static int s_filter = PC_FILTER_SHARP;
 static const char *const k_filter_names[PC_FILTER_COUNT] = { "nearest", "sharp", "smooth", "scanlines", "lcd" };
@@ -304,7 +306,8 @@ static void compute_layout(void) {
     int cw, ch;
     if (s_layout == PC_LAYOUT_ONE) {
         s_wide = wh > 0 ? (float)ww * H / (float)wh : W;
-        s_wide = s_wide < W ? W : s_wide > R3D_LAYER_W ? R3D_LAYER_W : s_wide;
+        const float least = pc_fullscreen_edition() ? WIDE_LEAST : W;   /* narrower: black above and below */
+        s_wide = s_wide < least ? least : s_wide > R3D_LAYER_W ? R3D_LAYER_W : s_wide;
         s_unit = (float)ww / s_wide < (float)wh / H ? (float)ww / s_wide : (float)wh / H;
         s_left = ((float)ww - s_wide * s_unit) / 2;
         s_above = ((float)wh - H * s_unit) / 2;
@@ -516,7 +519,7 @@ static void use_pieces(int dw, int dh) {
 
 /* The last world, blurred and dark, in the whole window. */
 static void draw_behind(int dw, int dh, float light) {
-    if (!s_behind_known) {
+    if (!s_behind_known || s_above >= 1) {   /* that stays black, as it is around the world */
         return;
     }
     glBindTexture(GL_TEXTURE_2D, s_behind);
@@ -585,6 +588,7 @@ static void present_one(int dw, int dh, float ky) {
         picture->count = 0;
         picture->world = true;
         picture->dim = 0;
+        picture->kept = picture->good = false;
     }
     r3d_set_side_layers(picture->side_layers, picture->side_last);
     if (picture->world && picture->touch_world && remastered == 1) {
@@ -657,6 +661,13 @@ static void present_one(int dw, int dh, float ky) {
             upload(0, s_fb[0]);
         }
     }
+    if (picture->kept && s_kept_w == dw && s_kept_h == dh) {
+        const float u = s_unit * ky;
+        PcPiece again = { .sx = s_left * ky / (float)dw, .sy = 1 - s_above * ky / (float)dh, .sw = s_wide * u / (float)dw, .sh = -PC_SCREEN_H * u / (float)dh,
+            .w = s_wide, .h = PC_SCREEN_H, .alpha = 1 };
+        glBindTexture(GL_TEXTURE_2D, s_kept);
+        draw_piece(&again, 7, 0, dw, dh, ky);
+    }
     bool uploaded = false;
     for (int i = 0; i < picture->count; i++) {
         const PcPiece *p = &picture->piece[i];
@@ -720,6 +731,21 @@ static void present_one(int dw, int dh, float ky) {
         }
         glBindTexture(GL_TEXTURE_2D, s_tex[p->screen]);
         draw_piece(p, mode, 0, dw, dh, ky);
+    }
+    if (picture->good && s_wide > PC_SCREEN_W) {
+        if (s_kept == 0) {
+            glGenTextures(1, &s_kept);
+            glBindTexture(GL_TEXTURE_2D, s_kept);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        }
+        glBindTexture(GL_TEXTURE_2D, s_kept);
+        if (s_kept_w != dw || s_kept_h != dh) {
+            glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, dw, dh, 0);
+            s_kept_w = dw, s_kept_h = dh;
+        } else {
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, dw, dh);
+        }
     }
     if (mp_ui_update()) {
         memset(s_over, 0, sizeof s_over);
@@ -865,6 +891,9 @@ bool pc_gfx_window_to_touch(int wx, int wy, uint16_t *tx, uint16_t *ty) {
             }
         }
         if (s_held >= 0 && s_held < s_picture.count && s_picture.piece[s_held].screen == PC_PIECE_CANVAS) {
+            if (s_held_zone >= wide_zones()) {
+                return false;       /* another menu came under the finger */
+            }
             wide_zone_touch(s_held_zone, x, y, tx, ty);
             return true;
         }

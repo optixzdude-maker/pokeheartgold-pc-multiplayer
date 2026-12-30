@@ -152,6 +152,9 @@ static void one_item(void) {
 void wide_battle_bag(int page, float width, PcPicture *out) {
     s_w = wide_edge(width);
     out->world = false;
+    if (wide_page_new(PC_AT_BATTLE_BAG * 100 + page)) {
+        return;
+    }
     wide_start(width);
     ground();
     if (g_pc_battle_bag.plain) {   /* a message over it, or somebody shows how it is done */
@@ -172,8 +175,15 @@ void wide_battle_bag(int page, float width, PcPicture *out) {
 bool pc_wide_battle_answers(float width, PcPicture *out) {
     const int sx = 8, sw = 240, plain = sx + 14;
     int half = 24;
+    static unsigned s_serial;
+    static int s_there;
     if (width < WIDE_LEAST) {
         return false;
+    }
+    s_there = pc_picture_serial() == s_serial + 1 ? s_there + 1 : 0;
+    s_serial = pc_picture_serial();
+    if (s_there < 4) {            /* the touch screen has them a moment later */
+        return true;
     }
     s_w = wide_edge(width);
     for (int i = 0; i < 2; i++) {
@@ -257,6 +267,14 @@ void wide_battle_party(int page, float width, PcPicture *out) {
     int w;
     s_w = s_wide_w = wide_edge(width);
     out->world = false;
+    if (wide_page_new(PC_AT_BATTLE_PARTY * 100 + page)) {
+        return;
+    }
+    static bool s_card;
+    if (s_card && !g_pc_chosen.there) {   /* it is about to close */
+        pc_picture_wait(8);
+    }
+    s_card = s_card || g_pc_chosen.there;
     wide_start(width);
     ground();
     const int x = wide_beside(&w) + PC_SCREEN_W;

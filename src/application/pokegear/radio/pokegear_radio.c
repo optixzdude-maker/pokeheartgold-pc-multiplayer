@@ -12,6 +12,9 @@
 #include "sys_vars.h"
 #include "touchscreen.h"
 #include "sound_playback.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 void Radio_Load(PokegearRadioAppData *radioApp);
 void Radio_Unload(PokegearRadioAppData *radioApp);
@@ -65,6 +68,9 @@ BOOL PokegearRadio_Main(OverlayManager *man, int *state) {
         return TRUE;
     }
 
+#ifdef PLATFORM_PC
+    g_pc_big.gear.moving = *state != RADIO_MAIN_STATE_INPUT_LOOP && *state != RADIO_MAIN_STATE_3;
+#endif
     return FALSE;
 }
 

@@ -29,6 +29,8 @@ typedef struct {
     struct {
         uint16_t name[48];    /* of the place on the map; empty: none */
         uint16_t text[128];   /* about it */
+        bool wall;            /* the map one looks at in a Pokemon Center, not the one of Fly */
+        bool moving;          /* a page goes or comes: a part of the screens after the other */
     } gear;
     struct {
         bool message;         /* the text box is over the lower part of the touch screen */

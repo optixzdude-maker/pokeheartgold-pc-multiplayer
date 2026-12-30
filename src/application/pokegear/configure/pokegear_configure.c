@@ -3,6 +3,9 @@
 #include "brightness.h"
 #include "pokegear_apps.h"
 #include "screen_fade.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/wide_big.h"
+#endif
 
 static void PokegearConfigure_InitInternal(PokegearConfigureAppData *configureApp);
 static void PokegearConfigure_ExitInternal(PokegearConfigureAppData *configureApp);
@@ -66,6 +69,9 @@ BOOL PokegearConfigure_Main(OverlayManager *man, int *state) {
         return TRUE;
     }
 
+#ifdef PLATFORM_PC
+    g_pc_big.gear.moving = *state != PGCONF_MAIN_STATE_HANDLE_INPUT && *state != PGCONF_MAIN_STATE_CONTEXT_MENU;
+#endif
     return FALSE;
 }
 

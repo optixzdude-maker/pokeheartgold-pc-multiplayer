@@ -32,6 +32,9 @@ extern PcBattleMenu g_pc_battle_menu;
 /* The battle's menus are in one row now: LEFT and RIGHT go through all. */
 bool pc_wide_battle_row(void);
 
+/* The row is over the text box now. */
+bool pc_wide_battle_up(void);
+
 /* Draws the menu of that situation. False: there is none made for it. */
 bool pc_wide_battle(PcSituation at, int page, float width, PcPicture *out);
 
