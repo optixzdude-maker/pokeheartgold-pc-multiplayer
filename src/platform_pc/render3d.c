@@ -445,7 +445,7 @@ static const char k_look_fs[] =
     "    n = mix(n, n * n * (3.0 - 2.0 * n), 0.30 * u_strong);\n"
     /* at night windows and lamps stay bright */
     "    float warm = smoothstep(0.60, 0.85, k.r) * clamp((k.r - k.b) * 2.6, 0.0, 1.0);\n"
-    "    n *= mix(vec3(1.0), mix(vec3(0.60, 0.62, 0.66), vec3(1.12, 1.04, 0.90), warm), u_night);\n"
+    "    n *= mix(vec3(1.0), mix(vec3(0.72, 0.74, 0.78), vec3(1.12, 1.04, 0.90), warm), u_night);\n"
     "    n = mix(n, (n * 0.8 + 0.2 * dot(n, vec3(0.3, 0.55, 0.15))) * vec3(0.80, 0.86, 0.95), u_dull);\n"
     "    n *= 1.0 - 0.22 * u_strong * smoothstep(0.35, 1.05, length(p));\n"
     "    o_color = vec4(clamp(n, 0.0, 1.0) * c.a, c.a);\n"
