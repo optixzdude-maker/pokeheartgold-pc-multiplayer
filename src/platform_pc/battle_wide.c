@@ -260,6 +260,20 @@ bool pc_battle_wide_is_place(void) {
     return s_rule[3] != NULL && s_rule[3]->how == PLACE;
 }
 
+static PcBattleCamera s_camera;
+
+void pc_battle_wide_set_camera(const PcBattleCamera *camera) {
+    s_camera = *camera;
+}
+
+const PcBattleCamera *pc_battle_wide_camera(void) {
+    return &s_camera;
+}
+
+int pc_battle_wide_scroll(void) {
+    return pc_battle_wide_is_place() ? s_camera.scroll : 0;
+}
+
 bool pc_battle_wide_wanted(int layer) {
     return (layer == 2 || layer == 3) && s_rule[layer] != NULL;
 }

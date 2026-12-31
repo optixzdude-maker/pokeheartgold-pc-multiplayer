@@ -1,5 +1,6 @@
 /* ui_pc.c - see ui_pc.h. The Online tab is in mp/mp_ui.c. */
 #include "ui_pc.h"
+#include "battle_world.h"
 #include "characters.h"
 #include "mp/mp_font.h"
 #include "mp/mp_ui.h"
@@ -198,8 +199,8 @@ void ui_button(uint32_t *fb, const UiRect *r, const char *label, UiButton style)
 
 /* ------------------------------------------------------------- settings */
 
-enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_AUTOSAVE, ROW_CALLS, ROW_WILD, ROW_GRAPHICS, ROW_FULL, ROW_COUNT };
-static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "AUTOSAVE", "TRAINER CALLS", "VISIBLE WILDS", "GRAPHICS", "FULL SCREEN" };
+enum { ROW_VOLUME, ROW_SPEED, ROW_EXP, ROW_AUTOSAVE, ROW_CALLS, ROW_WILD, ROW_GRAPHICS, ROW_LIVE, ROW_FULL, ROW_COUNT };
+static const char *const k_rows[ROW_COUNT] = { "VOLUME", "DIALOGUE", "EXP. ALL", "AUTOSAVE", "TRAINER CALLS", "VISIBLE WILDS", "GRAPHICS", "LIVE BATTLES", "FULL SCREEN" };
 #define ROW_H    16   /* nine of them */
 #define ROW_Y(n) (UI_TOP + (n) * ROW_H + 1)
 static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 1, 106, 15 };
@@ -248,11 +249,11 @@ static void click_settings(int x, int y) {
     }
     for (int i = 0; i < 2; i++) {
         if (ui_inside(&k_graphics[i], x, y)) pc_config_set("display", "graphics", k_graphics_values[i]);
-        if (on_switch(ROW_SOUND, i, x, y)) pc_audio_set_muted(i == 1);
         if (on_switch(ROW_EXP, i, x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
         if (on_switch(ROW_AUTOSAVE, i, x, y)) pc_config_set("options", "autosave", i == 0 ? "1" : "0");
         if (on_switch(ROW_CALLS, i, x, y)) pc_config_set("options", "trainer_calls", i == 0 ? "1" : "0");
         if (on_switch(ROW_WILD, i, x, y)) pc_config_set("options", "visible_encounters", i == 0 ? "1" : "0");
+        if (on_switch(ROW_LIVE, i, x, y)) pc_config_set("display", "battles", i == 0 ? "world" : "classic");
         if (on_switch(ROW_FULL, i, x, y) && pc_gfx_fullscreen() != (i == 0)) {
             pc_gfx_toggle_fullscreen();
             pc_config_set("display", "fullscreen", i == 0 ? "1" : "0");
@@ -287,16 +288,20 @@ static void draw_settings(uint32_t *fb) {
     ui_fill(fb, k_slider.x, y + 6, knob - k_slider.x, 4, pc_audio_muted() ? UI_SHADOW : UI_WHITE);
     const UiRect grip = { knob - 5, y, 11, 15 };
     ui_button(fb, &grip, "", UI_BUTTON_GREY);
-    snprintf(text, sizeof text, "%d", volume);
+    if (pc_audio_muted()) {
+        snprintf(text, sizeof text, "OFF");   /* by its shortcut; the slider turns it on again */
+    } else {
+        snprintf(text, sizeof text, "%d", volume);
+    }
     ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 1, text, 99, UI_WHITE);
     for (int i = 0; i < 3; i++) {
         ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
-    draw_switch(fb, ROW_SOUND, !pc_audio_muted());
     draw_switch(fb, ROW_EXP, cfg->expAll);
     draw_switch(fb, ROW_AUTOSAVE, cfg->autosave);
     draw_switch(fb, ROW_CALLS, cfg->trainerCalls);
     draw_switch(fb, ROW_WILD, cfg->visibleEncounters);
+    draw_switch(fb, ROW_LIVE, pc_battle_world_wanted());
     draw_switch(fb, ROW_FULL, pc_gfx_fullscreen());
     for (int i = 0; i < 2; i++) {
         ui_button(fb, &k_graphics[i], k_graphics_names[i], r3d_on() == (i == 1) ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);

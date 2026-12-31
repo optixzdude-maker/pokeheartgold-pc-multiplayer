@@ -280,6 +280,9 @@ void Battle_BattleInit(OverlayManager *manager) {
 
 #ifdef PLATFORM_PC
     PcTriple_Set(BattleSystem_IsTriple(battleSystem));
+    if (PcTriple_On()) {
+        PcTriple_Begin(battleSystem);
+    }
 #endif
     paletteSize = GetMainBgPlttSize();
     MIi_CpuClear16(0, GetMainBgPlttAddr(), paletteSize);
@@ -421,6 +424,11 @@ BOOL Battle_BattleMain(OverlayManager *man) {
     BattleSystem *battleSystem = OverlayManager_GetData(man);
     int i;
 
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        PcTriple_Frame(battleSystem);
+    }
+#endif
     if ((battleSystem->battleType & BATTLE_TYPE_LINK) && !(battleSystem->battleSpecial & BATTLE_SPECIAL_RECORDING)) {
 #ifdef PLATFORM_PC
         if (Battle_EndLostLinkBattle(battleSystem)) {

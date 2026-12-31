@@ -33,6 +33,19 @@ void pc_battle_wide_map(int narc, int member, int layer);
 /* Layer 3 shows the place where one battles, not something of a move. */
 bool pc_battle_wide_is_place(void);
 
+/* The camera of a triple battle (triples.c) looks at one own Pokemon and at some place
+ * among the enemies: how many places further to the right than at the start, and how
+ * many pixels the background goes with it. */
+typedef struct {
+    bool  triple;
+    float own, foe;
+    int   scroll;
+} PcBattleCamera;
+void pc_battle_wide_set_camera(const PcBattleCamera *camera);
+const PcBattleCamera *pc_battle_wide_camera(void);
+/* How far that place has moved. */
+int pc_battle_wide_scroll(void);
+
 /* The box with the stats of a Pokemon that grew, on layer 2, is open: it, too, is
  * at the right edge. */
 void pc_battle_wide_stats(bool open);

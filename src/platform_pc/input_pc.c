@@ -275,6 +275,11 @@ static bool run_hotkey(int h) {
     case PC_HOTKEY_FILTER:
         pc_gfx_set_filter((pc_gfx_filter() + 1) % PC_FILTER_COUNT);
         pc_log("filter: %s", pc_gfx_filter_name(pc_gfx_filter()));
+        {   /* or one wonders why all is blurred */
+            char text[64];
+            snprintf(text, sizeof text, "Picture filter: %s%s", pc_gfx_filter_name(pc_gfx_filter()), pc_gfx_filter() == PC_FILTER_SMOOTH ? " (blurred)" : "");
+            pc_notice(text, 3000);
+        }
         break;
     case PC_HOTKEY_MULTIPLAYER:
         ui_toggle_online();

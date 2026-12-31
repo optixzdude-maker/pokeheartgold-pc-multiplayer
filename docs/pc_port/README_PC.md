@@ -230,7 +230,15 @@ With them come (`config.ini`, `[display]`):
   flies down from above, the Pokemon stand on the ground of that place and have
   shadows there, and afterwards it flies back. Needs the one wide picture. Moves
   with a background of their own still show it. `classic` has the backgrounds of
-  the DS.
+  the DS. In the game: LIVE BATTLES in the settings.
+
+In a triple battle (three players) the camera looks at your own Pokemon, goes to
+whoever attacks or is attacked, and the name plates are small, without a box, as
+in Black and White; also with the two screens and the original graphics.
+
+If everything looks blurred: F7 goes through the picture filters and one of them
+is `smooth`. Press it until it says `sharp`, and look for `filter = sharp` in
+`config.ini`.
 
 ### New Pokemon (expansion pack)
 

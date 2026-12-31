@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "battle_wide.h"
 #include "platform_pc.h"
 
 /* The camera of a battle. The feet of both sides are where the game draws them on
@@ -17,6 +18,9 @@
 #define FOE_Y     89
 #define OWN_X     72
 #define OWN_Y     150
+
+#define GO        22.0f       /* the camera of a triple battle: to the side for the next own Pokemon */
+#define LOOK      0.17f       /* and turned for the next enemy */
 
 #define FLY_IN    54          /* frames */
 #define FLY_OUT   40
@@ -74,9 +78,9 @@ static void axes(const Camera *c, float out[3][3]) {
 }
 
 /* Where on flat ground is what is seen at that pixel of the DS? From below the camera. */
-static void on_ground(float x, float y, float *out) {
+static void on_ground(const Camera *c, float x, float y, float *out) {
     float a[3][3];
-    axes(&s_battle, a);
+    axes(c, a);
     float ray[3];
     for (int i = 0; i < 3; i++) {
         ray[i] = -a[2][i] + a[0][i] * (x - 128) / 96 * SLOPE + a[1][i] * (96 - y) / 96 * SLOPE;
@@ -208,8 +212,8 @@ static void find_place(void) {
         }
     }
     s_battle = (Camera){ .turn = TURNED, .down = DOWN, .slope = SLOPE };
-    on_ground(FOE_X, FOE_Y, s_foe);
-    on_ground(OWN_X, OWN_Y, s_own);
+    on_ground(&s_battle, FOE_X, FOE_Y, s_foe);
+    on_ground(&s_battle, OWN_X, OWN_Y, s_own);
     /* the player is about where the own Pokemon will be, if there is room */
     float best = 1e9f, from[3] = { 0, 0, 0 };
     for (int z = -10; z <= 10; z++) {
@@ -236,12 +240,16 @@ static void find_place(void) {
     s_battle.target[2] = from[2] - cosf(TURNED) * ABOVE / down;
 }
 
-/* Where tall grass is painted on the ground, tufts stand: a picture of our own, in
- * the colours of that grass. */
-#define TUFT_W   32
-#define TUFT_H   16
-#define TUFT_TEX ((3u << 26) | (2u << 20) | (1u << 23) | (1u << 29) | 0xFFFFu)
-#define TUFT_PAL 0x1FFFu
+/* Where tall grass is painted on the ground, it stands: rows of upright pictures. Each
+ * shows what is painted there, so that it is the grass of the map, seen from the side;
+ * only its upper edge is ours. */
+#define TUFT_W    64
+#define TUFT_H    16
+#define TUFT_TEX  ((3u << 26) | (3u << 20) | (1u << 23) | (1u << 29) | 0xFFFFu)
+#define TUFT_PAL  0x1FFFu
+#define TUFT_HIGH 6             /* pixels, and units of the world */
+#define PATCH     8.0f          /* the maps have grass in squares of so much */
+#define PATCHES   72
 
 static float chance(int a, int b) {
     uint32_t h = (uint32_t)a * 0x9E3779B1u ^ ((uint32_t)b + 0x7F4A7C15u) * 0x85EBCA6Bu;
@@ -249,96 +257,84 @@ static float chance(int a, int b) {
     return (float)((h ^ h >> 13) >> 8 & 0xFFFF) / 65536.0f;
 }
 
-static void tuft_picture(const float *mean) {
-    static uint32_t px[TUFT_H][TUFT_W];
-    static const signed char k_leaf[][3] = {   /* the end of each leaf: x from the middle, y, how light; those behind first */
-        { -9, 11, 0 }, { 9, 12, 0 }, { -4, 15, 0 }, { 5, 15, 0 }, { -14, 7, 1 }, { 14, 8, 1 }, { -8, 13, 1 }, { 8, 13, 1 },
-        { 0, 15, 1 }, { -12, 4, 2 }, { 12, 4, 2 }, { -6, 9, 2 }, { 6, 10, 2 }, { 1, 11, 3 },
-    };
-    static const float k_light[4] = { 0.50f, 0.74f, 1.0f, 1.28f };
-    memset(px, 0, sizeof px);
-    for (unsigned i = 0; i < sizeof k_leaf / sizeof k_leaf[0]; i++) {
-        for (int step = 0; step <= 40; step++) {
-            const float t = (float)step / 40, wide = 2.6f * (1 - t) + 0.5f;
-            const float x = 15.5f + (float)k_leaf[i][0] * (0.35f * t + 0.65f * t * t), y = (float)k_leaf[i][1] * (1.35f * t - 0.35f * t * t);
-            for (int k = (int)floorf(x - wide / 2 + 0.5f); k <= (int)floorf(x + wide / 2); k++) {
-                const int row = TUFT_H - 1 - (int)y;
-                if (k < 0 || k >= TUFT_W || row < 0 || row >= TUFT_H) continue;
-                const bool rim = k == (int)floorf(x - wide / 2 + 0.5f);
-                const float light = k_light[k_leaf[i][2]] * (rim ? 0.72f : 1) * (0.80f + 0.25f * t);
-                uint32_t c = 0xFF000000u;
-                for (int j = 0; j < 3; j++) {
-                    const float v = mean[j] * light;
-                    c |= (uint32_t)(v > 255 ? 255 : v) << 8 * j;
-                }
-                px[row][k] = c;
-            }
+/* The grass in the middle of a field of it is a picture without holes: false if this is
+ * another one, of its edge. */
+static bool tuft_picture(const R3dPoly *of) {
+    static const uint8_t k_top[16] = { 3, 2, 2, 1, 0, 0, 1, 0, 0, 2, 1, 1, 0, 1, 2, 2 };
+    static uint32_t out[TUFT_H][TUFT_W];
+    const int w = 8 << (of->tex >> 20 & 7), h = 8 << (of->tex >> 23 & 7);
+    uint32_t *px = r3d_kept_pixels(of->tex, of->pltt);
+    bool whole = px != NULL;
+    for (int i = 0; i < w * h && whole; i++) whole = px[i] >> 24 > 200;
+    if (whole) {
+        memset(out, 0, sizeof out);
+        for (int x = 0; x < TUFT_W; x++) {
+            const int top = k_top[(x + (x >> 4) * 5) & 15];
+            for (int y = top; y < TUFT_H; y++) out[y][x] = px[y % h * w + x % w];
         }
+        r3d_keep_picture(TUFT_TEX, TUFT_PAL, out[0]);
     }
-    r3d_keep_picture(TUFT_TEX, TUFT_PAL, px[0]);
-}
-
-static bool inside(const Kept *k, int n, float x, float z) {
-    bool all = true, none = true;
-    for (int i = 0; i < n; i++) {
-        const float *a = k->world[i], *b = k->world[(i + 1) % n];
-        const float side = (b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0]);
-        all = all && side >= 0, none = none && side <= 0;
-    }
-    return all || none;
+    free(px);
+    return whole;
 }
 
 static void add_tufts(void) {
+    static short s_patch[PATCHES][PATCHES];     /* 1 + the polygon that is painted there */
     const int first = s_count;
+    const float x0 = floorf(s_battle.target[0] / PATCH - PATCHES / 2) * PATCH, z0 = floorf((s_own[2] + 30) / PATCH - PATCHES + 1) * PATCH;
     bool pictured = false;
+    float shift[2] = { 0, 0 };                  /* where the squares begin */
+    memset(s_patch, 0, sizeof s_patch);
     for (int i = 0; i < first; i++) {
         const Kept *k = &s_kept[i];
-        const int n = k->n;
         if (!(s_polys[i].attr & R3D_GRASS) || s_polys[i].kind != R3D_MAP) continue;
         float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
         bool flat = true;
-        for (int v = 0; v < n; v++) {
+        for (int v = 0; v < k->n; v++) {
             lo[0] = fminf(lo[0], k->world[v][0]), hi[0] = fmaxf(hi[0], k->world[v][0]);
             lo[1] = fminf(lo[1], k->world[v][2]), hi[1] = fmaxf(hi[1], k->world[v][2]);
             flat = flat && fabsf(k->world[v][1] - k->world[0][1]) < 0.5f;
         }
-        if (!flat) continue;
-        lo[0] = fmaxf(lo[0], s_battle.target[0] - 260), hi[0] = fminf(hi[0], s_battle.target[0] + 260);
-        lo[1] = fmaxf(lo[1], s_foe[2] - 190), hi[1] = fminf(hi[1], s_own[2] + 30);
-        for (int cz = (int)floorf(lo[1] / 15); cz <= (int)floorf(hi[1] / 15); cz++) {
-            for (int cx = (int)floorf(lo[0] / 19); cx <= (int)floorf(hi[0] / 19); cx++) {
-                const float x = ((float)cx + 0.5f + (chance(cx, cz) - 0.5f) * 0.55f + (cz & 1 ? 0.5f : 0)) * 19;
-                const float z = ((float)cz + 0.5f + (chance(cz, cx + 99) - 0.5f) * 0.4f) * 15;
-                if (s_count >= s_room - 1 || !inside(k, n, x, z)) continue;
-                if (!pictured) {
-                    float mean[3];
-                    r3d_kept_colour(s_polys[i].tex, s_polys[i].pltt, mean);
-                    tuft_picture(mean);
-                    pictured = true;
-                }
-                R3dPoly *p = &s_polys[s_count];
-                Kept *t = &s_kept[s_count];
-                const float half = 9.5f + 2 * chance(cx + 7, cz), high = 7.5f + 2.5f * chance(cx, cz + 5), y = k->world[0][1];
-                const float turn = (chance(cx + 3, cz + 3) - 0.5f) * 0.9f;
-                memset(t, 0, sizeof *t);
-                *p = s_polys[i];
-                p->attr = (p->attr & ~(R3D_GRASS | 0x3F0000C0u | 31u << 16)) | R3D_TUFT | 31u << 16 | 0xC0;
-                p->tex = TUFT_TEX;
-                p->pltt = TUFT_PAL;
-                p->n = t->n = 4;
-                t->leans = 1;
-                for (int v = 0; v < 4; v++) {
-                    const bool right = v == 1 || v == 2, up = v >= 2;
-                    p->v[v] = s_polys[i].v[0];
-                    p->v[v].uv[0] = right ? TUFT_W : 0;
-                    p->v[v].uv[1] = up ? 0 : TUFT_H;
-                    t->upright[v][0] = t->world[v][0] = x + (right ? half : -half) * cosf(turn);
-                    t->upright[v][2] = t->world[v][2] = z + (right ? half : -half) * sinf(turn);
-                    t->world[v][1] = y - 1;                       /* they grow while the camera comes down */
-                    t->upright[v][1] = up ? y + high : y - 0.5f;
-                }
-                s_count++;
+        if (!flat || i > 32000) continue;
+        pictured = pictured || tuft_picture(&s_polys[i]);
+        shift[0] = lo[0] - floorf(lo[0] / PATCH + 0.01f) * PATCH, shift[1] = lo[1] - floorf(lo[1] / PATCH + 0.01f) * PATCH;
+        for (int z = (int)floorf((lo[1] - z0) / PATCH + 0.4f); z < (int)floorf((hi[1] - z0) / PATCH + 0.6f); z++) {
+            for (int x = (int)floorf((lo[0] - x0) / PATCH + 0.4f); x < (int)floorf((hi[0] - x0) / PATCH + 0.6f); x++) {
+                if (x >= 0 && z >= 0 && x < PATCHES && z < PATCHES) s_patch[z][x] = (short)(i + 1);
             }
+        }
+    }
+    for (int z = 0; z < PATCHES && pictured; z++) {
+        for (int x = 0; x < PATCHES; x++) {
+            if (s_patch[z][x] == 0) continue;
+            int n = 1;                          /* so many in one picture */
+            while (n < 4 && x + n < PATCHES && s_patch[z][x + n] != 0) n++;
+            if (s_count >= s_room - 1) return;
+            const int from = s_patch[z][x] - 1, row = z + (int)(z0 / PATCH);
+            R3dPoly *p = &s_polys[s_count];
+            Kept *t = &s_kept[s_count];
+            const float left = x0 + (float)x * PATCH + shift[0], at = z0 + ((float)z + 0.75f + 0.25f * chance(row, x)) * PATCH + shift[1];
+            const float y = s_kept[from].world[0][1], high = TUFT_HIGH - 1 + 2 * chance(x, row);
+            const float u = (float)((int)(left / PATCH) & 1) * 8 + (row & 1 ? 21 : 0);
+            memset(t, 0, sizeof *t);
+            *p = s_polys[from];
+            p->attr = (p->attr & ~(R3D_GRASS | 0x3F0000C0u | 31u << 16)) | R3D_TUFT | 31u << 16 | 0xC0;
+            p->tex = TUFT_TEX;
+            p->pltt = TUFT_PAL;
+            p->n = t->n = 4;
+            t->leans = 1;
+            for (int v = 0; v < 4; v++) {
+                const bool right = v == 1 || v == 2, up = v >= 2;
+                p->v[v] = s_polys[from].v[0];
+                p->v[v].uv[0] = u + (right ? (float)n * PATCH : 0);
+                p->v[v].uv[1] = up ? 0 : high + 0.5f;
+                t->upright[v][0] = t->world[v][0] = left + (right ? (float)n * PATCH : 0);
+                t->upright[v][2] = t->world[v][2] = at;
+                t->world[v][1] = y - 1;                       /* they grow while the camera comes down */
+                t->upright[v][1] = up ? y + high : y - 0.5f;
+            }
+            s_count++;
+            x += n - 1;
         }
     }
 }
@@ -359,8 +355,8 @@ void pc_battle_world_begin(bool plain) {
         return;
     }
     let_go();
-    if (f->count + 2048 > s_room) {
-        s_room = f->count + 4096;
+    if (f->count + 4096 > s_room) {
+        s_room = f->count + 6144;
         s_polys = realloc(s_polys, sizeof *s_polys * (size_t)s_room);
         s_kept = realloc(s_kept, sizeof *s_kept * (size_t)s_room);
         s_order = realloc(s_order, sizeof *s_order * (size_t)s_room);
@@ -519,6 +515,7 @@ const R3dFrame *pc_battle_world_scene(BattleWorldView *view) {
     if (s_phase == OFF || s_count == 0) {
         return NULL;
     }
+    memset(view, 0, sizeof *view);
     float t = 1;
     if (s_phase == IN) {
         t = smooth((float)s_step / FLY_IN);
@@ -535,6 +532,15 @@ const R3dFrame *pc_battle_world_scene(BattleWorldView *view) {
     c.far = expf(mixed(logf(s_field.far), logf(s_battle.far), t));
     float a[3][3], eye[3];
     axes(&c, a);
+    const float own = pc_battle_wide_camera()->own, foe = pc_battle_wide_camera()->foe;
+    view->triple = pc_battle_wide_camera()->triple;
+    if (own != 0 || foe != 0) {      /* the camera of a triple battle goes around the enemies to another own one */
+        const float to_side = GO * own * t;
+        for (int i = 0; i < 3; i++) c.target[i] += a[2][i] * c.far + a[0][i] * to_side;
+        c.turn += (LOOK * foe - GO * own / 110) * t;
+        axes(&c, a);
+        for (int i = 0; i < 3; i++) c.target[i] -= a[2][i] * c.far;
+    }
     R3dScene *scene = &s_frame.scene;
     for (int i = 0; i < 3; i++) {
         eye[i] = c.target[i] + a[2][i] * c.far;
@@ -553,6 +559,12 @@ const R3dFrame *pc_battle_world_scene(BattleWorldView *view) {
     memcpy(scene->target, c.target, sizeof scene->target);
     scene->extent = mixed(260, 330, t);
 
+    if (view->triple && t == 1) {
+        on_ground(&c, FOE_X, FOE_Y, s_foe);
+        on_ground(&c, OWN_X, OWN_Y, s_own);
+        s_foe[0] += eye[0], s_foe[2] += eye[2], s_own[0] += eye[0], s_own[2] += eye[2];
+        s_foe[1] = s_own[1] = s_ground;
+    }
     const float ahead[3] = { sinf(c.turn), 0, -cosf(c.turn) };
     const float to_foe = (s_foe[0] - eye[0]) * ahead[0] + (s_foe[2] - eye[2]) * ahead[2];
     for (int i = 0; i < s_count; i++) {
@@ -574,11 +586,10 @@ const R3dFrame *pc_battle_world_scene(BattleWorldView *view) {
         if (k->person) {
             const float in_front = (k->world[0][0] - eye[0]) * ahead[0] + (k->world[0][2] - eye[2]) * ahead[2];
             const float from_player = hypotf(k->world[0][0] - s_player[0], k->world[0][2] - s_player[2]);
-            p->n = t > 0.55f && (in_front < to_foe + 14 || from_player < 34) ? 0 : k->n;
+            p->n = t > 0.55f && (in_front < to_foe + 14 || from_player < (view->triple ? 70 : 34)) ? 0 : k->n;
         }
     }
     s_frame.serial++;
-    memset(view, 0, sizeof *view);
     memcpy(view->by, s_by, sizeof s_by);
     memcpy(view->plus, s_plus, sizeof s_plus);
     if (s_phase != BEHIND) {

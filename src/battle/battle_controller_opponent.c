@@ -1430,8 +1430,36 @@ void OpponentData_CreateBallData(BattleSystem *battleSystem, OpponentData *oppon
     }
 }
 
+#ifdef PLATFORM_PC
+// In a triple battle the camera first goes to the Pokemon that the command is about.
+static BOOL IsCameraReady(BattleSystem *battleSystem, OpponentData *opponentData) {
+    MoveAnimData *animData = OPPONENT_COMMAND(opponentData);
+    int id = opponentData->battlerId;
+    OpponentCommandHandler handler = sOpponentCommandHandlers[OPPONENT_COMMAND_ID(opponentData)];
+    if (handler == BattleControllerOpponent_SelectCommand || handler == BattleControllerOpponent_SelectMove || handler == BattleControllerOpponent_SelectTarget) {
+        return opponentData->inputMode != 0 || PcTriple_Ready(battleSystem, id, PC_TRIPLE_CHOOSE, id, id);
+    }
+    if (handler == BattleControllerOpponent_PrintAttackMessage) {
+        return PcTriple_Ready(battleSystem, id, PC_TRIPLE_MESSAGE, id, id);
+    }
+    if (handler == BattleControllerOpponent_PlayMoveAnimation) {
+        return PcTriple_Ready(battleSystem, id, PC_TRIPLE_ANIM, animData->attacker, animData->defender);
+    }
+    if (handler == BattleControllerOpponent_PlayFaintAnimation || handler == BattleControllerOpponent_PokemonSendOut || handler == BattleControllerOpponent_PokemonSlideIn
+        || handler == BattleControllerOpponent_RecallPokemon || handler == BattleControllerOpponent_PokemonEnterBall || handler == BattleControllerOpponent_PlayMosaicAnimation) {
+        return PcTriple_Ready(battleSystem, id, PC_TRIPLE_SHOW, id, id);
+    }
+    return TRUE;
+}
+#endif
+
 void OpponentData_RunCommand(BattleSystem *battleSystem, OpponentData *opponentData) {
     if (OPPONENT_COMMAND_ID(opponentData) != 0) {
+#ifdef PLATFORM_PC
+        if (PcTriple_On() && !IsCameraReady(battleSystem, opponentData)) {
+            return;
+        }
+#endif
         opponentData->commandReceived = 0;
         sOpponentCommandHandlers[OPPONENT_COMMAND_ID(opponentData)](battleSystem, opponentData);
     }
@@ -2259,7 +2287,7 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentDa
     }
 #ifdef PLATFORM_PC
     if (PcTriple_On() && work->facing == 0) { // three players; the enemies are one or two trainers as ever
-        x = GetPlaceStartX(position);
+        x = PcTriple_GetTrainerX(position) + 276;
         y = GetPlaceY(position);
     } else
 #endif
@@ -2284,7 +2312,7 @@ static void OpponentData_TrainerEncounter(BattleSystem *battleSystem, OpponentDa
     }
 #ifdef PLATFORM_PC
     if (PcTriple_On() && work->facing == 0) {
-        work->targetX = GetPlaceX(position);
+        work->targetX = PcTriple_GetTrainerX(position);
     } else
 #endif
     work->targetX = gBattlerSlideInTargetX[position][0];

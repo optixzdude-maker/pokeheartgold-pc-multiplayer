@@ -113,7 +113,7 @@ static void command(int page, int y) {
         }
         switch (i) {
         case 0:
-            button(24, 208, no_icon() ? 97 : icon_at_left() ? 85 : 113, 62, fight, N(fight), x, y, w);
+            button(24, 208, no_icon() ? 97 : icon_at_left() ? 85 : 110, 62, fight, N(fight), x, y, w);
             break;
         case 1:
             button(177, 78, 190, 54, bag, N(bag), x, y, w);

@@ -46,6 +46,7 @@ typedef struct {
     float shadows;            /* 0..1: of those who battle */
     float flash;
     float haze;               /* the air is clear until there */
+    bool  triple;             /* the enemies stand at both sides of the middle */
 } BattleWorldView;
 /* The world as it is seen now; NULL: there is none. The memory is that of this file. */
 const R3dFrame *pc_battle_world_scene(BattleWorldView *view);

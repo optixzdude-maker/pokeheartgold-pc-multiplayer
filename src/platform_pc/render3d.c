@@ -193,6 +193,7 @@ static const char k_scene_fs[] =
     "uniform sampler2D u_battlers;\n"    /* those who battle, as the game draws them */
     "uniform vec3 u_feet[2], u_ahead, u_cast;\n"
     "uniform mat4 u_to_clip;\n"
+    "uniform bool u_triple;\n"
     "uniform float u_battle, u_widen;\n"
     TEXEL_GLSL
     NOISE_GLSL
@@ -219,7 +220,7 @@ static const char k_scene_fs[] =
     "        h.y -= 0.6;\n"
     "        vec4 c = u_to_clip * vec4(h, 1.0);\n"
     "        c.xy /= c.w;\n"
-    "        if (i == 0 ? c.x < -0.25 || c.y < -0.2 : c.x > 0.25) continue;\n"
+    "        if (u_triple ? (i == 0 ? c.y < 0.0 : c.y > 0.02) : i == 0 ? c.x < -0.25 || c.y < -0.2 : c.x > 0.25) continue;\n"
     "        vec2 at = vec2(0.5 + c.x * 0.5 * u_widen, 0.5 + c.y * 0.5), px = vec2(0.0022, 0.0035);\n"
     "        float a = 0.0;\n"
     "        for (int k = 0; k < 4; k++) a += smoothstep(0.6, 0.95, texture(u_battlers, at + px * (vec2(k & 1, k >> 1) - 0.5)).a);\n"
@@ -460,12 +461,12 @@ static const char k_final_fs[] =
     "in vec2 v_uv;\n"
     "out vec4 o_color;\n"
     "uniform sampler2D u_scene, u_over, u_rest, u_air, u_world, u_much;\n"
-    "uniform bool u_weather, u_behind, u_alone;\n"
+    "uniform bool u_weather, u_behind, u_alone, u_triple;\n"
     "uniform float u_flash_white;\n"
     "uniform vec3 u_world_by, u_world_plus;\n"
     "uniform sampler2D u_world_far;\n"
     "uniform vec2 u_feet_far;\n"        /* how far away the two sides stand */
-    "float g_hidden[2];\n"
+    "float g_hidden;\n"
     "vec3 g_world;\n"
     "uniform vec3 u_tint;\n"
     "uniform float u_grey, u_flash;\n"
@@ -483,7 +484,8 @@ static const char k_final_fs[] =
     "    float x = v_uv.x + u_hofs[t.y] / (256.0 + 2.0 * u_side);\n"
     "    if (x >= 0.0 && x <= 1.0) c = texture(u_scene, vec2(x, 1.0 - v_uv.y));\n"
     "    c.rgb /= max(c.a, 1e-3);\n"
-    "    if (u_behind) c.a *= 1.0 - g_hidden[t.x - 96 > 118 && t.y < 100 ? 0 : 1];\n"
+    "    if (u_behind && t.y < 100 && t.x - 96 > (u_triple ? 124 : 118))\n"   /* the feet of the enemies in tall grass */
+    "        c.a *= 1.0 - g_hidden * step(82.0 + abs(mod(float(t.x), 6.0) - 3.0), float(t.y));\n"
     "    if (u_weather) {\n"
     "        vec4 air = texelFetch(u_air, t, 0);\n"
     "        c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.3, 0.55, 0.15))), u_grey * (1.0 - u_flash)) * mix(u_tint, vec3(1.0, 1.04, 1.12), u_flash);\n"
@@ -498,7 +500,7 @@ static const char k_final_fs[] =
     "    if (u_behind) g_world = clamp(texture(u_world, vec2(v_uv.x, 1.0 - v_uv.y)).rgb * u_world_by + u_world_plus, 0.0, 1.0);\n"
     "    if (u_behind) {\n"
     "        float far = texture(u_world_far, vec2(v_uv.x, 1.0 - v_uv.y)).r;\n"
-    "        for (int k = 0; k < 2; k++) g_hidden[k] = k == 0 && far < 0.0 && -far < u_feet_far[k] && -far > u_feet_far[k] - 24.0 ? 1.0 : 0.0;\n"
+    "        g_hidden = far < 0.0 && -far < u_feet_far.x ? 1.0 : 0.0;\n"
     "    }\n"
     "    vec2 p = ds - 0.5;\n"
     "    vec2 f = fract(p);\n"
@@ -681,23 +683,19 @@ void r3d_keep_picture(uint32_t tex, uint32_t pltt, const uint32_t *px) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 8 << (tex >> 20 & 7), 8 << (tex >> 23 & 7), GL_RGBA, GL_UNSIGNED_BYTE, px);
 }
 
-void r3d_kept_colour(uint32_t tex, uint32_t pltt, float out[3]) {
-    const int n = (8 << (tex >> 20 & 7)) * (8 << (tex >> 23 & 7));
-    uint32_t *px = calloc((size_t)n, 4);
-    out[0] = 60, out[1] = 150, out[2] = 90;
-    for (int i = 0; i < s_kept_count && px != NULL; i++) {
+uint32_t *r3d_kept_pixels(uint32_t tex, uint32_t pltt) {
+    for (int i = 0; i < s_kept_count; i++) {
         if (s_kept[i].tex != (tex & 0x3FFFFFFF) || s_kept[i].pltt != pltt) continue;
-        double sum[4] = { 0, 0, 0, 0 };
-        glBindTexture(GL_TEXTURE_2D, s_kept[i].id);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-        for (int k = 0; k < n; k++) {
-            for (int c = 0; c < 4; c++) sum[c] += px[k] >> 8 * c & 255;
+        uint32_t *px = malloc((size_t)(8 << (tex >> 20 & 7)) * (size_t)(8 << (tex >> 23 & 7)) * 4);
+        if (px != NULL) {
+            p_glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, s_kept[i].id);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
         }
-        for (int c = 0; c < 3 && sum[3] > 0; c++) out[c] = (float)(sum[c] * 255 / sum[3]);
-        break;
+        return px;
     }
-    free(px);
+    return NULL;
 }
 
 void r3d_forget_kept(void) {
@@ -1783,6 +1781,7 @@ static void draw(const R3dFrame *f, int which, const BattleWorldView *view) {
         p_glUniform3fv(U(prog, "u_feet"), 2, view->feet[0]);
         p_glUniform3fv(U(prog, "u_ahead"), 1, view->ahead);
         p_glUniformMatrix4fv(U(prog, "u_to_clip"), 1, GL_FALSE, view->to_clip);
+        p_glUniform1i(U(prog, "u_triple"), view->triple);
         p_glUniform1f(U(prog, "u_widen"), 256 / (256 + 2 * s_side));
         p_glActiveTexture(GL_TEXTURE3);
         glBindTexture(GL_TEXTURE_2D, s_color[GAME]);
@@ -1930,6 +1929,7 @@ static void draw_to(GLuint target, int x, int y, int w, int h, int filter, const
         p_glUniform3fv(U(prog, "u_world_by"), 1, view.by);
         p_glUniform3fv(U(prog, "u_world_plus"), 1, view.plus);
         p_glUniform2f(U(prog, "u_feet_far"), view.feet_far[0], view.feet_far[1]);
+        p_glUniform1i(U(prog, "u_triple"), view.triple);
     }
     p_glUniform3fv(U(prog, "u_tint"), 1, s_weather.tint);
     p_glUniform1f(U(prog, "u_grey"), s_weather.grey);

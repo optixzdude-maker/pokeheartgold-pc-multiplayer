@@ -28,8 +28,13 @@ typedef enum HPBarType {
 #define LOOK(type)      ((type) == HP_BAR_TYPE_TRIPLE_PLAYER ? HP_BAR_TYPE_DOUBLE_PLAYER_LHS : (type) == HP_BAR_TYPE_TRIPLE_ENEMY ? HP_BAR_TYPE_DOUBLE_ENEMY_LHS : (type))
 #define THIRD_BOX_IDS   1000 // added to their resource ids
 #define FILE_OF(resId)  ((resId) % THIRD_BOX_IDS)
+// The plates of a triple battle: at the top of the 64 lines of the box' picture.
+#define PLATE_Y(top)    ((top) + 32)
+#define ARROW_Y(type)   (PcTriple_On() ? -20 : 0)
+static void DrawPlate(BattleHpBar *hpBar, int hp);
 #else
 #define LOOK(type)     (type)
+#define ARROW_Y(type)  0
 #define FILE_OF(resId) (resId)
 #endif
 
@@ -500,6 +505,16 @@ static ManagedSprite *BattleHpBar_CreateBoxSprite(SpriteSystem *spriteSystem, Sp
 
 void BattleHpBar_Draw(BattleHpBar *hpBar, u32 num, u32 flag) {
     GF_ASSERT(hpBar->boxObj != NULL);
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        if (flag & 1) {
+            BattleHpBar_InitHpChange(hpBar, 0);
+            BattleHpBar_StepGauge(hpBar, FALSE);
+        }
+        DrawPlate(hpBar, flag & 2 ? num : hpBar->hp);
+        return;
+    }
+#endif
     if (hpBar->type == HP_BAR_TYPE_SAFARI) {
         flag &= 0xC00;
     } else if (hpBar->type == HP_BAR_TYPE_PALPARK) {
@@ -655,18 +670,10 @@ void BattleHpBar_LoadResources(BattleHpBar *hpBar) {
 
     BattleHpBar_LoadBoxResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
     hpBar->boxObj = BattleHpBar_CreateBoxSprite(spriteSystem, spriteManager, hpBar->type);
-#ifdef PLATFORM_PC
-    if (PcTriple_On() && (hpBar->type == HP_BAR_TYPE_DOUBLE_PLAYER_RHS || hpBar->type == HP_BAR_TYPE_TRIPLE_PLAYER)) {
-        // Without its upper edge, which is above the name in both halves: it would hide the HP bar of the box above.
-        u8 *tiles = (u8 *)G2_GetOBJCharPtr() + Sprite_GetImageProxy(hpBar->boxObj->sprite)->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN];
-        MI_CpuFill16(tiles, 0, 0x200);
-        MI_CpuFill16(tiles + 0x800, 0, 0x200);
-    }
-#endif
 
     BattleHpBar_LoadArrowResources(spriteSystem, spriteManager, narc, plttData, hpBar->type);
     if (hpBar->arrowObj) {
-        Sprite_SetPositionXY(hpBar->arrowObj->sprite, tmplate->x - sHpBarArrowXOffsets[LOOK(hpBar->type)], tmplate->y + 0);
+        Sprite_SetPositionXY(hpBar->arrowObj->sprite, tmplate->x - sHpBarArrowXOffsets[LOOK(hpBar->type)], tmplate->y + ARROW_Y(hpBar->type));
     }
     NARC_Delete(narc);
 }
@@ -684,6 +691,15 @@ void BattleHpBar_ToggleHpNumbers(BattleHpBar *hpBar) {
     void *vramBaseAddr;
     NNSG2dImageProxy *imgProxy;
 
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        if (!(BattleSystem_GetBattlerType(hpBar->battleSystem, hpBar->battlerId) & BATTLER_TYPE_IS_ENEMY)) {
+            hpBar->showHpNumbers ^= 1;
+            DrawPlate(hpBar, hpBar->hp);
+        }
+        return;
+    }
+#endif
     switch (LOOK(hpBar->type)) {
     case HP_BAR_TYPE_DOUBLE_PLAYER_LHS:
     case HP_BAR_TYPE_DOUBLE_PLAYER_RHS:
@@ -817,7 +833,7 @@ static void BattleHpBar_SetOffset(BattleHpBar *hpBar, int x, int y) {
     if (hpBar->arrowObj) {
         Sprite_SetPositionXY(hpBar->arrowObj->sprite,
             (s16)((u32)(s32)tmplate->x + (u32)x - (u32)(s32)sHpBarArrowXOffsets[LOOK(hpBar->type)]),
-            (s16)((u32)(s32)tmplate->y + (u32)y));
+            (s16)((u32)(s32)tmplate->y + (u32)y + ARROW_Y(hpBar->type)));
     }
 }
 
@@ -894,7 +910,7 @@ static void Task_BattleHpBarSlide(SysTask *task, void *data) {
     }
     ManagedSprite_SetPositionXY(hpBar->boxObj, x, y);
     if (hpBar->arrowObj) {
-        ManagedSprite_SetPositionXY(hpBar->arrowObj, x - sHpBarArrowXOffsets[LOOK(hpBar->type)], y + 0);
+        ManagedSprite_SetPositionXY(hpBar->arrowObj, x - sHpBarArrowXOffsets[LOOK(hpBar->type)], y + ARROW_Y(hpBar->type));
     }
 
     if (done > 0) {
@@ -1129,6 +1145,161 @@ static void BattleHpBar_PrintNumRemainingSafariOrParkBalls(BattleHpBar *hpBar, u
     String_Delete(string2);
 }
 
+#ifdef PLATFORM_PC
+// The plates of a triple battle, as in Black and White: white letters on the picture itself, under them the HP bar on
+// a thin stripe that ends in a point. The colours are those of the boxes.
+enum {
+    PLATE_CLEAR = 0,
+    PLATE_GREY = 2,
+    PLATE_WHITE = 4,
+    PLATE_DARK = 14,
+    PLATE_BACK = 15, // of the parts that are printed
+    PLATE_WIDTH = 128,
+    PLATE_HEIGHT = 64,
+    PLATE_BAR = 13, // the first line of the stripe
+};
+
+static u8 sPlate[PLATE_HEIGHT][PLATE_WIDTH];
+
+static int TilePixel(const u8 *tiles, int tilesWide, int x, int y) {
+    const u8 *line = tiles + ((y >> 3) * tilesWide + (x >> 3)) * 0x20 + (y & 7) * 4;
+    return (line[(x & 7) >> 1] >> ((x & 1) * 4)) & 15;
+}
+
+static void PlateDot(int x, int y, int colour) {
+    if (x >= 0 && x < PLATE_WIDTH && y >= 0 && y < PLATE_HEIGHT) {
+        sPlate[y][x] = colour;
+    }
+}
+
+// Letters: what is dark becomes white, coloured signs stay as they are, and all get a dark edge.
+static void PlateText(const u8 *tiles, int tilesWide, int width, int height, int x, int y) {
+    for (int pass = 0; pass < 2; pass++) {
+        for (int j = 0; j < height; j++) {
+            for (int i = 0; i < width; i++) {
+                int colour = TilePixel(tiles, tilesWide, i, j);
+                BOOL sign = colour >= 9 && colour <= 12;
+                if (colour != PLATE_DARK && !sign) {
+                    continue;
+                }
+                if (pass == 1) {
+                    PlateDot(x + i, y + j, sign ? (colour <= 10 ? 10 : 12) : PLATE_WHITE);
+                    continue;
+                }
+                for (int k = 0; k < 9; k++) {
+                    PlateDot(x + i + k % 3 - 1, y + j + k / 3 - 1, PLATE_DARK);
+                }
+            }
+        }
+    }
+}
+
+static void PlateNickname(BattleHpBar *hpBar, int x) {
+    Window window;
+    MessageFormat *msgFormat = BattleSystem_GetMessageFormat(hpBar->battleSystem);
+    String *string = String_New(22, HEAP_ID_BATTLE);
+    String *format = NewString_ReadMsgData(BattleSystem_GetMessageLoader(hpBar->battleSystem), msg_0197_00964);
+    BufferBoxMonNickname(msgFormat, 0, Mon_GetBoxMon(BattleSystem_GetPartyMon(hpBar->battleSystem, hpBar->battlerId, hpBar->monId)));
+    StringExpandPlaceholders(msgFormat, string, format);
+    AddTextWindowTopLeftCorner(BattleSystem_GetBgConfig(hpBar->battleSystem), &window, 9, 2, 0, PLATE_BACK);
+    AddTextPrinterParameterizedWithColorAndSpacing(&window, 0, string, 0, 0, TEXT_SPEED_NOTRANSFER, MAKE_TEXT_COLOR(PLATE_DARK, PLATE_GREY, PLATE_BACK), 0, 0, NULL);
+    PlateText(window.pixelBuffer, 9, 72, 16, x, -2);
+    RemoveWindow(&window);
+    String_Delete(string);
+    String_Delete(format);
+}
+
+static void PlateNumber(BattleNumberPrinter *printer, int number, PrintingMode mode, int x, int y, BOOL light) {
+    u8 tiles[0x60];
+    MI_CpuFill8(tiles, PLATE_BACK * 0x11, sizeof(tiles));
+    BattleNumberPrinter_PrintUInt(printer, number, 3, mode, tiles);
+    if (light) {
+        PlateText(tiles, 3, 24, 8, x, y);
+        return;
+    }
+    for (int i = 0; i < 24 * 8; i++) {
+        if (TilePixel(tiles, 3, i % 24, i / 24) == PLATE_DARK) {
+            PlateDot(x + i % 24, y + i / 24, PLATE_DARK);
+        }
+    }
+}
+
+static void PlatePart(int componentId, int tilesWide, int x, int y) {
+    const u8 *part = BattleHpBar_Util_GetComponentRawGraphic(componentId);
+    for (int i = 0; i < tilesWide * 64; i++) {
+        int colour = TilePixel(part, tilesWide, i % (tilesWide * 8), i / (tilesWide * 8));
+        if (colour != PLATE_GREY && colour != 3 && colour != PLATE_BACK) {
+            PlateDot(x + i % (tilesWide * 8), y + i / (tilesWide * 8), colour);
+        }
+    }
+}
+
+static void DrawPlate(BattleHpBar *hpBar, int hp) {
+    static const u8 sStatusParts[] = { 0, 47, 50, 53, 44, 41 };
+    static const u8 sBarColours[][2] = { { 9, 10 }, { 9, 10 }, { 7, 8 }, { 5, 6 }, { 5, 6 } }; // as HpBar_GetColorIdx: dark, light
+    BOOL isEnemy = BattleSystem_GetBattlerType(hpBar->battleSystem, hpBar->battlerId) & BATTLER_TYPE_IS_ENEMY;
+    u8 lv[4 * 0x20];
+    int x, y, bar = isEnemy ? 40 : 76;
+
+    memset(sPlate, PLATE_CLEAR, sizeof(sPlate));
+    // The stripe: from the edge of the screen to its point.
+    for (y = 0; y < 7; y++) {
+        int end = 104 - (y > 3 ? y - 3 : 3 - y) * 2;
+        for (x = 0; x <= end; x++) {
+            PlateDot(isEnemy ? x : PLATE_WIDTH - 1 - x, PLATE_BAR + y, y == 0 || y == 6 || x == end || (x == end - 1 && y != 3) ? PLATE_DARK : PLATE_WHITE);
+        }
+    }
+
+    if (hpBar->showHpNumbers && !isEnemy) {
+        PlateNumber(BattleSystem_GetHpNumPrinter(hpBar->battleSystem), hp, PRINTING_MODE_RIGHT_ALIGN, bar - 5, PLATE_BAR - 1, FALSE);
+        for (y = 0; y < 7; y++) {
+            PlateDot(bar + 24 - y / 2, PLATE_BAR + y, PLATE_DARK);
+        }
+        PlateNumber(BattleSystem_GetHpNumPrinter(hpBar->battleSystem), hpBar->maxHp, PRINTING_MODE_LEFT_ALIGN, bar + 27, PLATE_BAR - 1, FALSE);
+    } else {
+        int pixels = hpBar->maxHp > 0 ? hp * 48 / hpBar->maxHp : 0;
+        pixels = pixels == 0 && hp > 0 ? 1 : pixels;
+        const u8 *colours = sBarColours[HpBar_GetColorIdx(pixels, 0x30)];
+        for (y = 1; y < 6; y++) {
+            for (x = -1; x <= 48; x++) {
+                PlateDot(bar + x, PLATE_BAR + y, y == 1 || y == 5 || x == -1 || x == 48 ? PLATE_DARK : x < pixels ? colours[y > 2] : PLATE_GREY);
+            }
+        }
+    }
+    // "HP" in green, as wide as the letters of the original
+    static const char *const sHp[5] = { "#.#.###", "#.#.#.#", "###.###", "#.#.#..", "#.#.#.." };
+    for (y = 0; y < 5; y++) {
+        for (x = 0; x < 7; x++) {
+            if (sHp[y][x] == '#') {
+                PlateDot(bar - 10 + x, PLATE_BAR + 1 + y, 5);
+            }
+        }
+    }
+    if (hpBar->status > 0 && hpBar->status < NELEMS(sStatusParts)) {
+        PlatePart(sStatusParts[hpBar->status], 3, bar - 34, PLATE_BAR - 1);
+    }
+
+    x = isEnemy ? 4 : 24;
+    PlateNickname(hpBar, x);
+    // male or female and "Lv", then the level
+    int top = hpBar->gender == 0 ? 62 : hpBar->gender == 1 ? 60 : 64;
+    memcpy(lv, BattleHpBar_Util_GetComponentRawGraphic(top), 0x40);
+    memcpy(lv + 0x40, BattleHpBar_Util_GetComponentRawGraphic(top + 12), 0x40);
+    PlateText(lv, 2, 16, 16, x + 63, -2);
+    PlateNumber(BattleSystem_GetLevelNumPrinter(hpBar->battleSystem), hpBar->level, PRINTING_MODE_LEFT_ALIGN, x + 79, 2, TRUE);
+    if (isEnemy && hpBar->caught == 1 && !(BattleSystem_GetBattleType(hpBar->battleSystem) & BATTLE_TYPE_TRAINER)) {
+        PlatePart(59, 1, 110, 3);
+    }
+
+    u8 *tiles = (u8 *)G2_GetOBJCharPtr() + Sprite_GetImageProxy(hpBar->boxObj->sprite)->vramLocation.baseAddrOfVram[NNS_G2D_VRAM_TYPE_2DMAIN];
+    for (y = 0; y < PLATE_HEIGHT; y++) { // two pictures of 64 x 64
+        for (x = 0; x < PLATE_WIDTH; x += 2) {
+            tiles[(x >> 6) * 0x800 + (y >> 3) * 0x100 + ((x & 63) >> 3) * 0x20 + (y & 7) * 4 + ((x & 7) >> 1)] = sPlate[y][x] | sPlate[y][x + 1] << 4;
+        }
+    }
+}
+#endif
+
 static int BattleHpBar_StepGauge(BattleHpBar *hpBar, BOOL isExp) {
     int ret;
     if (isExp == FALSE) {
@@ -1164,6 +1335,11 @@ static void BattleHpBar_DrawGauge(BattleHpBar *hpBar, u8 isExp) {
     NNSG2dImageProxy *imgProxy;
     int sizeTop;
 
+#ifdef PLATFORM_PC
+    if (PcTriple_On()) {
+        return; // BattleHpBar_Draw follows
+    }
+#endif
     vramAddr = G2_GetOBJCharPtr();
     imgProxy = Sprite_GetImageProxy(hpBar->boxObj->sprite);
     switch (isExp) {
@@ -1376,19 +1552,19 @@ u8 BattleHpBar_Util_GetBarTypeFromBattlerSide(u8 bside, u32 battleType) {
 }
 
 #ifdef PLATFORM_PC
-// Three boxes on each side, closer together than the two of a double battle.
+// Three small plates on each side (DrawPlate).
 static const ManagedSpriteTemplate *GetTripleTemplate(u8 barType) {
     static const struct {
         const ManagedSpriteTemplate *of;
         s16 x, y;
         u8 drawPriority;
     } sBoxes[] = {
-        [HP_BAR_TYPE_DOUBLE_PLAYER_LHS] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, 82,  0x1C },
-        [HP_BAR_TYPE_DOUBLE_ENEMY_LHS] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  14,  0x19 },
-        [HP_BAR_TYPE_DOUBLE_PLAYER_RHS] = { &sSpriteTemplate_HpBarDoublePlayerRHS, 198, 107, 0x1B },
-        [HP_BAR_TYPE_DOUBLE_ENEMY_RHS] = { &sSpriteTemplate_HpBarDoubleEnemyRHS,  58,  41,  0x1A },
-        [HP_BAR_TYPE_TRIPLE_PLAYER] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, 132, 0x1A },
-        [HP_BAR_TYPE_TRIPLE_ENEMY] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  68,  0x1B },
+        [HP_BAR_TYPE_DOUBLE_PLAYER_LHS] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, PLATE_Y(80),  0x1C },
+        [HP_BAR_TYPE_DOUBLE_ENEMY_LHS] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  PLATE_Y(1),   0x19 },
+        [HP_BAR_TYPE_DOUBLE_PLAYER_RHS] = { &sSpriteTemplate_HpBarDoublePlayerRHS, 192, PLATE_Y(100), 0x1B },
+        [HP_BAR_TYPE_DOUBLE_ENEMY_RHS] = { &sSpriteTemplate_HpBarDoubleEnemyRHS,  64,  PLATE_Y(21),  0x1A },
+        [HP_BAR_TYPE_TRIPLE_PLAYER] = { &sSpriteTemplate_HpBarDoublePlayerLHS, 192, PLATE_Y(120), 0x1A },
+        [HP_BAR_TYPE_TRIPLE_ENEMY] = { &sSpriteTemplate_HpBarDoubleEnemyLHS,  64,  PLATE_Y(41),  0x1B },
     };
     static ManagedSpriteTemplate sTemplates[NELEMS(sBoxes)];
     ManagedSpriteTemplate *ret = &sTemplates[barType];

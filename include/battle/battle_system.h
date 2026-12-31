@@ -41,6 +41,19 @@ BOOL PcTriple_On(void);
 // The middle of a Pokemon's picture, without its own height, in single, double and triple battles.
 void PcTriple_GetPicPosition(int battlerType, int *x, int *y);
 int PcTriple_GetPicZ(int battlerType);
+// The three players stand close together before they send out their Pokemon.
+int PcTriple_GetTrainerX(int battlerType);
+// Its camera: at the start of the battle, and in each frame.
+void PcTriple_Begin(BattleSystem *battleSystem);
+void PcTriple_Frame(BattleSystem *battleSystem);
+enum {
+    PC_TRIPLE_CHOOSE,  // the player chooses for this battler
+    PC_TRIPLE_MESSAGE, // "X used ..!"
+    PC_TRIPLE_ANIM,    // an animation of a move or an effect
+    PC_TRIPLE_SHOW,    // it falls, comes out, goes back
+};
+// Looks at what a command to this battler is about. FALSE: the camera is not there yet, try again in the next frame.
+BOOL PcTriple_Ready(BattleSystem *battleSystem, int battlerId, int what, int attacker, int defender);
 #else
 #define BattleSystem_IsTriple(battleSystem)               FALSE
 #define BattleSystem_SharesParty(battleSystem, battlerId) FALSE

@@ -153,7 +153,8 @@ const R3dFrame *r3d_shown(void);
 float r3d_keep_texture(uint32_t tex, uint32_t pltt);
 /* A picture of our own among them; and the mean colour of one, 0..255. */
 void r3d_keep_picture(uint32_t tex, uint32_t pltt, const uint32_t *px);
-void r3d_kept_colour(uint32_t tex, uint32_t pltt, float out[3]);
+/* Its pixels, to be freed; NULL: it is not kept. */
+uint32_t *r3d_kept_pixels(uint32_t tex, uint32_t pltt);
 void r3d_forget_kept(void);
 /* Only the kept world, in the current viewport; false: there is none. */
 bool r3d_draw_world(int w, int h);

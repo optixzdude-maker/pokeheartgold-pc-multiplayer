@@ -389,6 +389,9 @@ bool pc_gfx_stretch(void) {
 }
 
 bool pc_gfx_init(const char *title, int scale) {
+    /* Windows: without this, at a display scale of 125 % or more, it draws the game
+     * smaller and then stretches it: everything is blurred. */
+    SDL_SetHint("SDL_WINDOWS_DPI_AWARENESS", "permonitorv2");
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
         pc_warn("SDL video init failed: %s", SDL_GetError());
         return false;

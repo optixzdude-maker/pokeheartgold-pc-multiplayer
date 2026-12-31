@@ -97,9 +97,14 @@ static const u8 s_bg_kind[8][4] = {
     { 1, 1, 2, 3 }, { 1, 1, 3, 3 }, { 1, 0, 0, 0 }, { 0, 0, 0, 0 },
 };
 
+/* How far a text BG is scrolled; the place of a triple battle goes with its camera. */
+static u32 scrolled(const Engine *e, int bg) {
+    return (r16(e->reg + 0x10 + 4 * bg) + (e->id == 0 && bg == 3 ? (u32)pc_battle_wide_scroll() : 0)) & 0x1FF;
+}
+
 static void draw_text_bg(const Engine *e, u32 dispcnt, int bg, int line, u16 *out, int x0, int x1) {
     u16 cnt = r16(e->reg + 0x08 + 2 * bg);
-    u32 hofs = r16(e->reg + 0x10 + 4 * bg) & 0x1FF;
+    u32 hofs = scrolled(e, bg);
     u32 vofs = r16(e->reg + 0x12 + 4 * bg) & 0x1FF;
     u32 size = cnt >> 14;
     u32 wmask = (size & 1) ? 511 : 255, hmask = (size & 2) ? 511 : 255;
@@ -656,10 +661,18 @@ static void capture_end(void) {
     }
 }
 
+/* A bank that is used for something else (VRAMCNT) cannot be captured into: the motion
+ * blur of the rooms of the Elite Four would go on in the VS picture. */
+static BOOL is_lcdc(int bank) {
+    return (*(const volatile u8 *)(uintptr_t)(0x04000240 + bank) & 0x87) == 0x80;
+}
+
 static void capture_line(int line, const u16 *gfx, u32 dispcnt, int display) {
+    static const u16 k_none[0x10000];
+    const int from = (dispcnt >> 18) & 3;
     u16 *dst = (u16 *)pc_vram_lcdc_bank(s_cap.dest);
-    const u16 *vram = (const u16 *)pc_vram_lcdc_bank((dispcnt >> 18) & 3);
-    if (dst == NULL || vram == NULL) {
+    const u16 *vram = is_lcdc(from) ? (const u16 *)pc_vram_lcdc_bank(from) : k_none;
+    if (!is_lcdc(s_cap.dest) || dst == NULL || vram == NULL) {
         return;
     }
     const u16 *c3 = s_cap.src_a ? pc_gpu3d_line_color(line) : NULL;
@@ -843,7 +856,7 @@ static void battle_begin(const Engine *e, u32 dispcnt) {
 /* What the background shows where its map has nothing for it: at the sides, and
  * in between when it shakes. */
 static void battle_bg(const Engine *e, int bg, int line, u16 *out, int side) {
-    int hofs = r16(e->reg + 0x10 + 4 * bg) & 0x1FF, y = (line + r16(e->reg + 0x12 + 4 * bg)) & 0x1FF;
+    int hofs = (int)scrolled(e, bg), y = (line + r16(e->reg + 0x12 + 4 * bg)) & 0x1FF;
     y &= r16(e->reg + 0x08 + 2 * bg) & 0x8000 ? 0x1FF : 0xFF;
     hofs = hofs >= 256 ? hofs - 512 : hofs;
     for (int x = -side; x < W + side; x++) {
