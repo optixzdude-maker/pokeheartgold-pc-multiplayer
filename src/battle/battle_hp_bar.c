@@ -1210,9 +1210,9 @@ static void PlateNickname(BattleHpBar *hpBar, int x) {
 }
 
 static void PlateNumber(BattleNumberPrinter *printer, int number, PrintingMode mode, int x, int y, BOOL light) {
-    u8 tiles[0x60];
+    ALIGN(4) u8 tiles[0x60];
     MI_CpuFill8(tiles, PLATE_BACK * 0x11, sizeof(tiles));
-    BattleNumberPrinter_PrintUInt(printer, number, 3, mode, tiles);
+    BattleNumberPrinter_PrintUInt(printer, number, 3, mode, (void *)tiles);
     if (light) {
         PlateText(tiles, 3, 24, 8, x, y);
         return;
