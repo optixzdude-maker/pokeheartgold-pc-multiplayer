@@ -11,6 +11,9 @@
  *   LEAVE   session                       the link could not be made
  *   RADIO   session, a packet of nitro/wm_pc.c
  *   TRAINER 0, the trainer this player is about to fight (mp_coop.c)
+ *   SETUP   session, u16 size of all of it, a part of what the others must know
+ *           of this player before the battle (battle_link_comm.c), in order
+ *   BATTLE  session, one packet of the battle (battle_link_comm.c)
  * The one who invites leads: it is player 0 of the session, the parent of the
  * game's wireless link.
  *
@@ -55,7 +58,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY, K_WILD, K_TRAINER };
+enum { K_INVITE = 1, K_ANSWER, K_CANCEL, K_START, K_LEAVE, K_RADIO, K_READY, K_WILD, K_TRAINER, K_SETUP, K_BATTLE };
 
 #define STUCK_TIME    30000       /* ms, see pc_mp_link_stuck */
 
@@ -84,6 +87,26 @@ typedef struct {
     u8 extra[MP_MAX_EXTRA];
     int extraSize;
 } Session;
+
+/* What the games tell each other for a battle. Through the radio of the DS, which
+ * takes 11 bytes at a time and waits for every answer, it needed seconds. */
+#define SETUP_MAX    8192
+#define SETUP_PART   (MP_CLIENT_LINK_MAX - 4)
+#define PACKETS_MAX  0x4000
+
+static struct {
+    u32 data[MP_CLIENT_PLAYERS][SETUP_MAX / 4];   /* by AID */
+    int size[MP_CLIENT_PLAYERS], got[MP_CLIENT_PLAYERS];
+    u8  packets[PACKETS_MAX];     /* u16 size and the packet, one after the other */
+    int first, end;               /* of those not taken yet */
+} sBattle;
+
+/* The game's wireless link, made while the players still choose their team. */
+static struct {
+    BOOL on;                      /* it was begun in this session */
+    BOOL done, failed;
+    int step, frames;
+} sLinking;
 
 static Invitation sInvitation[MP_CLIENT_PLAYERS];
 static Asking sAsking;
@@ -158,6 +181,8 @@ static void CancelAsking(u8 except) {
 
 static void Session_Start(u8 id, u8 activity, const u8 *players, int count, const void *extra, int extraSize) {
     memset(&sSession, 0, sizeof sSession);
+    memset(&sLinking, 0, sizeof sLinking);
+    memset(&sBattle, 0, sizeof sBattle);
     sSession.active = TRUE;
     sSession.id = id;
     sSession.activity = activity;
@@ -195,6 +220,14 @@ static void StartAsLeader(const u8 *players, int count, const void *extra, int e
     Session_Start(sAsking.session, sAsking.activity, players, count, extra, extraSize);
     Send(members & ~(1 << sMe), K_START, sAsking.session, data, 2 + count + extraSize);
     CancelAsking(members);
+}
+
+static u8 Others(void) {
+    u8 others = 0;
+    for (int i = 0; i < sSession.count; i++) {
+        others |= i != sSession.me ? 1 << sSession.player[i] : 0;
+    }
+    return others;
 }
 
 static void MemberLost(int aid) {
@@ -236,6 +269,37 @@ static void OnStart(int from, u8 session, const u8 *data, int size) {
         return;
     }
     Session_Start(session, data[0], data + 2, data[1], data + 2 + data[1], size - 2 - data[1]);
+}
+
+static void OnSetup(int aid, const u8 *data, int size) {
+    int all = data[0] | data[1] << 8, part = size - 2;
+    if (all > SETUP_MAX || (sBattle.got[aid] != 0 && sBattle.size[aid] != all) || sBattle.got[aid] + part > all) {
+        pc_warn("mp: battle data of %s not valid", Name(sSession.player[aid]));
+        return;
+    }
+    memcpy((u8 *)sBattle.data[aid] + sBattle.got[aid], data + 2, part);
+    sBattle.size[aid] = all;
+    sBattle.got[aid] += part;
+}
+
+/* A battle has few packets on their way: it waits until all games have shown
+ * what it sent. */
+static void KeepPacket(const void *data, int size) {
+    if (sBattle.first == sBattle.end) {
+        sBattle.first = sBattle.end = 0;
+    } else if (sBattle.end + 2 + size > PACKETS_MAX) {
+        memmove(sBattle.packets, sBattle.packets + sBattle.first, sBattle.end - sBattle.first);
+        sBattle.end -= sBattle.first;
+        sBattle.first = 0;
+    }
+    if (sBattle.end + 2 + size > PACKETS_MAX) {
+        pc_warn("mp: too many battle packets waiting");
+        return;
+    }
+    sBattle.packets[sBattle.end] = size & 0xFF;
+    sBattle.packets[sBattle.end + 1] = size >> 8;
+    memcpy(sBattle.packets + sBattle.end + 2, data, size);
+    sBattle.end += 2 + size;
 }
 
 static void OnMessage(int from, const u8 *message, int size) {
@@ -286,6 +350,16 @@ static void OnMessage(int from, const u8 *message, int size) {
             MemberLost(AidOf(from));
         }
         break;
+    case K_SETUP:
+        if (sSession.active && sSession.id == session && AidOf(from) >= 0 && size > 2) {
+            OnSetup(AidOf(from), data, size);
+        }
+        break;
+    case K_BATTLE:
+        if (sSession.active && !sSession.lost && sSession.id == session && AidOf(from) >= 0 && size > 0) {
+            KeepPacket(data, size);
+        }
+        break;
     case K_WILD:
         PcWild_Hear(from, data, size);
         break;
@@ -303,7 +377,6 @@ static void OnMessage(int from, const u8 *message, int size) {
 /* ------------------------------------------------------ linking the games */
 
 typedef struct {
-    int step, frames;
     BOOL *ok;
 } LinkTask;
 
@@ -328,41 +401,39 @@ static BOOL AllPlayersKnown(void) {
 }
 
 /* Makes the game's wireless link between the players of the session, as the
- * attendants of the Pokemon Center do. */
-static BOOL Task_Link(TaskManager *taskManager) {
-    FieldSystem *fieldSystem = TaskManager_GetFieldSystem(taskManager);
-    LinkTask *link = TaskManager_GetEnvironment(taskManager);
+ * attendants of the Pokemon Center do. Each frame, from pc_mp_link_update: it
+ * takes some round trips, in which the players choose their team. */
+static void UpdateLink(FieldSystem *fieldSystem) {
     BOOL leader = sSession.me == 0;
 
-    link->frames++;
-    if (link->step < 6 && (sSession.lost || pc_mp_link_stuck(1 + link->step))) {
-        pc_log("mp: link failed at step %d", link->step);
-        *link->ok = FALSE;
+    sLinking.frames++;
+    if (sLinking.step < 6 && (sSession.lost || pc_mp_link_stuck(1 + sLinking.step))) {
+        pc_log("mp: link failed at step %d", sLinking.step);
         Send(OnlineMask(), K_LEAVE, sSession.id, NULL, 0);   /* only the members listen */
         CommState_SetErrorWatch(FALSE, FALSE);
         CommState_RequestShutdown();
-        link->step = 7;
+        sLinking.step = 7;
     }
-    switch (link->step) {
+    switch (sLinking.step) {
     case 0:
         if (leader) {
             CommState_StartParentSession(fieldSystem->saveData, LinkMode(), 0, NULL);
         } else {
             CommState_StartChildSession(fieldSystem->saveData, LinkMode(), 0, NULL);
         }
-        link->step = leader ? 2 : 1;
+        sLinking.step = leader ? 2 : 1;
         break;
     case 1:
         if (CommWireless_CountParents() > 0) {
             CommState_ConnectToSlot(CommWireless_GetParentSlot(0));
-            link->step = 2;
+            sLinking.step = 2;
         }
         break;
     case 2:
         if (Comm_IsNetIdConnected(Comm_GetLocalNetId()) && Comm_CountConnected() == sSession.count) {
             LinkSync_ClearValues();
             CommPlayerInfo_SendLocal();
-            link->step = 3;
+            sLinking.step = 3;
         }
         break;
     case 3:
@@ -376,28 +447,39 @@ static BOOL Task_Link(TaskManager *taskManager) {
                 }
             }
             LinkSync_StartSync(96);
-            link->step = 4;
+            sLinking.step = 4;
         }
         break;
     case 4:
         if (LinkSync_IsSynced(96)) {
-            link->step = 5;
+            sLinking.step = 5;
         }
         break;
     case 5:
         CommState_SetEntry(FALSE);
-        pc_log("mp: linked in %d frames", link->frames);
-        *link->ok = TRUE;
-        Heap_Free(link);
-        return TRUE;
+        pc_log("mp: linked in %d frames", sLinking.frames);
+        sLinking.done = TRUE;
+        break;
     case 7:
         if (!CommState_Exists()) {
-            Heap_Free(link);
-            return TRUE;
+            sLinking.done = sLinking.failed = TRUE;
         }
         break;
     }
-    return FALSE;
+}
+
+static BOOL Task_Link(TaskManager *taskManager) {
+    LinkTask *link = TaskManager_GetEnvironment(taskManager);
+    sLinking.on = TRUE;
+    if (!sLinking.done) {
+        return FALSE;
+    }
+    if (!sLinking.failed && sSession.lost) {   /* since then; Task_Unlink ends the link */
+        Send(OnlineMask(), K_LEAVE, sSession.id, NULL, 0);
+    }
+    *link->ok = !sLinking.failed && !sSession.lost;
+    Heap_Free(link);
+    return TRUE;
 }
 
 static void CallTask_Link(TaskManager *taskManager, BOOL *ok) {
@@ -658,12 +740,15 @@ static BOOL Task_Meeting(TaskManager *taskManager) {
             FieldSystem_TryStorePlayerLocation(fieldSystem);
         }
         if (sSession.activity == MP_COOP || sSession.activity == MP_MULTI) {   /* with a partner: a team of three, or two */
+            mp_link_connect_early();
             mp_coop_prepare(taskManager);
         }
         m->step = M_LINKING;
         break;
     case M_LINKING:
-        Dialog_Say(fieldSystem, "Connecting... Please wait.");
+        if (!sLinking.done) {
+            Dialog_Say(fieldSystem, "Connecting... Please wait.");
+        }
         CallTask_Link(taskManager, &m->linked);
         m->step = M_PLAY;
         break;
@@ -810,12 +895,8 @@ void mp_link_start(const u8 *players, int count, const void *extra, int size) {
 }
 
 void mp_link_ready(void) {
-    u8 others = 0;
-    for (int i = 0; i < sSession.count; i++) {
-        others |= i != sSession.me ? 1 << sSession.player[i] : 0;
-    }
     sSession.ready |= 1 << sSession.me;
-    Send(others, K_READY, sSession.id, NULL, 0);
+    Send(Others(), K_READY, sSession.id, NULL, 0);
 }
 
 BOOL mp_link_all_ready(void) {
@@ -835,12 +916,65 @@ const void *mp_link_extra(int *size) {
     return sSession.extra;
 }
 
+void mp_link_connect_early(void) {
+    sLinking.on = TRUE;
+}
+
+BOOL mp_link_connected(void) {
+    return sLinking.done;
+}
+
 void mp_link_connect(TaskManager *taskManager, BOOL *ok) {
     CallTask_Link(taskManager, ok);
 }
 
 void mp_link_disconnect(TaskManager *taskManager) {
     TaskManager_Call(taskManager, Task_Unlink, NULL);
+}
+
+/* ------------------------------------------------- for battle_link_comm.c */
+
+void pc_mp_link_send_setup(const void *data, int size) {
+    if (!sSession.active || size <= 0 || size > SETUP_MAX) {
+        return;
+    }
+    memcpy(sBattle.data[sSession.me], data, size);
+    sBattle.size[sSession.me] = sBattle.got[sSession.me] = size;
+    for (int at = 0; at < size; at += SETUP_PART) {
+        u8 message[2 + SETUP_PART];
+        int part = size - at < SETUP_PART ? size - at : SETUP_PART;
+        message[0] = size & 0xFF;
+        message[1] = size >> 8;
+        memcpy(message + 2, (const u8 *)data + at, part);
+        Send(Others(), K_SETUP, sSession.id, message, 2 + part);
+    }
+}
+
+const void *pc_mp_link_setup(int aid, int *size) {
+    if (!sSession.active || aid >= sSession.count || sBattle.size[aid] == 0 || sBattle.got[aid] < sBattle.size[aid]) {
+        return NULL;
+    }
+    *size = sBattle.size[aid];
+    return sBattle.data[aid];
+}
+
+int pc_mp_link_players(void) {
+    return sSession.active ? sSession.count : 0;
+}
+
+void pc_mp_link_send_battle(const void *data, int size) {
+    if (!sSession.lost) {
+        Send(Others(), K_BATTLE, sSession.id, data, size);
+    }
+    KeepPacket(data, size);           /* the game hears itself, too */
+}
+
+void *pc_mp_link_battle_packet(void) {
+    return sBattle.first < sBattle.end ? sBattle.packets + sBattle.first + 2 : NULL;
+}
+
+void pc_mp_link_battle_packet_done(void) {
+    sBattle.first += 2 + (sBattle.packets[sBattle.first] | sBattle.packets[sBattle.first + 1] << 8);
 }
 
 /* ------------------------------------------------------------- each frame */
@@ -930,6 +1064,9 @@ void pc_mp_link_update(FieldSystem *fieldSystem) {
         Dialog_Forget();
         sAsking.active = FALSE;
         Session_End();
+    }
+    if (sSession.active && sLinking.on && !sLinking.done) {
+        UpdateLink(fieldSystem);
     }
     mp_coop_update(fieldSystem);
     if (sBusy || sSession.active) {

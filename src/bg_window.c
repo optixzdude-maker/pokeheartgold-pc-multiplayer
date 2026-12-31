@@ -809,6 +809,11 @@ void BgCopyOrUncompressTilemapBufferRangeToVram(BgConfig *bgConfig, u8 bgId, con
 }
 
 static void LoadBgVramScr(u8 bgId, const void *data, u32 offset, u32 size) {
+#ifdef PLATFORM_PC
+    if (data == NULL) {
+        return; // freed since it was scheduled; the DS copies whatever is at address 0
+    }
+#endif
     DC_FlushRange(data, size);
     switch (bgId) {
     case GF_BG_LYR_MAIN_0:

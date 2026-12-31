@@ -19,7 +19,7 @@
 #define OWN_X     72
 #define OWN_Y     150
 
-#define GO        22.0f       /* the camera of a triple battle: to the side for the next own Pokemon */
+#define GO        8.0f        /* the camera of a triple battle: to the side for the next own Pokemon */
 #define LOOK      0.17f       /* and turned for the next enemy */
 
 #define FLY_IN    54          /* frames */

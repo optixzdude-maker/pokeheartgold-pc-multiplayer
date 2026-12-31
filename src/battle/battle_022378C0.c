@@ -17,6 +17,7 @@
 #include "evolution_scene.h"
 #include "vram_transfer_manager.h"
 #ifdef PLATFORM_PC
+#include "battle_link_comm.h"
 #include "platform_pc/mp/mp_link.h"
 #endif
 
@@ -84,8 +85,26 @@ BOOL Battle_Run(OverlayManager *man, int *state) {
             *state = BSTATE_PARTY_PREVIEW_INIT;
         }
         break;
-    case BSTATE_LINK_INIT:
+    case BSTATE_LINK_INIT: {
+#ifdef PLATFORM_PC
+        // Online, what the players exchange before a battle was sent while the way into it was shown: mostly there is
+        // nothing to wait for. If there is after a moment, the screen with the message comes, as on the DS.
+        static int frames;
+        BOOL taken = FALSE;
+        if (pc_mp_link_active()) {
+            BattleLink_SendSetup(setup);
+            taken = BattleLink_TakeSetup(setup);
+            if (!taken && !pc_mp_link_lost() && ++frames < 60) {
+                break;
+            }
+            frames = 0;
+        }
+        if (!taken) {
+            Battle_LinkInit(man, setup);
+        }
+#else
         Battle_LinkInit(man, setup);
+#endif
         Comm_RecordPlayerLocations(setup->wifiHistory);
         if (!CommState_IsWifi()) {
             GameStats_Inc(setup->gameStats, GAME_STAT_LOCAL_LINK_BATTLES);
@@ -95,8 +114,13 @@ BOOL Battle_Run(OverlayManager *man, int *state) {
         } else {
             GameStats_Inc(setup->gameStats, GAME_STAT_WIFI_BATTLES);
         }
+#ifdef PLATFORM_PC
+        *state = taken ? BSTATE_PARTY_PREVIEW_INIT : BSTATE_LINK_MAIN;
+#else
         *state = BSTATE_LINK_MAIN;
+#endif
         break;
+    }
     case BSTATE_LINK_MAIN:
 #ifdef PLATFORM_PC
         if (pc_mp_link_lost()) {
@@ -124,13 +148,6 @@ BOOL Battle_Run(OverlayManager *man, int *state) {
     case BSTATE_VS_SCREEN_INIT:
         if (Battle_VsScreenInit(man) == TRUE) {
             *state = BSTATE_VS_SCREEN_MAIN;
-#ifdef PLATFORM_PC
-        } else if (pc_mp_link_active()) {
-            // A battle together has no VS screen, so nothing waited for the slower game: the first commands of the
-            // battle came while it still had the link commands of the setup, were lost, and both waited for ever.
-            LinkSync_StartSync(0x3D);
-            *state = BSTATE_SYNC;
-#endif
         } else {
             *state = BSTATE_BATTLE_INIT;
         }

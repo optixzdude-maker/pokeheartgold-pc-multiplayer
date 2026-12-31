@@ -51,6 +51,9 @@ int pc_expansion_wild(int map, int level, BOOL water, u32 random, int *form);
 BOOL pc_expansion_is_wild(int map, int level, BOOL water, int species);
 /* One like it for a trainer, 0: none. Always the same for that trainer. */
 int pc_expansion_for_trainer(int trainer, int slot, int level, int species, int *form);
+/* A Pokemon of the original game that goes with this one, about as strong and of one of
+ * its types, for a trainer who has too few. Without the pack, too. */
+int pc_expansion_companion(int trainer, int slot, int species);
 /* Stops with a message if the save holds Pokemon of a pack that is not there. */
 struct SaveData;
 void pc_expansion_check_save(struct SaveData *save);

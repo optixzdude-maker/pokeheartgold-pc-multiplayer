@@ -76,5 +76,11 @@ BOOL BattleLink_PreparePartnerTrainer(BattleLinkWork *work, int index);
 BOOL BattleLink_SendPartnerTrainer(BattleLinkWork *work, int index, int syncId);
 BOOL BattleLink_PreparePartnerParty(BattleLinkWork *work, int index);
 BOOL BattleLink_SendPartnerParty(BattleLinkWork *work, int index, int syncId);
+#ifdef PLATFORM_PC
+// Online: what the others must know of us before the battle, once, as early as possible; and all of it into the setup,
+// FALSE while something is missing.
+void BattleLink_SendSetup(BattleSetup *setup);
+BOOL BattleLink_TakeSetup(BattleSetup *setup);
+#endif
 
 #endif

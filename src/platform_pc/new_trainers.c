@@ -14,6 +14,8 @@
 #define MEGA_LEVEL    30 /* below it nobody has a stone */
 #define ONE_IN        4  /* so many Pokemon of ordinary trainers are new ones, apart from the first that every one has */
 #define TRAINER_LANCE 675 /* at our side in the hideout with his Dragonite */
+#define TRAINER_RED   260 /* his team stays as it is */
+#define TEAM_LEAST    3
 
 /* The important trainers' new Pokemon, chosen by hand. */
 typedef struct {
@@ -145,15 +147,76 @@ static BOOL ChosenByHand(Party *party, int trainerId, int trainerClass) {
     return found;
 }
 
-void PcTrainers_Change(Party *party, int trainerId, int trainerClass) {
-    int count = Party_GetCount(party), always;
-    BOOL boss = PcTrainers_IsBoss(trainerClass), chosen, found = FALSE;
+static BOOL IsHarder(int trainerId) {
+    return trainerId != TRAINER_LANCE && trainerId != TRAINER_RED;
+}
 
-    if (pc_expansion_id() == 0 || pc_new_pokemon() == 0) {
-        return;
+u32 PcTrainers_AiFlags(int trainerId, int level, u32 flags) {
+    /* no move without effect, the one that beats the other; later all that the leaders think of */
+    return !IsHarder(trainerId) ? flags : flags | (level < 15 ? 3 : 7);
+}
+
+static int HighestLevel(Party *party) {
+    int highest = 1;
+    for (int i = 0; i < Party_GetCount(party); i++) {
+        int level = GetMonData(Party_GetMonByIndex(party, i), MON_DATA_LEVEL, NULL);
+        highest = level > highest ? level : highest;
     }
-    chosen = ChosenByHand(party, trainerId, trainerClass);
-    count = Party_GetCount(party);
+    return highest;
+}
+
+/* One level more, later up to three, and none that is born weak. */
+static void MakeStronger(Party *party) {
+    for (int i = 0; i < Party_GetCount(party); i++) {
+        Pokemon *mon = Party_GetMonByIndex(party, i);
+        int level = GetMonData(mon, MON_DATA_LEVEL, NULL), more = level < 7 ? 0 : level < 20 ? 1 : level < 40 ? 2 : 3;
+        u32 exp, least = level < 7 ? 0 : level < 40 ? 12 : 20;
+        u16 hp;
+        level = level + more > MAX_LEVEL ? MAX_LEVEL : level + more;
+        exp = GetMonExpBySpeciesAndLevel(GetMonData(mon, MON_DATA_SPECIES, NULL), level);
+        SetMonData(mon, MON_DATA_EXPERIENCE, &exp);
+        for (int k = 0; k < NUM_STATS; k++) {
+            if (GetMonData(mon, MON_DATA_HP_IV + k, NULL) < least) {
+                SetMonData(mon, MON_DATA_HP_IV + k, &least);
+            }
+        }
+        CalcMonLevelAndStats(mon);
+        hp = GetMonData(mon, MON_DATA_MAX_HP, NULL);
+        SetMonData(mon, MON_DATA_HP, &hp);
+    }
+}
+
+static BOOL HasSpecies(Party *party, int species) {
+    for (int i = 0; i < Party_GetCount(party); i++) {
+        if (GetMonData(Party_GetMonByIndex(party, i), MON_DATA_SPECIES, NULL) == species) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* Nobody has fewer than three: the others go with one that is there, a little below the
+ * strongest. */
+static void FillTeam(Party *party, int trainerId) {
+    int had = Party_GetCount(party), highest = HighestLevel(party);
+    for (int i = had; i < TEAM_LEAST && had > 0; i++) {
+        Pokemon *of = Party_GetMonByIndex(party, (i - had) % had), *more;
+        /* against the very first ones one has a single Pokemon */
+        int level = highest - (highest < 7 ? 1 + i : i - had + 1), like = GetMonData(of, MON_DATA_SPECIES, NULL), species = 0;
+        for (int k = 0; k < 6 && (species == 0 || HasSpecies(party, species)); k++) {
+            species = pc_expansion_companion(trainerId, i + k * 100, like > SPECIES_ARCEUS ? SPECIES_RATTATA : like);
+        }
+        more = AllocMonZeroed(HEAP_ID_DEFAULT);
+        CreateMon(more, species, level < 2 ? 2 : level, GetMonData(of, MON_DATA_HP_IV, NULL), TRUE, (s32)((u32)(trainerId * 6 + i) * 2654435761u), OT_ID_RANDOM_NO_SHINY, 0);
+        Party_AddMon(party, more);
+        Heap_Free(more);
+    }
+}
+
+static void NewPokemon(Party *party, int trainerId, int trainerClass, BOOL chosen) {
+    int count = Party_GetCount(party), always;
+    BOOL boss = PcTrainers_IsBoss(trainerClass), found = FALSE;
+
     always = count == 0 ? 0 : (int)(((u32)trainerId * 3266489917u >> 16) % (u32)count);
     for (int k = 0; k < count && !boss && !chosen && trainerId != TRAINER_LANCE; k++) {
         int i = (always + k) % count;
@@ -179,5 +242,23 @@ void PcTrainers_Change(Party *party, int trainerId, int trainerClass) {
             SetMonData(mon, MON_DATA_HELD_ITEM, &stone);
             return;
         }
+    }
+}
+
+void PcTrainers_Change(Party *party, int trainerId, int trainerClass) {
+    BOOL pack = pc_expansion_id() != 0 && pc_new_pokemon() != 0, chosen = FALSE;
+
+    if (Party_GetCount(party) == 0) {
+        return;
+    }
+    if (pack) {
+        chosen = ChosenByHand(party, trainerId, trainerClass);
+    }
+    if (IsHarder(trainerId)) {
+        FillTeam(party, trainerId);
+        MakeStronger(party);
+    }
+    if (pack) {
+        NewPokemon(party, trainerId, trainerClass, chosen);
     }
 }

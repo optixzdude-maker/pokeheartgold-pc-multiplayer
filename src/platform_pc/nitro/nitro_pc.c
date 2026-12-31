@@ -267,8 +267,7 @@ u32 PM_SetBackLight(PMLCDTarget target, PMBackLightSwitch status) {
 
 u32 PM_ForceToPowerOff(void) {
     pc_log("PM_ForceToPowerOff: exiting");
-    pc_save_flush();
-    exit(0);
+    pc_quit();
 }
 
 static void blank_screens(void) {
@@ -293,8 +292,7 @@ void PM_GoSleepMode(PMWakeUpTrigger trigger, PMLogic logic, u16 keyPattern) {
     while (pc_input_lid_closed()) {
         if (!pc_input_poll()) {
             pc_log("window closed: exiting");
-            pc_save_flush();
-            exit(0);
+            pc_quit();
         }
         blank_screens();
         pc_gfx_present();
@@ -641,8 +639,7 @@ void pc_nitro_vblank(void) {
     }
     if (s_exit_after != 0 && frames >= s_exit_after) {
         pc_log("exit after %u frames (PHG_EXIT_AFTER)", (unsigned)frames);
-        pc_save_flush();
-        exit(0);
+        pc_quit();
     }
     if (++frames % 300 == 0) {   /* ~5 s heartbeat: proves the game loop advances */
         pc_log("vblank: %u frames, DISPCNT=%08X POWCNT=%04X", (unsigned)frames,
@@ -653,8 +650,7 @@ void pc_nitro_vblank(void) {
     }
     if (s_has_window && !pc_input_poll()) {
         pc_log("window closed: exiting");
-        pc_save_flush();
-        exit(0);
+        pc_quit();
     }
     {
         /* PHG_TEST_MAP=N[,M...]: ASCII map around the player at those frames. */

@@ -139,17 +139,6 @@ static const char k_scene_vs[] =
     "    vec2 i = floor(p), f = fract(p);\n" \
     "    f = f * f * (3.0 - 2.0 * f);\n" \
     "    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);\n" \
-    "}\n" \
-    /* how far it is to the edge between two cells */ \
-    "float cells(vec2 p, float t) {\n" \
-    "    vec2 i = floor(p);\n" \
-    "    float a = 9.0, b = 9.0;\n" \
-    "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {\n" \
-    "        vec2 c = i + vec2(x, y), at = c + 0.5 + 0.38 * sin(t + 6.283 * vec2(hash(c), hash(c + 17.0)));\n" \
-    "        float d = distance(p, at);\n" \
-    "        if (d < a) { b = a; a = d; } else b = min(b, d);\n" \
-    "    }\n" \
-    "    return b - a;\n" \
     "}\n"
 
 #define TEXEL_GLSL \
@@ -184,7 +173,7 @@ static const char k_scene_fs[] =
     "layout(location=3) out vec4 o_far;\n"
     "uniform float u_time;\n"
     "uniform bool u_outside;\n"          /* the overworld, under the sky */
-    "uniform int u_what;\n"              /* 0 other, 1 the map, 2 its water, 3 a tuft of grass */
+    "uniform int u_what;\n"              /* 0 other, 1 the map, 3 a tuft of grass */
     "uniform sampler2D u_trees;\n"
     "uniform vec3 u_trees_at;\n"
     "uniform vec3 u_cut;\n"              /* nearer than x and higher than y: gone. z: 1 for the map */
@@ -227,24 +216,6 @@ static const char k_scene_fs[] =
     "        dark = max(dark, a * 0.25);\n"
     "    }\n"
     "    return dark;\n"
-    "}\n"
-    /* Deep, with the light of the sky on it and a net of light in it; where the sun
-     * meets it, single pixels sparkle. */
-    "vec3 water(vec3 c, float lit) {\n"
-    "    vec2 p = v_world.xz;\n"
-    "    float t = u_time;\n"
-    "    vec2 w = p + vec2(noise(p / 13.0 + t * 0.22), noise(p / 13.0 + 9.0 - t * 0.18)) * 9.0;\n"
-    "    float big = noise(w / 46.0 + vec2(t * 0.05, 0.0)), net = cells(w / 11.0, t * 0.35);\n"
-    "    vec3 deep = mix(vec3(0.05, 0.24, 0.52), vec3(0.10, 0.42, 0.72), big);\n"
-    "    float own = dot(c, vec3(0.3, 0.5, 0.2));\n"
-    "    deep = mix(deep, c * vec3(0.55, 0.85, 1.0), 0.28) * (0.80 + 0.35 * own);\n"
-    "    deep += vec3(0.05, 0.16, 0.20) * smoothstep(0.10, 0.0, net) * 0.75;\n"
-    "    float sky = noise(vec2(w.x / 17.0, w.y / 8.0) + vec2(-t * 0.16, t * 0.10)) * noise(w / 39.0 + 4.0);\n"
-    "    deep = mix(deep, vec3(0.62, 0.82, 0.98), smoothstep(0.34, 0.75, sky) * 0.55);\n"
-    "    vec2 cell = floor(p * vec2(0.72, 1.05));\n"
-    "    float h = hash(cell), group = noise(p / 19.0 + vec2(t * 0.12, -t * 0.09));\n"
-    "    float spark = step(0.90 - 0.07 * group, h) * pow(max(sin(t * (1.4 + 2.2 * hash(cell + 3.7)) + h * 91.0), 0.0), 9.0) * smoothstep(0.42, 0.66, group);\n"
-    "    return mix(deep, vec3(1.0), clamp(spark * (0.25 + 0.95 * lit), 0.0, 1.0));\n"
     "}\n"
     /* Shadows are pixel art, too: the ground is made of squares as large as its
      * texels (one unit of the world) and each is in the sun or not, as
@@ -322,7 +293,6 @@ static const char k_scene_fs[] =
     "        float green = clamp((c.g - max(c.r, c.b * 0.85)) * 3.5, 0.0, 1.0);\n"
     "        c *= mix(vec3(1.0), vec3(1.06, 0.93, 0.62), green);\n"
     "    }\n"
-    "    if (u_what == 2) c = water(c, lit * u_sun) * clamp(dot(v_color, vec3(0.4)), 0.25, 1.0);\n"
     "    if (u_battle > 0.0 && u_what > 0) lit *= 1.0 - battlers(v_world) * (u_sun > 0.0 ? 1.0 : 0.0);\n"
     "    if (u_sun > 0.0) c *= mix(vec3(1.0), mix(u_shade, mix(u_lit, vec3(0.95, 0.93, 0.88), smoothstep(0.7, 1.0, dot(c, vec3(0.34)))), lit), u_sun);\n"
     "    if (u_battle > 0.0 && u_what > 0) c *= 1.0 - (u_sun > 0.0 ? 0.22 : 0.35) * battlers(v_world);\n"
@@ -484,7 +454,7 @@ static const char k_final_fs[] =
     "    float x = v_uv.x + u_hofs[t.y] / (256.0 + 2.0 * u_side);\n"
     "    if (x >= 0.0 && x <= 1.0) c = texture(u_scene, vec2(x, 1.0 - v_uv.y));\n"
     "    c.rgb /= max(c.a, 1e-3);\n"
-    "    if (u_behind && t.y < 100 && t.x - 96 > (u_triple ? 124 : 118))\n"   /* the feet of the enemies in tall grass */
+    "    if (u_behind && !u_triple && t.y < 100 && t.x - 96 > 118)\n"   /* the feet of the enemies in tall grass */
     "        c.a *= 1.0 - g_hidden * step(82.0 + abs(mod(float(t.x), 6.0) - 3.0), float(t.y));\n"
     "    if (u_weather) {\n"
     "        vec4 air = texelFetch(u_air, t, 0);\n"
@@ -1210,7 +1180,7 @@ static void draw_batch(const R3dFrame *f, const Batch *b, const Sun *sun, const 
     bool fog = (f->disp3dcnt >> 7 & 1) && (p->attr >> 15 & 1);
     p_glUniform1i(KEPT(prog, "u_fog"), fog);
     p_glUniform1f(KEPT(prog, "u_sun"), p->kind == R3D_OTHER ? 0 : sun->strength);
-    p_glUniform1i(KEPT(prog, "u_what"), p->kind != R3D_MAP ? 0 : p->attr & R3D_TUFT ? 3 : p->attr & R3D_WATER && s_light ? 2 : 1);
+    p_glUniform1i(KEPT(prog, "u_what"), p->kind != R3D_MAP ? 0 : p->attr & R3D_TUFT ? 3 : 1);
     if (view != NULL) p_glUniform3f(KEPT(prog, "u_cut"), view->cut, view->cut_above, p->kind == R3D_MAP && !(p->attr & R3D_TUFT));
     glPolygonMode(GL_FRONT_AND_BACK, wire ? GL_LINE : GL_FILL);
     glDepthFunc(p->attr >> 14 & 1 ? GL_LEQUAL : GL_LESS);
@@ -1575,10 +1545,9 @@ static void draw_look(int which, const R3dFrame *f, const BattleWorldView *view)
     if (!s_has_look[which]) return;
     const bool outside = scene->field > 1.5f;
     float day = ramp(scene->hour, 4.5f, 6.5f) * (1 - ramp(scene->hour, 17.5f, 19.5f));
-    float eye[3], focus[4], middle = 0;
+    float eye[3], focus[4];
     const float origin[3] = { 0, 0, 0 };
     to_world(scene, origin, eye);
-    for (int i = 0; i < 3; i++) middle += (scene->target[i] - eye[i]) * -scene->view[i][2];
     if (view != NULL) {
         float ends[2] = { 0, 0 };
         for (int k = 0; k < 2; k++) {
@@ -1588,8 +1557,8 @@ static void draw_look(int which, const R3dFrame *f, const BattleWorldView *view)
         focus[0] = ends[1] * 0.45f, focus[1] = ends[1] * 0.8f;
         focus[2] = ends[0] * 1.15f, focus[3] = ends[0] * (t > 0 ? 2.4f : 4.0f);
     } else {
-        /* one looks down at it: a band in the middle is sharp */
-        focus[0] = middle * 0.80f, focus[1] = middle * 0.915f, focus[2] = middle * 1.10f, focus[3] = middle * 1.32f;
+        /* the map is sharp everywhere: people took a band that is sharp for a fault */
+        focus[0] = -2, focus[1] = -1, focus[2] = 1e8f, focus[3] = 2e8f;
     }
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);

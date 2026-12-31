@@ -525,6 +525,38 @@ int pc_expansion_for_trainer(int trainer, int slot, int level, int species, int 
     return 0;
 }
 
+/* No legends, and none that only does something odd: Ditto, Unown, Wobbuffet, Smeargle, Wynaut. */
+static BOOL IsOrdinary(int species) {
+    static const u16 k_not[] = { 132, 144, 145, 146, 150, 151, 201, 202, 235, 243, 244, 245, 249, 250, 251, 360 };
+    for (unsigned i = 0; i < NELEMS(k_not); i++) {
+        if (k_not[i] == species) {
+            return FALSE;
+        }
+    }
+    return species < 377 || (species > 386 && species < 480);
+}
+
+int pc_expansion_companion(int trainer, int slot, int species) {
+    u32 h = ((u32)trainer * 8 + slot) * 2246822519u;
+    int strength = Strength(species, 0);
+    h ^= h >> 15;
+    h *= 2654435761u;
+    h ^= h >> 13;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < SPECIES_ARCEUS; i++) {
+            int other = (int)((h % SPECIES_ARCEUS + (u32)i * 7) % SPECIES_ARCEUS) + 1, d; /* 493 = 17 * 29: all of them */
+            if (other == species || !IsOrdinary(other)) {
+                continue;
+            }
+            d = Strength(other, 0) - strength;
+            if (d > (pass == 0 ? -45 : -90) && d <= (pass == 0 ? 15 : 35) && SharesType(other, 0, species)) {
+                return other;
+            }
+        }
+    }
+    return species;
+}
+
 static BOOL Unknown(BoxPokemon *mon) {
     return GetBoxMonData(mon, MON_DATA_SPECIES_EXISTS, NULL) && GetBoxMonData(mon, MON_DATA_SPECIES, NULL) > SPECIES_ARCEUS
         && GetBoxMonData(mon, MON_DATA_SPECIES, NULL) < 2000 && !pc_species_exists(GetBoxMonData(mon, MON_DATA_SPECIES, NULL));

@@ -40,6 +40,9 @@ void EnemyTrainerSet_Init(BattleSetup *battleSetup, SaveData *saveData, enum Hea
                 String_Delete(string);
             }
             CreateNPCTrainerParty(battleSetup, i, heapID);
+#ifdef PLATFORM_PC
+            battleSetup->trainer[i].data.aiFlags = PcTrainers_AiFlags(battleSetup->trainerId[i], GetMonData(Party_GetMonByIndex(battleSetup->party[i], 0), MON_DATA_LEVEL, NULL), battleSetup->trainer[i].data.aiFlags);
+#endif
         }
     }
     battleSetup->battleType |= trainer.data.doubleBattle;

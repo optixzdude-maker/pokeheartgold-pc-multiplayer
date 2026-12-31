@@ -30,6 +30,7 @@
 #include "battle/battle_system.h"
 
 #include "bag.h"
+#include "battle_link_comm.h"
 #include "blackout.h"
 #include "encounter.h"
 #include "evolution_scene.h"
@@ -156,6 +157,7 @@ static BattleSetup *NewSetup(FieldSystem *fieldSystem) {
     }
     EnemyTrainerSet_Init(setup, fieldSystem->saveData, HEAP_ID_FIELD2);
     setup->battleType = COOP_BATTLE_TYPE;   /* one trainer on two places: one team, see BattleSystem_InitFromSetup */
+    BattleLink_SendSetup(setup);            /* it is there when the way into the battle has been shown */
     return setup;
 }
 
@@ -1132,6 +1134,7 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         open = (open | no) & ~(o->peersAsked & AtOurTrainer(T_CLOSED));   /* those fight alone */
         if ((yes & (yes - 1)) != 0 || (yes != 0 && open == 0)) {   /* two friends, or one and nobody left to ask */
             StartWith(fieldSystem, o, yes);
+            mp_link_connect_early();
             mp_coop_prepare(taskManager);
             o->step = O_PREPARE;
             break;
@@ -1150,6 +1153,7 @@ static BOOL Task_Owner(TaskManager *taskManager) {
             o->friend = FirstOf(yes);
             if (Dialog_Pressed(PAD_BUTTON_A) && Dialog_Printed() && o->told == (0x10 | o->friend)) {
                 StartWith(fieldSystem, o, yes);
+                mp_link_connect_early();
                 mp_coop_prepare(taskManager);
                 o->step = O_PREPARE;
             } else {
@@ -1178,6 +1182,7 @@ static BOOL Task_Owner(TaskManager *taskManager) {
             o->decided = TRUE;
             DeclineCallers();
             Dialog_Say(fieldSystem, "You join %s!", mp_link_name(o->friend));
+            mp_link_connect_early();
             mp_coop_prepare(taskManager);
             o->step = O_PREPARE;
         } else if (mp_link_invitation(o->friend, MP_COOP, &size) == NULL) {
@@ -1192,7 +1197,9 @@ static BOOL Task_Owner(TaskManager *taskManager) {
         }
         break;
     case O_PREPARE:
-        Dialog_Say(fieldSystem, "Connecting... Please wait.");
+        if (!mp_link_connected()) {
+            Dialog_Say(fieldSystem, "Connecting... Please wait.");
+        }
         mp_link_connect(taskManager, &o->linked);
         o->step = O_LINK;
         break;

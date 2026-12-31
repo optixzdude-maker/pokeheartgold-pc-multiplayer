@@ -4,6 +4,10 @@
 #include "communication_command.h"
 #include "communication_core.h"
 #include "link_synchronization.h"
+#ifdef PLATFORM_PC
+#include "platform_pc/mp/mp_link.h"
+#include "platform_pc/platform_pc.h"
+#endif
 
 static void BattleLink_RecvData(int sender, int size, u8 *data, BattleSystem *battle);
 static void BattleLink_RecvAiFlags(int sender, int unused, u32 *data, BattleLinkWork *work);
@@ -157,6 +161,14 @@ void BattleLink_QueueSendData(BattleSystem *battle, int command, int battler, co
     u16 *end;
     int i;
 
+#ifdef PLATFORM_PC
+    if (pc_mp_link_active()) {
+        u8 packet[sizeof(BattleLinkHeader) + 255] = { command, battler, size };
+        MI_CpuCopy8(data, packet + sizeof(BattleLinkHeader), size);
+        pc_mp_link_send_battle(packet, sizeof(BattleLinkHeader) + size);
+        return;
+    }
+#endif
     header = Heap_Alloc(HEAP_ID_BATTLE, sizeof(BattleLinkHeader));
     buffer = BattleSystem_GetSendBufferPtr(battle);
     write = BattleSystem_GetSendBufferWritePos(battle);
@@ -427,6 +439,14 @@ static void BattleLink_RecvTask(SysTask *task, void *ptr) {
     u16 *end = BattleSystem_GetRecvBufferEndPos(work->battle);
     switch (work->state) {
     case BATTLE_LINK_STATE_RUN:
+#ifdef PLATFORM_PC
+        for (u8 *packet; pc_mp_link_active() && (packet = pc_mp_link_battle_packet()) != NULL;) {
+            if (!BattleController_RecvLinkData(work->battle, packet)) {
+                break; // that Pokemon has not begun the last one yet
+            }
+            pc_mp_link_battle_packet_done();
+        }
+#endif
         if (*read == *write) {
             break;
         }
@@ -477,3 +497,74 @@ static void BattleLink_RecvPalPad(int sender, int unused, SavePalPad *data, Batt
 static u32 BattleLink_GetPalPadSize(void) {
     return sizeof(SavePalPad);
 }
+
+#ifdef PLATFORM_PC
+// What BSTATE_LINK_MAIN exchanges in ten steps, each after a sync of all players, in one piece per player. The first
+// player's has the enemies, too.
+typedef struct {
+    u32 aiFlags;
+    u8 profile[0x40];
+    Trainer trainer;
+    PartyCore party;
+    SOUND_CHATOT chatot;
+    SavePalPad palPad;
+    Trainer enemyTrainer[2];
+    PartyCore enemyParty[2];
+} BattleLinkSetup;
+
+void BattleLink_SendSetup(BattleSetup *setup) {
+    int size;
+    if (pc_mp_link_setup(Comm_GetLocalNetId(), &size) != NULL) {
+        return;
+    }
+    GF_ASSERT(PlayerProfile_sizeof() <= sizeof(((BattleLinkSetup *)0)->profile));
+    static BattleLinkSetup sSetup;
+    BattleLinkSetup *all = &sSetup;
+    MI_CpuClear8(all, sizeof(BattleLinkSetup));
+    all->aiFlags = 0x140;
+    MI_CpuCopy8(setup->profile[0], all->profile, PlayerProfile_sizeof());
+    all->trainer = setup->trainer[0];
+    MI_CpuCopy8(setup->party[0], &all->party, sizeof(PartyCore));
+    all->chatot = *setup->chatot[0];
+    BattleLink_BuildPalPad(setup->profile[0], setup->palPad, &all->palPad);
+    size = offsetof(BattleLinkSetup, enemyTrainer);
+    if ((setup->battleType & BATTLE_TYPE_FRONTIER) && Comm_GetLocalNetId() == 0) {
+        for (int i = 0; i < 2; i++) {
+            all->enemyTrainer[i] = setup->trainer[1 + i * 2];
+            MI_CpuCopy8(setup->party[1 + i * 2], &all->enemyParty[i], sizeof(PartyCore));
+        }
+        size = sizeof(BattleLinkSetup);
+    }
+    pc_mp_link_send_setup(all, size);
+}
+
+BOOL BattleLink_TakeSetup(BattleSetup *setup) {
+    int players = pc_mp_link_players(), step = setup->battleType & BATTLE_TYPE_FRONTIER ? 2 : 1, size;
+    for (int i = 0; i < players; i++) {
+        if (pc_mp_link_setup(i, &size) == NULL) {
+            return FALSE;
+        }
+    }
+    for (int i = 0; i < players; i++) {
+        const BattleLinkSetup *all = pc_mp_link_setup(i, &size);
+        int place = i * step;
+        setup->aiFlags[i] = all->aiFlags;
+        BattleRecord_SetAiFlags(i, all->aiFlags);
+        MI_CpuCopy8(all->profile, setup->profile[place], PlayerProfile_sizeof());
+        setup->trainer[place] = all->trainer;
+        MI_CpuCopy8(&all->party, setup->party[place], sizeof(PartyCore));
+        *setup->chatot[place] = all->chatot;
+        if (i != Comm_GetLocalNetId()) {
+            SavePalPad friends = all->palPad;
+            SavePalPad_Merge(setup->palPad, &friends, 1, HEAP_ID_BATTLE);
+        }
+        if (size == sizeof(BattleLinkSetup)) {
+            for (int k = 0; k < 2; k++) {
+                setup->trainer[1 + k * 2] = all->enemyTrainer[k];
+                MI_CpuCopy8(&all->enemyParty[k], setup->party[1 + k * 2], sizeof(PartyCore));
+            }
+        }
+    }
+    return TRUE;
+}
+#endif

@@ -245,6 +245,7 @@ bool     pc_save_read(uint32_t offset, void *dst, uint32_t len);
 bool     pc_save_write(uint32_t offset, const void *src, uint32_t len);
 bool     pc_save_erase(uint32_t offset, uint32_t len);  /* fills 0xFF */
 bool     pc_save_flush(void);
+_Noreturn void pc_quit(void);   /* saves what is to be saved and ends the program, at once */
 /* Between hold(true) and hold(false) nothing goes to the file, so that it gets
  * a whole save at once. false: the file could not be written, flush again. */
 bool     pc_save_hold(bool hold);

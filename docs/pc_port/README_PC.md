@@ -224,8 +224,7 @@ are used. F12 then saves screenshots four times as large.
 With them come (`config.ini`, `[display]`):
 
 - `light = on` or `off`: sunlight through the leaves of trees, shadows of clouds,
-  water that moves and sparkles, leaves in the air, fireflies and lit windows at
-  night, and a picture that is sharp in the middle and soft far away.
+  leaves in the air, fireflies and lit windows at night.
 - `battles = world` or `classic`: battles take place where one stands. The camera
   flies down from above, the Pokemon stand on the ground of that place and have
   shadows there, and afterwards it flies back. Needs the one wide picture. Moves
@@ -239,6 +238,13 @@ in Black and White; also with the two screens and the original graphics.
 If everything looks blurred: F7 goes through the picture filters and one of them
 is `smooth`. Press it until it says `sharp`, and look for `filter = sharp` in
 `config.ini`.
+
+### Trainers
+
+Every trainer has three Pokemon or more. Those who had fewer got others of a type
+that fits, a little below their strongest one. All are one to three levels higher
+than in the original game (not the first ones, up to level 6), none is born weak,
+and they choose their moves better. Red's team is as it was.
 
 ### New Pokemon (expansion pack)
 

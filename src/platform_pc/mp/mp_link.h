@@ -25,6 +25,18 @@ BOOL pc_mp_link_lost(void);
  * from then on, for them too): TRUE. */
 BOOL pc_mp_link_stuck(u32 what);
 
+/* For battle_link_comm.c: straight to the other games of the session, not through
+ * the game's wireless code. What the others must know of us before the battle (as
+ * soon as it is known, once in a session), and that of each player: NULL until all
+ * of it is there. Then the packets of the battle, from all players, ours too. They
+ * wait until they are taken: the slower game may still be loading. */
+void        pc_mp_link_send_setup(const void *data, int size);
+const void *pc_mp_link_setup(int aid, int *size);
+int         pc_mp_link_players(void);      /* in the session, 0: none */
+void        pc_mp_link_send_battle(const void *data, int size);
+void       *pc_mp_link_battle_packet(void);      /* the next one, or NULL */
+void        pc_mp_link_battle_packet_done(void); /* it was taken */
+
 /* ------------------------------------------------------------ for mp_coop.c */
 
 typedef enum {
@@ -66,6 +78,10 @@ int         mp_link_aid(void);             /* ours in the session */
 const void *mp_link_extra(int *size);      /* of the session */
 /* What a wild Pokemon on the map does (overworld_wild.c); no session needed. */
 void        pc_mp_link_send_wild(u8 targets, const void *data, int size);
+/* Links the games with the game's own wireless code already now: the task below
+ * then only waits for the rest. */
+void        mp_link_connect_early(void);
+BOOL        mp_link_connected(void);       /* or it failed */
 /* Tasks: links the games with the game's own wireless code, and ends it. */
 void        mp_link_connect(TaskManager *taskManager, BOOL *ok);
 void        mp_link_disconnect(TaskManager *taskManager);

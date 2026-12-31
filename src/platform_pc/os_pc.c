@@ -13,6 +13,7 @@
  */
 #include "platform_pc.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -199,4 +200,15 @@ void pc_os_free(void *ptr) {
     if (ptr != NULL) {
         free(((void **)ptr)[-1]);
     }
+}
+
+/* Not with exit(): that unloads the libraries one by one, and graphics drivers (or what
+ * shows itself over games) crash there, since their picture still exists. */
+_Noreturn void pc_quit(void) {
+    pc_save_flush();
+    fflush(NULL);
+#if defined(_WIN32)
+    TerminateProcess(GetCurrentProcess(), 0);
+#endif
+    exit(0);
 }

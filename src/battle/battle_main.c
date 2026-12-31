@@ -387,7 +387,7 @@ static BOOL Battle_EndLostLinkBattle(BattleSystem *battleSystem) {
     if (!pc_mp_link_lost()) {
         return FALSE;
     }
-    if (battleSystem->pcCommandsRunning > 0 || battleSystem->pcEncounterAnim || *BattleSystem_GetRecvBufferReadPos(battleSystem) != *BattleSystem_GetRecvBufferWritePos(battleSystem)) {
+    if (battleSystem->pcCommandsRunning > 0 || battleSystem->pcEncounterAnim || pc_mp_link_battle_packet() != NULL) {
         battleSystem->pcLostTimer = 0;
         return FALSE;
     }
@@ -1377,6 +1377,15 @@ BOOL Battle_LinkMain(OverlayManager *man) {
         }
         break;
     case LINK_STATE_START_SYNC:
+#ifdef PLATFORM_PC
+        if (pc_mp_link_active()) { // see BSTATE_LINK_INIT: only waits for the rest of it
+            if (BattleLink_TakeSetup(work->setup)) {
+                PaletteData_BeginPaletteFade(work->palette, PLTTBUF_MAIN_BG_F | PLTTBUF_MAIN_OBJ_F, 0xFFFF, 0, 0, 0x10, 0);
+                work->state = LINK_STATE_FINISH;
+            }
+            break;
+        }
+#endif
         LinkSync_StartSync(BATTLE_LINK_SYNC_START);
         work->state++;
         break;
