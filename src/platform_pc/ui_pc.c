@@ -199,18 +199,18 @@ void ui_button(uint32_t *fb, const UiRect *r, const char *label, UiButton style)
 
 /* ------------------------------------------------------------- settings */
 
-enum { ROW_VOLUME, ROW_SOUND, ROW_SPEED, ROW_EXP, ROW_AUTOSAVE, ROW_CALLS, ROW_WILD, ROW_GRAPHICS, ROW_LIVE, ROW_FULL, ROW_COUNT };
-static const char *const k_rows[ROW_COUNT] = { "VOLUME", "SOUND", "DIALOGUE", "EXP. ALL", "AUTOSAVE", "TRAINER CALLS", "VISIBLE WILDS", "GRAPHICS", "LIVE BATTLES", "FULL SCREEN" };
-#define ROW_H    15   /* ten of them */
+enum { ROW_VOLUME, ROW_SPEED, ROW_EXP, ROW_AUTOSAVE, ROW_CALLS, ROW_WILD, ROW_GRAPHICS, ROW_LIVE, ROW_FULL, ROW_COUNT };
+static const char *const k_rows[ROW_COUNT] = { "VOLUME", "DIALOGUE", "EXP. ALL", "AUTOSAVE", "TRAINER CALLS", "VISIBLE WILDS", "GRAPHICS", "LIVE BATTLES", "FULL SCREEN" };
+#define ROW_H    16   /* nine of them */
 #define ROW_Y(n) (UI_TOP + (n) * ROW_H + 1)
-static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 1, 106, 14 };
-static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 1, 44, 14 }, { 162, ROW_Y(ROW_SPEED) + 1, 31, 14 },
-                                   { 200, ROW_Y(ROW_SPEED) + 1, 51, 14 } };
+static const UiRect k_slider = { 113, ROW_Y(ROW_VOLUME) + 1, 106, 15 };
+static const UiRect k_speed[3] = { { 112, ROW_Y(ROW_SPEED) + 1, 44, 15 }, { 162, ROW_Y(ROW_SPEED) + 1, 31, 15 },
+                                   { 200, ROW_Y(ROW_SPEED) + 1, 51, 15 } };
 static const char *const k_speed_names[3] = { "NORMAL", "FAST", "INSTANT" };
 static const char *const k_speed_values[3] = { "original", "fast", "instant" };
 /* ON and OFF of a row */
-static const UiRect k_switch[2] = { { 112, 1, 38, 14 }, { 160, 1, 38, 14 } };
-static const UiRect k_graphics[2] = { { 112, ROW_Y(ROW_GRAPHICS) + 1, 55, 14 }, { 173, ROW_Y(ROW_GRAPHICS) + 1, 77, 14 } };
+static const UiRect k_switch[2] = { { 112, 1, 38, 15 }, { 160, 1, 38, 15 } };
+static const UiRect k_graphics[2] = { { 112, ROW_Y(ROW_GRAPHICS) + 1, 55, 15 }, { 173, ROW_Y(ROW_GRAPHICS) + 1, 77, 15 } };
 static const char *const k_graphics_names[2] = { "ORIGINAL", "REMASTERED" };
 static const char *const k_graphics_values[2] = { "original", "remastered" };
 
@@ -243,7 +243,6 @@ static void click_settings(int x, int y) {
     }
     for (int i = 0; i < 2; i++) {
         if (ui_inside(&k_graphics[i], x, y)) pc_config_set("display", "graphics", k_graphics_values[i]);
-        if (on_switch(ROW_SOUND, i, x, y)) pc_audio_set_muted(i == 1);
         if (on_switch(ROW_EXP, i, x, y)) pc_config_set("options", "exp_all", i == 0 ? "1" : "0");
         if (on_switch(ROW_AUTOSAVE, i, x, y)) pc_config_set("options", "autosave", i == 0 ? "1" : "0");
         if (on_switch(ROW_CALLS, i, x, y)) pc_config_set("options", "trainer_calls", i == 0 ? "1" : "0");
@@ -281,14 +280,17 @@ static void draw_settings(uint32_t *fb) {
     ui_fill(fb, k_slider.x - 2, y + 4, k_slider.w + 4, 8, UI_LINE);
     ui_fill(fb, k_slider.x, y + 6, k_slider.w, 4, UI_RGB(99, 132, 140));
     ui_fill(fb, k_slider.x, y + 6, knob - k_slider.x, 4, pc_audio_muted() ? UI_SHADOW : UI_WHITE);
-    const UiRect grip = { knob - 5, y, 11, 14 };
+    const UiRect grip = { knob - 5, y, 11, 15 };
     ui_button(fb, &grip, "", UI_BUTTON_GREY);
-    snprintf(text, sizeof text, "%d", volume);
+    if (pc_audio_muted()) {
+        snprintf(text, sizeof text, "OFF");   /* by its shortcut; the slider turns it on again */
+    } else {
+        snprintf(text, sizeof text, "%d", volume);
+    }
     ui_print(fb, 248 - ui_text_width(text, 99), ROW_Y(ROW_VOLUME) + 1, text, 99, UI_WHITE);
     for (int i = 0; i < 3; i++) {
         ui_button(fb, &k_speed[i], k_speed_names[i], cfg->textSpeed == i ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
-    draw_switch(fb, ROW_SOUND, !pc_audio_muted());
     draw_switch(fb, ROW_EXP, cfg->expAll);
     draw_switch(fb, ROW_AUTOSAVE, cfg->autosave);
     draw_switch(fb, ROW_CALLS, cfg->trainerCalls);
@@ -298,7 +300,7 @@ static void draw_settings(uint32_t *fb) {
     for (int i = 0; i < 2; i++) {
         ui_button(fb, &k_graphics[i], k_graphics_names[i], r3d_on() == (i == 1) ? UI_BUTTON_CHOSEN : UI_BUTTON_GREY);
     }
-    ui_print(fb, 8, 176, s_pack ? "Expansion pack: installed" : "New Pokemon: get-expansion", 99, UI_WHITE);
+    ui_print(fb, 8, 173, s_pack ? "Expansion pack: installed" : "New Pokemon: get-expansion", 99, UI_WHITE);
     for (int i = 0; i < ROW_COUNT; i++) {
         if (ui_hover(0, ROW_Y(i), PC_SCREEN_W, ROW_H)) ui_red_frame(fb, 0, ROW_Y(i) - 2, PC_SCREEN_W, ROW_H + 4);
     }
