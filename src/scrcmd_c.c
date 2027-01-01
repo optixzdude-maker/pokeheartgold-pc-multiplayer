@@ -1570,6 +1570,11 @@ BOOL ScrCmd_SetObjectKeep(ScriptContext *ctx) {
     u16 objectId = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(ctx->fieldSystem->mapObjectManager, objectId);
     u8 arg = ScriptReadByte(ctx);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     MapObject_SetKeep(object, (BOOL)arg);
     return FALSE;
 }
@@ -2990,6 +2995,11 @@ BOOL ScrCmd_MovePersonFacing(ScriptContext *ctx) {
     u16 z = ScriptGetVar(ctx);
     u16 direction = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(ctx->fieldSystem->mapObjectManager, objectId);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     MapObject_SetPositionFromXYZAndDirection(object, x, y, z, direction);
     MapObject_UpdateHeight(object);
     return FALSE;
@@ -3030,6 +3040,11 @@ BOOL ScrCmd_SetObjectFacingAndUpdateDraw(ScriptContext *ctx) {
     u16 dir = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(ctx->fieldSystem->mapObjectManager, objectId);
     GF_ASSERT(object != NULL);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     MapObject_SetFacingAndUpdateDraw(object, dir);
     return FALSE;
 }
@@ -3214,6 +3229,11 @@ BOOL ScrCmd_MakeObjectVisible(ScriptContext *ctx) {
     u16 objId = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(fieldSystem->mapObjectManager, objId);
     GF_ASSERT(object != NULL);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     MapObject_SetInvisible(object, FALSE);
     return FALSE;
 }
@@ -3223,6 +3243,11 @@ BOOL ScrCmd_MakeObjectInvisible(ScriptContext *ctx) {
     u16 objId = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(fieldSystem->mapObjectManager, objId);
     GF_ASSERT(object != NULL);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     MapObject_SetInvisible(object, TRUE);
     return FALSE;
 }
@@ -3777,6 +3802,11 @@ BOOL ScrCmd_SpinObject(ScriptContext *ctx) {
     u16 zRadius = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(ctx->fieldSystem->mapObjectManager, objectId);
     GF_ASSERT(object != NULL);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     CallTask_SpinMapObject(ctx->taskman, object, turns, step, xRadius, zRadius);
     return TRUE;
 }
@@ -3787,6 +3817,11 @@ BOOL ScrCmd_BlinkObject(ScriptContext *ctx) {
     u16 interval = ScriptGetVar(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(ctx->fieldSystem->mapObjectManager, objectId);
     GF_ASSERT(object != NULL);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     CallTask_BlinkMapObject(ctx->taskman, object, cycles, interval);
     return TRUE;
 }
@@ -4113,6 +4148,11 @@ BOOL ScrCmd_ClearObjectFlag18(ScriptContext *ctx) {
     u8 clear = ScriptReadByte(ctx);
     LocalMapObject *object = MapObjectManager_GetFirstActiveObjectByID(ctx->fieldSystem->mapObjectManager, objectId);
     GF_ASSERT(object != NULL);
+#ifdef PLATFORM_PC // on the DS, writing to an object that is not there did nothing
+    if (object == NULL) {
+        return FALSE;
+    }
+#endif
     MapObject_ClearFlag18(object, clear);
     return FALSE;
 }

@@ -285,7 +285,11 @@ int PartyMenuArgs_GetSelectedAction(PartyMenuArgs *partyWork) {
 }
 
 u16 MoveSelectionResult_GetPartySlot(MoveSelectionResult *result) {
+#ifdef PLATFORM_PC // it is a PokemonSummaryArgs, whose pointers are longer here
+    return ((PokemonSummaryArgs *)result)->partySlot;
+#else
     return result->partySlot;
+#endif
 }
 
 static BOOL Task_OpenPartyMenuForUnionRoomBattleSelect(TaskManager *taskman) {
@@ -400,7 +404,11 @@ PokemonSummaryArgs *LearnForgetMove_LaunchApp(enum HeapID heapID, FieldSystem *f
 }
 
 u16 MoveSelectionResult_GetMoveSlot(MoveSelectionResult *result) {
+#ifdef PLATFORM_PC // it is a PokemonSummaryArgs, whose pointers are longer here
+    return ((PokemonSummaryArgs *)result)->selectedMoveSlot;
+#else
     return result->selectedMoveSlot;
+#endif
 }
 
 void PCBox_LaunchApp(FieldSystem *fieldSystem, PCBoxArgs *args) {

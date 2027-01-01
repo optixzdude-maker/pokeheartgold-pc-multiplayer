@@ -71,7 +71,11 @@ typedef struct GlobalTerminalLaunchArgs {
 } GlobalTerminalLaunchArgs;
 
 struct LinkBattleScriptWork {
+#ifdef PLATFORM_PC
+    u8 filler_00[offsetof(PartyMenuArgs, selectedOrder)]; // it is a PartyMenuArgs, whose pointers are longer here
+#else
     u8 filler_00[0x30];
+#endif
     u8 selectedOrder[6];
 };
 

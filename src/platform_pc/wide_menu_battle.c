@@ -45,8 +45,17 @@ static void wider(int from, int w, int end, int more, int sy, int h, int x) {
     wide_zone(x, sy, w + more, h, from + 8, sy + 6, w - 16, h - 12, false);
 }
 
-static void last_row(void) {
-    wider(0, 212, 24, s_w - PC_SCREEN_W, 152, 40, 0);
+/* The item used last has its picture at the left: the room comes behind its name. */
+static void last_row(bool picture) {
+    const int more = s_w - PC_SCREEN_W;
+    if (picture && more > 0) {
+        const WidePart columns[] = { { 0, 150, 0 }, { 160, 0, (short)more }, { 150, 62, 0 } };
+        const WidePart rows[] = { { 152, 40, 0 } };
+        wide_parts(1, columns, N(columns), rows, 1, 0, 152);
+        wide_zone(0, 152, 212 + more, 40, 8, 158, 196, 28, false);
+    } else {
+        wider(0, 212, 24, more, 152, 40, 0);
+    }
     wide_copy(1, 212, 152, 44, 40, s_w - 44, 152);
     wide_zone(s_w - 44, 152, 44, 40, 222, 160, 28, 24, false);
 }
@@ -57,7 +66,7 @@ static void pockets(void) {
         const int right = i & 1;
         wider(128 * right, 128, 14, (right ? s_w - half : half) - 128, i & 2 ? 80 : 8, 72, right ? half : 0);
     }
-    last_row();
+    last_row(true);
 }
 
 /* The cursor on the item above or below, which is elsewhere here, reaches into
@@ -65,6 +74,17 @@ static void pockets(void) {
 static void without_the_others(int sx, int sy, int x, int y, int w) {
     if (wide_pixel(1, sx + 1, sy + 6) == WIDE_RGB(255, 0, 0)) {
         return;   /* its own */
+    }
+    /* that of the one beside it reaches into the columns between them: they are as at the other side */
+    for (int j = 0; j < 48; j++) {
+        if (wide_pixel(1, sx == 0 ? 127 : 128, sy + j) != WIDE_RGB(255, 0, 0)) {
+            continue;
+        }
+        for (int k = 0; k < 2; k++) {   /* a red one and a white one */
+            for (j = 0; j < 48; j++) {
+                wide_dot(sx == 0 ? x + w - 1 - k : x + k, y + j, wide_pixel(1, sx == 0 ? k : 255 - k, sy + j));
+            }
+        }
     }
     for (int i = 0; i < 2; i++) {
         const int row = i ? 47 : 0, line = i ? 46 : 1;
@@ -146,7 +166,7 @@ static void one_item(void) {
             wide_dot(236 + x, y, wide_pixel(1, 232 + x % 4, y));
         }
     }
-    last_row();
+    last_row(false);
 }
 
 void wide_battle_bag(int page, float width, PcPicture *out) {
